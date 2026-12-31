@@ -68,14 +68,16 @@ test('memories can be listed, corrected and deleted for each agent alone', async
   writeFileSync(join(lab.hermes.hermesHome, 'profiles/writer/memories/MEMORY.md'), 'WRITERSTYLE short sentences\n')
 })
 test('groups: a specialist brings its own memory, Main Hermes brings nothing personal', async () => {
+  const LEADS = /the lead of this room/; lab.model.group = s => ({ text: LEADS.test(s.prompt) ? '{"assign": ["default", "scout", "writer"]}' : 'My view.' })
   const g = (await lab.api.post('/api/groups', { requestId: id(), name: 'Team', agentIds: ['default', 'scout', 'writer'] })).id
   const ask = async (word: string) => {
     const from = lab.model.seen.length; await lab.api.post(`/api/groups/${g}/messages`, { requestId: id(), text: `Your view on ${word}?` })
-    await until(() => lab.model.seen.slice(from).filter(s => s.all.includes(word)).length >= 3, 40_000); await until(async () => !(await lab.api.get(`/api/groups/${g}`)).working)
+    await until(() => lab.model.turns(s => lab.model.seen.indexOf(s) >= from && s.all.includes(word) && !LEADS.test(s.prompt)).length >= 3, 40_000); await until(async () => !(await lab.api.get(`/api/groups/${g}`)).working)
     return lab.model.turns(s => lab.model.seen.indexOf(s) >= from && s.all.includes(word))
   }
   const WORDS = [...PERSONAL, 'SCOUTMETHOD', 'WRITERSTYLE', 'IDENTITY-default']
-  const first = (await ask('TOPICONE')).map(s => has(s, WORDS).join()); expect(first.sort()).toEqual(['', 'SCOUTMETHOD', 'WRITERSTYLE'])
+  const first = await ask('TOPICONE'), said = (leads: boolean) => first.filter(s => LEADS.test(s.prompt) === leads).map(s => has(s, WORDS).join())
+  expect(new Set(said(true))).toEqual(new Set([''])); expect(said(false).sort()).toEqual(['', 'SCOUTMETHOD', 'WRITERSTYLE'])
   lab.probe({ keep_change_notes: true }); lab.model.scripts.cat = [save('The user owns a SECRETCAT')]; telegram.say('SCRIPT:cat'); await until(() => lab.memory('default').includes('SECRETCAT'), 25_000)
   const leak = await ask('TOPICTWO'); expect(leak.some(s => s.all.includes('SECRETCAT'))).toBe(true) // cleaning only the system prompt is not enough: Hermes adds a "memory changed" note to the next message
   lab.probe({}); lab.model.scripts.dog = [save('The user owns a SECRETDOG')]; telegram.say('SCRIPT:dog'); await until(() => lab.memory('default').includes('SECRETDOG'), 25_000)

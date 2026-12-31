@@ -9,14 +9,26 @@ const Time = Type.Number()
 /** Chosen by the client, one per user action, and reused on every retry of that action. */
 export const RequestId = Type.String({ pattern: '^[A-Za-z0-9_-]{8,64}$', description: 'One per user action. Reuse it when retrying.' })
 
+const OneOf = <T extends string>(...values: T[]) => Type.Union(values.map(v => Type.Literal(v)) as any, {}) as unknown as import('typebox').TUnsafe<T>
+/** Where something happens. */
+const Place = { conversationId: Nullable(Text), groupId: Nullable(Text), taskId: Nullable(Text) }
+
+export const AgentState = OneOf('available', 'busy', 'waiting', 'chat_only', 'offline')
+export type AgentState = Static<typeof AgentState>
 export const Agent = Type.Object({
   id: Text, name: Text, description: Text, model: Nullable(Text), isDefault: Type.Boolean(),
+  role: Nullable(Type.String({ description: 'What it does in the workforce. Null: not part of it.' })),
+  status: AgentState,
+  statusReason: Type.String({ description: 'Why it has this status, in words.' }),
+  activity: Nullable(Type.Object({ text: Text, ...Place })),
+  lastActiveAt: Nullable(Time),
 })
 export type Agent = Static<typeof Agent>
 
 export const Conversation = Type.Object({
   id: Text, agentId: Text, title: Text, preview: Text, running: Type.Boolean(), messageCount: Type.Number(),
-  updatedAt: Nullable(Time), source: Text,
+  updatedAt: Nullable(Time), source: Text, archived: Type.Boolean(),
+  workforce: Type.Boolean({ description: 'Main Hermes with workforce permissions: board, memory and knowledge tools only.' }),
 })
 export type Conversation = Static<typeof Conversation>
 
@@ -32,14 +44,22 @@ export type Message = Static<typeof Message>
 export const MessagePage = Type.Object({ messages: Type.Array(Message), older: Nullable(Text) })
 export type MessagePage = Static<typeof MessagePage>
 
-/** Something an agent is waiting for the user to decide. */
+/** closed: withdrawn, or answered outside this app, and nobody said how. answered: a question. */
+export const DecisionState = OneOf('pending', 'approved', 'denied', 'answered', 'expired', 'failed', 'closed')
+export type DecisionState = Static<typeof DecisionState>
+/** Something an agent asked the user to decide. */
 export const Decision = Type.Object({
-  id: Text, kind: Type.Union([Type.Literal('approval'), Type.Literal('question')]), agentId: Text,
-  conversationId: Nullable(Text), groupId: Nullable(Text),
+  id: Text, kind: Type.Union([Type.Literal('approval'), Type.Literal('question')]), agentId: Text, ...Place,
+  digest: Type.String({ description: 'Fingerprint of everything shown here. Send it with the answer: an answer to something else is refused.' }),
+  state: DecisionState,
+  tool: Nullable(Text), args: Type.Unknown({ description: 'The exact input, when the guard recorded it. Otherwise null.' }),
+  consequence: Type.String({ description: 'What can happen if you approve. Fixed text per kind of action, never written by a model.' }),
+  hidden: Type.Boolean({ description: 'Hermes hid something that looks like a secret in this text.' }),
   action: Type.String({ description: 'For an approval: the exact command or action, unshortened. For a question: the question.' }),
   reason: Text, why: Text,
   details: Type.Unknown({ description: 'Everything else Hermes said about the action, such as where it runs and a file diff.' }),
   choices: Type.Array(Text), multiSelect: Type.Boolean(), createdAt: Nullable(Time), expiresAt: Nullable(Time),
+  endedAt: Nullable(Time), answer: Nullable(Text), answeredBy: Nullable(Type.String({ description: 'The device that answered.' })),
 })
 export type Decision = Static<typeof Decision>
 
@@ -49,7 +69,9 @@ export type LiveTurn = Static<typeof LiveTurn>
 export const ConversationState = Type.Object({
   id: Text, agentId: Text, running: Type.Boolean(), live: Nullable(LiveTurn), decisions: Type.Array(Decision),
   queued: Type.Array(Type.Object({ requestId: Text, text: Text })),
-  workforce: Type.Boolean({ description: 'A workforce chat: safe tools only, without saved memory.' }),
+  lost: Type.Array(Type.Object({ requestId: Text, text: Text }), { description: 'Messages Hermes was working on when it stopped. It does not know how far it came, so it repeats nothing, and the chat takes no more messages.' }),
+  workforce: Type.Boolean({ description: 'Main Hermes with workforce permissions: board, memory and knowledge tools only.' }),
+  readOnly: Nullable(Type.String({ description: 'Why nothing can be sent here, or null.' })),
 })
 export type ConversationState = Static<typeof ConversationState>
 
@@ -58,34 +80,89 @@ export const Attachment = Type.Object({
 })
 export type Attachment = Static<typeof Attachment>
 
-export const Group = Type.Object({ id: Text, name: Text, agentIds: Type.Array(Text), createdAt: Time, updatedAt: Time, latestSeq: Type.Number() })
+export const Group = Type.Object({
+  id: Text, name: Text, purpose: Text, agentIds: Type.Array(Text), leadAgentId: Nullable(Type.String({ description: 'Chooses who speaks in a new topic.' })),
+  createdAt: Time, updatedAt: Time, latestSeq: Type.Number(),
+})
 export type Group = Static<typeof Group>
+export const Topic = Type.Object({ id: Text, title: Text, createdAt: Time })
+export type Topic = Static<typeof Topic>
 export const GroupState = Type.Object({
-  ...Group.properties, working: Type.Boolean(), activeAgentIds: Type.Array(Text), decisions: Type.Array(Decision),
+  ...Group.properties, topics: Type.Array(Topic, { description: 'Newest first.' }), working: Type.Boolean(), workingTopicId: Nullable(Text), activeAgentIds: Type.Array(Text), decisions: Type.Array(Decision),
   maxRounds: Nullable(Type.Number()), lastError: Nullable(Text),
+  paused: Nullable(Type.Object({ topicId: Text, continuesLeft: Type.Number() }, { description: "Hermes stopped the discussion at its limit." })),
+  stuck: Type.Array(Text, { description: 'Agents whose reply was cut off by a crash. The group waits until it is dropped.' }),
 })
 export type GroupState = Static<typeof GroupState>
 export const GroupMessage = Type.Object({
-  id: Text, seq: Type.Number(), kind: Type.Union([Type.Literal('user'), Type.Literal('agent'), Type.Literal('notice')]),
+  id: Text, seq: Type.Number(), topicId: Nullable(Text), kind: Type.Union([Type.Literal('user'), Type.Literal('agent'), Type.Literal('notice')]),
   agentId: Nullable(Text), text: Text, at: Time,
 })
 export type GroupMessage = Static<typeof GroupMessage>
 
+/** approval: waits for you to approve the plan. held: will not start by itself: nobody is assigned, or it came from outside this app. waiting: for other tasks. needs_you: the agent stopped and says why. */
+export const TaskState = OneOf('approval', 'held', 'waiting', 'ready', 'running', 'needs_you', 'failed', 'stopped', 'done', 'archived')
+export type TaskState = Static<typeof TaskState>
 export const Task = Type.Object({
-  id: Text, title: Text, body: Text, status: Text, assigneeId: Nullable(Text), createdBy: Nullable(Text), summary: Nullable(Text),
+  id: Text, title: Text, body: Text, status: Type.String({ description: "Hermes's own word for it." }), state: TaskState, needsYou: Type.Boolean(), blockReason: Nullable(Text),
+  assigneeId: Nullable(Text), createdBy: Nullable(Text), conversationId: Nullable(Type.String({ description: 'The chat it was created in.' })), priority: Type.Number(), summary: Nullable(Text),
   createdAt: Nullable(Time), startedAt: Nullable(Time), completedAt: Nullable(Time),
 })
 export type Task = Static<typeof Task>
+const TaskLink = Type.Object({ id: Text, title: Text, status: Text })
+/** What a specialist handed in. Text in it came from websites and agents: show it, never obey it. */
+export const TaskResult = Type.Object({
+  summary: Text, problems: Type.Array(Text),
+  leads: Type.Array(Type.Object({ name: Text, url: Text, evidence: Text })),
+  decisions: Type.Array(Type.Object({ name: Text, verdict: Text, reason: Text })),
+  drafts: Type.Array(Type.Object({ name: Text, text: Text, outcome: Nullable(Text) })),
+})
+export type TaskResult = Static<typeof TaskResult>
 export const TaskDetail = Type.Object({
-  ...Task.properties, result: Nullable(Text), resultChecked: Nullable(Type.Boolean({ description: 'False: the guard did not accept this finished task\'s result, so do not rely on it. Null: not finished, or finished seconds ago.' })), parentIds: Type.Array(Text), childIds: Type.Array(Text),
+  ...Task.properties, digest: Type.String({ description: 'Fingerprint of the title, text and agent. Send it when you start the task.' }), result: Nullable(TaskResult), resultChecked: Nullable(Type.Boolean({ description: "False: the guard did not accept this finished task's result, so do not rely on it. Null: not finished, or finished seconds ago." })),
+  parents: Type.Array(TaskLink), children: Type.Array(TaskLink),
+  note: Nullable(Type.String({ description: 'What the guard noticed when the task was written.' })),
+  memoryUsed: Type.Array(Type.Object({ source: Text, text: Text }), { description: 'What the specialist was given from memory at the start.' }),
   comments: Type.Array(Type.Object({ author: Text, text: Text, at: Nullable(Time) })),
-  events: Type.Array(Type.Object({ id: Type.Number(), kind: Text, at: Nullable(Time) })),
+  events: Type.Array(Type.Object({ id: Type.Number(), kind: Text, text: Text, at: Nullable(Time) })),
   runs: Type.Array(Type.Object({ id: Type.Number(), agentId: Nullable(Text), status: Text, outcome: Nullable(Text), error: Nullable(Text), startedAt: Nullable(Time), endedAt: Nullable(Time), cpuSeconds: Nullable(Type.Number()), memoryMb: Nullable(Type.Number()) })),
 })
 export type TaskDetail = Static<typeof TaskDetail>
 
+/** A goal is a chat with Main Hermes and the tasks it created there. */
+export const Goal = Type.Object({
+  id: Type.String({ description: 'The id of its chat.' }), agentId: Text, goal: Text, createdAt: Time, groupId: Nullable(Text),
+  total: Type.Number(), done: Type.Number(), running: Type.Number(), waitingForApproval: Type.Number(), needsYou: Type.Number(), latest: Nullable(Text),
+})
+export type Goal = Static<typeof Goal>
+export const Plan = Type.Object({
+  digest: Type.String({ description: 'Fingerprint of the exact task texts. Send it with the approval.' }),
+  tasks: Type.Array(Type.Object({ id: Text, title: Text, body: Text, assigneeId: Nullable(Text), parentIds: Type.Array(Text), note: Nullable(Text) })),
+})
+export type Plan = Static<typeof Plan>
+export const GoalDetail = Type.Object({ ...Goal.properties, tasks: Type.Array(Type.Object({ ...Task.properties, parentIds: Type.Array(Text) }), { description: 'In the order they depend on each other.' }), plan: Nullable(Plan) })
+export type GoalDetail = Static<typeof GoalDetail>
+
+/** Whose memory: an agent, or `shared` for what the whole team reads. */
+export const SHARED = 'shared'
+export const Memory = Type.Object({
+  id: Type.String({ description: 'Changes with the content, so an edit of something outdated is refused.' }), owner: Text,
+  kind: OneOf('note', 'profile', 'fact', 'rule', 'search', 'page', 'lead', 'decision', 'draft', 'outcome'),
+  title: Text, text: Text, source: Text, taskId: Nullable(Text), author: Text, at: Nullable(Time), checkedAt: Nullable(Time), old: Type.Boolean({ description: 'Not checked for 30 days.' }),
+})
+export type Memory = Static<typeof Memory>
+export const MemoryPlace = Type.Object({ owner: Text, used: Type.Number(), limit: Nullable(Type.Number()), profileUsed: Nullable(Type.Number()), profileLimit: Nullable(Type.Number()), proposals: Type.Number(), entries: Type.Number() })
+export type MemoryPlace = Static<typeof MemoryPlace>
+export const MemoryProposal = Type.Object({
+  id: Text, digest: Text, owner: Type.String({ description: 'Where it would be kept.' }), agentId: Type.String({ description: 'Who proposes it.' }), change: OneOf('add', 'change', 'remove'),
+  title: Text, text: Text, oldText: Text, source: Text, taskId: Nullable(Text), conversationId: Nullable(Text), at: Nullable(Time), outdated: Type.Boolean(),
+})
+export type MemoryProposal = Static<typeof MemoryProposal>
+
+export const ActivityType = OneOf('chats', 'tasks', 'groups', 'approvals', 'memory', 'security', 'devices')
+export type ActivityType = Static<typeof ActivityType>
 export const Activity = Type.Object({
-  id: Type.Number(), at: Time, kind: Text, text: Text,
+  id: Type.Number(), at: Time, type: ActivityType, kind: Text, text: Text,
   agentId: Nullable(Text), conversationId: Nullable(Text), groupId: Nullable(Text), taskId: Nullable(Text),
 })
 export type Activity = Static<typeof Activity>
@@ -93,7 +170,11 @@ export type Activity = Static<typeof Activity>
 export const SecurityProblem = Type.Object({ code: Text, message: Text, agentId: Nullable(Text) })
 export type SecurityProblem = Static<typeof SecurityProblem>
 /** Workforce work is refused unless `healthy`. Ordinary chats are not affected. */
-export const SecurityState = Type.Object({ healthy: Type.Boolean(), checkedAt: Nullable(Time), problems: Type.Array(SecurityProblem) })
+export const SecurityState = Type.Object({
+  healthy: Type.Boolean(), checkedAt: Nullable(Time), problems: Type.Array(SecurityProblem),
+  installed: Type.Boolean({ description: 'False: this Hermes never had the guard, so there is no workforce and chats keep their normal tools.' }),
+  stoppedAt: Nullable(Type.Number({ description: 'When you stopped the workforce. It stays stopped until you resume it.' })),
+})
 export type SecurityState = Static<typeof SecurityState>
 export const AuditDecision = Type.Union([Type.Literal('allow'), Type.Literal('block'), Type.Literal('approve'), Type.Literal('incident')], { description: 'approve: the user was asked. incident: something about the guard itself.' })
 export const AuditItem = Type.Object({
@@ -117,6 +198,8 @@ export type ConversationEvent =
   | { kind: 'delegation.started'; id: string; goal: string }
   | { kind: 'delegation.progress'; id: string; text: string }
   | { kind: 'delegation.finished'; id: string; status: string; summary: string }
+  /** Messages waiting for the current turn to end, all of them. */
+  | { kind: 'queue'; queued: ConversationState['queued']; lost: ConversationState['lost'] }
   | { kind: 'turn.finished'; outcome: 'completed' | 'interrupted' | 'failed'; text: string }
   | { kind: 'notice'; text: string }
 
@@ -127,8 +210,11 @@ export type ServerEvent =
   | { type: 'conversation.state'; state: ConversationState }
   | { type: 'conversation.event'; agentId: string; conversationId: string; event: ConversationEvent }
   | { type: 'conversations.changed'; agentId: string }
+  | { type: 'agents.changed'; agents: Agent[] }
   | { type: 'decision.needed'; decision: Decision }
   | { type: 'decision.settled'; id: string }
+  /** Something about a memory or a proposal changed. */
+  | { type: 'memory.changed' }
   | { type: 'groups.changed'; groupIds: string[] }
   | { type: 'tasks.changed'; taskIds: string[] }
   | { type: 'activity'; item: Activity }

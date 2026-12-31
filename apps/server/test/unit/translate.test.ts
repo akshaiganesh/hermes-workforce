@@ -1,5 +1,8 @@
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { expect, test } from 'vitest'
-import { toDecision, toEvent, toMessage } from '../../src/translate.ts'
+import { GUARD_FOLDER } from '../../src/security/files.ts'
+import { NO_REPLY, toDecision, toEvent, toMessage } from '../../src/translate.ts'
 
 const event = (type: string, payload: object = {}) => toEvent({ type, payload })
 
@@ -23,11 +26,11 @@ test('delegation', () => {
 test('unknown and internal events are ignored', () => {
   expect(event('session.usage')).toBeNull(); expect(event('something.new')).toBeNull(); expect(event('thinking.delta', { text: 'reasoning...' })).toBeNull()
 })
-test('an approval keeps the exact command and never offers a permanent rule', () => {
+test('an approval keeps the exact command and offers only this one action, never a rule', () => {
   const command = 'rm -rf /tmp/' + 'a'.repeat(9000)
   const d = toDecision({ kind: 'approval', prompt_id: 'p', execution_generation: 2, command, description: 'delete', why: 'manual',
     choices: ['once', 'deny', 'session', 'always'], runs_on: 'local', created_at: 1, deadline_at: 301 }, { agentId: 'a', conversationId: 'c' })
-  expect(d).toMatchObject({ kind: 'approval', action: command, reason: 'delete', why: 'manual', choices: ['once', 'deny', 'session'],
+  expect(d).toMatchObject({ kind: 'approval', action: command, reason: 'delete', why: 'manual', choices: ['once', 'deny'],
     createdAt: 1000, expiresAt: 301_000, details: { runs_on: 'local' }, groupId: null })
   expect(d.id).toMatch(/^[\w-]{20,}$/)
 })
@@ -40,4 +43,15 @@ test('history rows', () => {
   expect(toMessage({ role: 'tool', name: 'terminal', context: 'ls', args: { command: 'ls' }, tool_call_id: 'c1' }, 'x'))
     .toEqual({ id: 'c1', role: 'tool', text: '', at: null, tool: { id: 'c1', name: 'terminal', summary: 'ls', args: { command: 'ls' } } })
   expect(toMessage({ role: 'system', text: 'secret prompt' }, 'x')).toBeNull()
+})
+test("the board's own messages are notices, never the user's words", () => {
+  const notice = { role: 'user', display_kind: 'internal_notification', row_id: 9, timestamp: 1, text: '[kanban] Task t_1 completed.\nTitle: Find clinics\nAssignee: @scout\nBoard: default\n\nCheck the result or decide the next step.\nResult: x' }
+  expect(toMessage(notice, 'x')).toEqual({ id: '9', role: 'notice', text: 'Task "Find clinics" completed', at: 1000 })
+  expect(toMessage({ ...notice, text: 'Something else happened' }, 'x')).toMatchObject({ role: 'notice', text: 'Something else happened' })
+  expect(toMessage({ ...notice, text: '[Message withheld: a pre_llm_call policy hook blocked it.]' }, 'x')).toBeNull()
+  expect(toMessage({ role: 'user', text: notice.text }, 'x')).toMatchObject({ role: 'user' }) // the same words typed by the user stay the user's
+})
+test("the guard's silent answer to a notice is not shown", () => {
+  expect(readFileSync(join(GUARD_FOLDER, '__init__.py'), 'utf8')).toContain(`"${NO_REPLY}"`)
+  expect(toMessage({ role: 'assistant', text: NO_REPLY }, 'x')).toBeNull(); expect(event('message.delta', { text: NO_REPLY })).toBeNull(); expect(event('message.complete', { text: NO_REPLY, outcome: 'completed' })).toMatchObject({ text: '' })
 })

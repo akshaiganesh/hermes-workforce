@@ -1,10 +1,10 @@
 /** The final guard, the final settings files and the real backend together, in a throwaway Hermes. One at a time: it is heavy. */
 import { execFile } from 'node:child_process'
-import { writeFileSync } from 'node:fs'
+import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { promisify } from 'node:util'
 import Database from 'better-sqlite3'
-import { guardOf, TEAM } from '../../src/security/files.ts'
+import { guardOf, homeOf, TEAM } from '../../src/security/files.ts'
 import { id, startApp, type LiveSocket, type TestApp } from './app.ts'
 import { HermesSandbox } from './sandbox.ts'
 import { ScriptedModel } from './scripted-model.ts'
@@ -43,12 +43,17 @@ export class Lab {
   /** Milliseconds until the backend says it is unhealthy with this code. */
   async noticed(code: string, ms = 20_000): Promise<number> { const from = Date.now(); await until(async () => (await this.security()).problems.some((p: any) => p.code === code), ms); return Date.now() - from }
 
-  async chat(o: { workforce?: boolean; agent?: string } = {}): Promise<string> { const agent = o.agent ?? TEAM.main, c = await this.api.post(`/api/agents/${agent}/conversations`, { requestId: id(), ...(o.workforce ? { workforce: true } : {}) }); await this.live.watch(agent, c.id); return c.id }
-  /** Sends and waits for the end of the turn. */
-  async say(conversation: string, text: string): Promise<void> {
-    const ended = () => this.live.in(conversation).filter(e => e.kind === 'turn.finished').length, before = ended()
-    await this.api.post(`/api/agents/${TEAM.main}/conversations/${conversation}/messages`, { requestId: id(), text }); await until(() => ended() > before, 40_000)
+  async chat(agent: string = TEAM.main): Promise<string> { const c = await this.api.post(`/api/agents/${agent}/conversations`, { requestId: id() }); await this.live.watch(agent, c.id); return c.id }
+  /** Sends and waits for the end of that very turn: Hermes may wake Main Hermes in the same chat at any time. */
+  async say(conversation: string, text: string, agent: string = TEAM.main, attachmentIds: string[] = []): Promise<void> {
+    const requestId = id(), events = () => this.live.in(conversation)
+    await this.api.post(`/api/agents/${agent}/conversations/${conversation}/messages`, { requestId, text, attachmentIds })
+    await until(() => { const from = events().findIndex(e => e.kind === 'turn.started' && e.requestId === requestId); return from >= 0 && events().slice(from).some(e => e.kind === 'turn.finished') }, 40_000)
   }
+  /** Approves the plan of a chat as the user would: once it is complete, for exactly what it shows. */
+  async approve(chat: string, tasks = 1): Promise<any> { const { plan } = await until(async () => { const g = await this.api.get(`/api/goals/${chat}`); return g.plan?.tasks.length === tasks && g }, 15_000); return this.api.post(`/api/goals/${chat}/approve`, { digest: plan.digest }) }
+  decision(chat: string): Promise<any> { return until(async () => (await this.api.get('/api/decisions')).decisions.find((d: any) => d.conversationId === chat), 15_000) }
+  memory(agent: string, file = 'MEMORY.md') { return readFileSync(join(homeOf(this.hermes.hermesHome, agent), 'memories', file), 'utf8') }
   async terminal(text: string): Promise<string> { return (await run(this.hermes.bin, ['chat', '-q', text], { timeout: 50_000 })).stdout }
   group(agents = [TEAM.main, 'scout']): Promise<string> { return this.api.post('/api/groups', { requestId: id(), name: 'Team', agentIds: agents }).then(g => g.id) }
   task(id: string) { return this.api.get(`/api/tasks/${id}`) }

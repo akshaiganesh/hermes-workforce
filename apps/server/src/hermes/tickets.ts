@@ -35,8 +35,8 @@ export class TicketHelper {
     this.endpoint.catch(() => {}) // callers await it; an unused rejection is not a crash
   }
 
-  /** `interactive` opens the WebSocket for every agent; `native-http` pays for one HTTP request. */
-  async ticket(purpose: 'interactive' | 'native-http'): Promise<string> {
+  /** `interactive` opens the WebSocket for every agent; `native-http` pays for one HTTP request, as Main Hermes or a named agent. */
+  async ticket(purpose: 'interactive' | 'native-http', profile?: string): Promise<string> {
     await this.endpoint
     if (this.dead) throw hermesUnavailable()
     const id = ++this.next
@@ -46,7 +46,7 @@ export class TicketHelper {
         resolve: t => { clearTimeout(timer); resolve(t) },
         reject: e => { clearTimeout(timer); reject(e) },
       })
-      this.child.stdin!.write(JSON.stringify({ id, purpose }) + '\n')
+      this.child.stdin!.write(JSON.stringify({ id, purpose, ...(profile && { profile }) }) + '\n')
     })
   }
 

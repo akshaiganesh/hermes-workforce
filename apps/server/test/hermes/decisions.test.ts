@@ -29,32 +29,33 @@ async function risky(name: string) {
 
 test('asks before a risky action, showing exactly what would run, and runs it once approved', async () => {
   const { c, folder, command, decision } = await risky('one')
-  expect(decision).toMatchObject({ kind: 'approval', agentId: 'default', action: command, choices: ['once', 'deny', 'session'] })
+  expect(decision).toMatchObject({ kind: 'approval', agentId: 'default', action: command, choices: ['once', 'deny'], state: 'pending', hidden: false, tool: 'terminal' })
+  expect(decision.consequence).toContain('your user')
   expect(decision.expiresAt).toBeGreaterThan(Date.now())
   expect(live.events).toContainEqual({ type: 'decision.needed', decision })
   expect(existsSync(folder)).toBe(true)
   await live.watch('default', c)
-  await app.client.post(`/api/decisions/${decision.id}`, { choice: 'once' })
+  await app.client.answer(decision, { choice: 'once' })
   await live.turnEnd(c)
   expect(existsSync(folder)).toBe(false)
   expect(live.events).toContainEqual({ type: 'decision.settled', id: decision.id })
 })
 test('a refused action does not run', async () => {
   const { c, folder, decision } = await risky('two'); await live.watch('default', c)
-  await app.client.post(`/api/decisions/${decision.id}`, { choice: 'deny' })
+  await app.client.answer(decision, { choice: 'deny' })
   await live.turnEnd(c)
   expect(existsSync(folder)).toBe(true)
 })
 test('only the first of two answers counts', async () => {
   const { decision } = await risky('three')
-  const results = await Promise.allSettled([1, 2].map(() => app.client.post(`/api/decisions/${decision.id}`, { choice: 'deny' })))
+  const results = await Promise.allSettled([1, 2].map(() => app.client.answer(decision, { choice: 'deny' })))
   expect(results.map(r => r.status).sort()).toEqual(['fulfilled', 'rejected'])
-  await expect(app.client.post(`/api/decisions/${decision.id}`, { choice: 'once' })).rejects.toMatchObject({ status: 410, code: 'decision_closed' })
+  await expect(app.client.answer(decision, { choice: 'once' })).rejects.toMatchObject({ status: 410, code: 'decision_closed' })
 })
-test('answers Hermes did not offer are refused, including a permanent rule', async () => {
+test('answers Hermes did not offer are refused, and so is a rule for the whole chat or for ever', async () => {
   const { decision } = await risky('four')
-  for (const choice of ['always', 'yes']) await expect(app.client.post(`/api/decisions/${decision.id}`, { choice })).rejects.toMatchObject({ status: 400, code: 'invalid_choice' })
-  await app.client.post(`/api/decisions/${decision.id}`, { choice: 'deny' })
+  for (const choice of ['always', 'session', 'yes']) await expect(app.client.answer(decision, { choice })).rejects.toMatchObject({ status: 400, code: 'invalid_choice' })
+  await app.client.answer(decision, { choice: 'deny' })
 })
 test('stopping the reply withdraws its approval', async () => {
   const { c, folder, decision } = await risky('five')
@@ -67,9 +68,11 @@ test('a restarted backend still shows and can answer a waiting approval', async 
   const other = await startApp({ bin: hermes.bin })
   const found = await until(async () => (await other.client.get('/api/decisions')).decisions.find((d: any) => d.id === decision.id))
   expect(found).toMatchObject({ action: decision.action, expiresAt: decision.expiresAt })
-  await other.client.post(`/api/decisions/${decision.id}`, { choice: 'once' })
+  await other.client.answer(decision, { choice: 'once' })
   await until(() => !existsSync(folder))
   await until(async () => !(await app.client.get('/api/decisions')).decisions.some((d: any) => d.id === decision.id))
+  // The one that answered knows how it ended; the other does not guess.
+  expect((await other.client.get('/api/decisions/history')).decisions[0]).toMatchObject({ id: decision.id, state: 'approved', answer: 'once' }); expect((await app.client.get('/api/decisions/history')).decisions[0]).toMatchObject({ id: decision.id, state: 'closed', answer: null })
   await other.stop()
 })
 test("answers an agent's question", async () => {
@@ -77,12 +80,12 @@ test("answers an agent's question", async () => {
   await app.client.post(`${base}/${c}/messages`, { requestId: id(), text: '[[tool clarify {"questions":[{"question":"Which city?","choices":["London","Paris"]}]}]]' })
   const question = await until(async () => (await app.client.get('/api/decisions')).decisions.find((d: any) => d.conversationId === c))
   expect(question).toMatchObject({ kind: 'question', action: 'Which city?' })
-  await app.client.post(`/api/decisions/${question.id}`, { answer: 'Paris' })
+  await app.client.answer(question, { answer: 'Paris' })
   expect((await live.turnEnd(c)).kind === 'turn.finished' && live.text(c)).toContain('Paris')
 })
 test('decisions appear in the activity timeline', async () => {
   const { items } = await app.client.get('/api/activity?limit=100')
-  expect(items.map((i: any) => i.kind)).toEqual(expect.arrayContaining(['approval.asked', 'approval.answered', 'turn.started', 'turn.finished', 'tool.started']))
+  expect(items.map((i: any) => i.kind)).toEqual(expect.arrayContaining(['approval.asked', 'approval.approved', 'approval.denied', 'question.answered', 'turn.started', 'turn.finished', 'tool.started']))
 })
 test('an unanswered approval expires, disappears and never runs', async () => {
   await hermes.cli('config', 'set', 'approvals.timeout', '3')
@@ -90,6 +93,6 @@ test('an unanswered approval expires, disappears and never runs', async () => {
   const { folder, decision } = await risky('seven')
   expect(decision.expiresAt - decision.createdAt).toBe(3000)
   await until(async () => !(await app.client.get('/api/decisions')).decisions.some((d: any) => d.id === decision.id))
-  await expect(app.client.post(`/api/decisions/${decision.id}`, { choice: 'once' })).rejects.toMatchObject({ status: 410 })
-  expect(existsSync(folder)).toBe(true)
+  await expect(app.client.answer(decision, { choice: 'once' })).rejects.toMatchObject({ status: 410 })
+  expect(existsSync(folder)).toBe(true); expect((await app.client.get('/api/decisions/history')).decisions[0]).toMatchObject({ id: decision.id, state: 'expired', answer: null })
 }, 60_000)

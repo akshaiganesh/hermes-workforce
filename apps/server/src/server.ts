@@ -7,6 +7,7 @@ import websocket from '@fastify/websocket'
 import Fastify, { type FastifyRequest } from 'fastify'
 import * as P from '@workforce/protocol'
 import { ActivityLog } from './activity.ts'
+import { AgentStatus } from './agent-status.ts'
 import { Agents } from './agents.ts'
 import { Attachments, MAX_FILE_BYTES } from './attachments.ts'
 import { Auth } from './auth.ts'
@@ -15,10 +16,12 @@ import { Conversations } from './conversations.ts'
 import { openDatabase } from './db.ts'
 import { Decisions } from './decisions.ts'
 import { AppError } from './errors.ts'
+import { Goals } from './goals.ts'
 import { Groups } from './groups.ts'
 import { HermesConnection } from './hermes/connection.ts'
 import { TESTED_HERMES } from './hermes/version.ts'
 import { Live } from './live.ts'
+import { Memories } from './memory.ts'
 import { Once } from './once.ts'
 import { redact } from './redact.ts'
 import { SecurityMonitor, type Security } from './security/monitor.ts'
@@ -33,18 +36,21 @@ declare module 'fastify' { interface FastifyRequest { deviceId: string } interfa
 export type WorkforceServer = Awaited<ReturnType<typeof buildServer>>
 
 /** `options` is for tests only: main.ts never passes it, so the checks cannot be configured away. */
-export async function buildServer(config: Config, options: { security?: Security } = {}) {
-  const memory = config.dataDir === ':memory:'
-  if (!memory) mkdirSync(config.dataDir, { recursive: true, mode: 0o700 })
-  const db = openDatabase(memory ? ':memory:' : join(config.dataDir, 'workforce.db'))
+export async function buildServer(config: Config, options: { security?: Security; hermes?: HermesConnection } = {}) {
+  const temporary = config.dataDir === ':memory:'
+  if (!temporary) mkdirSync(config.dataDir, { recursive: true, mode: 0o700 })
+  const db = openDatabase(temporary ? ':memory:' : join(config.dataDir, 'workforce.db'))
   const auth = new Auth(db), activity = new ActivityLog(db), once = new Once(db)
-  const hermes = new HermesConnection({ bin: config.hermesBin })
-  const agents = new Agents(hermes), decisions = new Decisions(activity)
+  const hermes = options.hermes ?? new HermesConnection({ bin: config.hermesBin })
   const monitor = new SecurityMonitor(hermes, db), security = options.security ?? monitor
+  const agents = new Agents(hermes), decisions = new Decisions(activity, db, security)
   const conversations = new Conversations(hermes, agents, decisions, activity, security)
   const groups = new Groups(hermes, agents, decisions, activity, db, security)
   const tasks = new Tasks(hermes, agents, activity, db, security)
-  const workforce = options.security ? undefined : new Workforce(monitor, tasks, groups, conversations)
+  const workforce = options.security ? undefined : new Workforce(monitor, tasks, groups, conversations, activity)
+  const goals = new Goals(conversations, tasks, security), memories = new Memories(hermes, agents, activity, security)
+  const agentStatus = new AgentStatus(hermes, agents, conversations, groups, tasks, decisions, activity, security, () => monitor.state)
+  tasks.outcomeOf = (task, draft) => memories.outcomeOf(task, draft)
   const attachments = new Attachments(db, conversations)
   const live = new Live(conversations, id => !!db.prepare('SELECT 1 FROM devices WHERE id = ?').get(id))
 
@@ -57,13 +63,18 @@ export async function buildServer(config: Config, options: { security?: Security
 
   const status = () => hermes.connected ? 'connected' as const : 'disconnected' as const
   hermes.on('state', state => { app.log.info({ hermes: state }, 'Hermes connection'); live.broadcast({ type: 'status', hermes: state }) })
-  conversations.on('changed', agentId => live.broadcast({ type: 'conversations.changed', agentId }))
+  conversations.on('changed', agentId => { live.broadcast({ type: 'conversations.changed', agentId }); memories.look() })
   decisions.on('needed', decision => live.broadcast({ type: 'decision.needed', decision }))
   decisions.on('settled', id => live.broadcast({ type: 'decision.settled', id }))
   groups.on('changed', groupIds => live.broadcast({ type: 'groups.changed', groupIds }))
-  tasks.on('changed', taskIds => live.broadcast({ type: 'tasks.changed', taskIds }))
-  monitor.on('changed', state => { app.log.info({ healthy: state.healthy, problems: state.problems.map(p => p.code) }, 'Guard'); live.broadcast({ type: 'security', state }) })
+  tasks.on('changed', taskIds => { live.broadcast({ type: 'tasks.changed', taskIds }); memories.look() })
+  memories.on('changed', () => live.broadcast({ type: 'memory.changed' }))
+  agentStatus.on('changed', list => live.broadcast({ type: 'agents.changed', agents: list }))
+  monitor.on('changed', state => { app.log.info({ healthy: state.healthy, problems: state.problems.map(p => p.code) }, 'Guard'); live.broadcast({ type: 'security', state }); agentStatus.soon() })
   activity.on('added', item => live.broadcast({ type: 'activity', item }))
+  // Requests from before a restart are over unless Hermes listed them again, in chats and in groups.
+  const listed = new Set<string>(), heard = (from: string) => { listed.add(from); if (listed.size === 2) { listed.clear(); decisions.reconcile() } }
+  hermes.on('state', () => listed.clear()); conversations.on('recovered', () => heard('chats')); groups.on('recovered', () => heard('groups'))
 
   // ---- Who may call -------------------------------------------------------------------------------------------------------
 
@@ -122,7 +133,8 @@ export async function buildServer(config: Config, options: { security?: Security
   const describe = (tag: string, summary: string) => ({ tags: [tag], summary })
   const Limit = (fallback: number, maximum: number) => T.Integer({ minimum: 1, maximum, default: fallback })
   const Title = T.String({ minLength: 1, maxLength: 200 }), Body = T.String({ minLength: 1, maxLength: 100_000 })
-  const Ref = T.String({ minLength: 1, maxLength: 200 })
+  const Ref = T.String({ minLength: 1, maxLength: 200 }), Before = T.Optional(T.Integer()), More = T.Union([T.Number(), T.Null()])
+  const GroupName = T.String({ minLength: 1, maxLength: 80 }), Purpose = T.String({ maxLength: 1000 }), Members = T.Array(Ref, { minItems: 2, maxItems: 6, uniqueItems: true })
   const AgentRef = T.Object({ agentId: Ref }), ConversationRef = T.Object({ agentId: Ref, id: Ref }), ItemRef = T.Object({ id: Ref })
 
   await app.register(async scope => {
@@ -153,15 +165,15 @@ export async function buildServer(config: Config, options: { security?: Security
       return ok
     })
 
-    api.get('/api/agents', { schema: { ...describe('Agents', 'Agents Hermes serves'), response: { 200: T.Object({ agents: T.Array(P.Agent) }) } } }, async () => ({ agents: await agents.list() }))
+    api.get('/api/agents', { schema: { ...describe('Agents', 'Agents Hermes serves'), response: { 200: T.Object({ agents: T.Array(P.Agent) }) } } }, async () => ({ agents: await agentStatus.list() }))
 
     const chats = '/api/agents/:agentId/conversations'
     api.get(chats, { schema: { ...describe('Conversations', 'List conversations, most recent first'), params: AgentRef,
-      querystring: T.Object({ limit: Limit(50, 200), before: T.Optional(T.String()), search: T.Optional(T.String({ maxLength: 200 })) }),
+      querystring: T.Object({ limit: Limit(50, 200), before: T.Optional(T.String()), search: T.Optional(T.String({ maxLength: 200 })), archived: T.Optional(T.Boolean()) }),
       response: { 200: T.Object({ conversations: T.Array(P.Conversation), older: T.Union([T.String(), T.Null()]) }) } } },
       request => conversations.list(request.params.agentId, request.query))
-    api.post(chats, { schema: { ...describe('Conversations', 'Start a conversation'), params: AgentRef, body: T.Object({ requestId: P.RequestId, title: T.Optional(Title), workforce: T.Optional(T.Boolean({ description: 'A chat where Main Hermes plans and hands out work: safe tools only, without saved memory. Needs a healthy guard.' })) }), response: { 200: P.ConversationState } } },
-      request => conversations.create(request.params.agentId, request.body.requestId, request.body.title, request.body.workforce))
+    api.post(chats, { schema: { ...describe('Conversations', 'Start a conversation. With Main Hermes it always has workforce permissions, and needs a healthy guard'), params: AgentRef, body: T.Object({ requestId: P.RequestId, title: T.Optional(Title) }), response: { 200: P.ConversationState } } },
+      request => conversations.create(request.params.agentId, request.body.requestId, { title: request.body.title }))
     api.get(`${chats}/:id`, { schema: { ...describe('Conversations', 'Current state: running reply, queue and open decisions'), params: ConversationRef, response: { 200: P.ConversationState } } },
       request => conversations.state(request.params.agentId, request.params.id))
     api.patch(`${chats}/:id`, { schema: { ...describe('Conversations', 'Rename or archive'), params: ConversationRef,
@@ -188,54 +200,89 @@ export async function buildServer(config: Config, options: { security?: Security
       })
 
     api.get('/api/decisions', { schema: { ...describe('Decisions', 'Approvals and questions waiting for you'), response: { 200: T.Object({ decisions: T.Array(P.Decision) }) } } }, () => ({ decisions: decisions.list() }))
-    api.post('/api/decisions/:id', { schema: { ...describe('Decisions', 'Answer once: a choice for an approval, or text for a question'), params: ItemRef,
-      body: T.Object({ choice: T.Optional(T.String()), answer: T.Optional(T.String({ maxLength: 10_000 })) }), response: { 200: Ok } } },
-      async request => { await decisions.answer(request.params.id, request.body); return ok })
+    api.get('/api/decisions/history', { schema: { ...describe('Decisions', 'How earlier requests ended, newest first. Kept for 90 days'), querystring: T.Object({ limit: Limit(50, 200), before: Before }), response: { 200: T.Object({ decisions: T.Array(P.Decision), before: More }) } } }, request => decisions.history(request.query))
+    api.post('/api/decisions/:id', { schema: { ...describe('Decisions', 'Answer once: a choice for an approval, or text for a question. Counts only for exactly what was shown'), params: ItemRef,
+      body: T.Object({ digest: T.String(), choice: T.Optional(T.String()), answer: T.Optional(T.String({ maxLength: 10_000 })) }), response: { 200: Ok } } },
+      async request => { await decisions.answer(request.params.id, request.body, { id: request.deviceId, name: auth.nameOf(request.deviceId) }); return ok })
 
     api.get('/api/groups', { schema: { ...describe('Groups', 'List groups'), querystring: T.Object({ limit: Limit(50, 100), offset: T.Integer({ minimum: 0, default: 0 }) }),
       response: { 200: T.Object({ groups: T.Array(P.Group), nextOffset: T.Union([T.Number(), T.Null()]) }) } } }, request => groups.list(request.query))
     api.post('/api/groups', { schema: { ...describe('Groups', 'Create a group of two to six agents'), response: { 200: P.Group },
-      body: T.Object({ requestId: P.RequestId, name: T.String({ minLength: 1, maxLength: 80 }), agentIds: T.Array(Ref, { minItems: 2, maxItems: 6, uniqueItems: true }) }) } },
-      request => groups.create(request.body.requestId, request.body.name, request.body.agentIds))
-    api.get('/api/groups/:id', { schema: { ...describe('Groups', 'Who is working, and open decisions'), params: ItemRef, response: { 200: P.GroupState } } }, request => groups.state(request.params.id))
+      body: T.Object({ requestId: P.RequestId, name: GroupName, purpose: T.Optional(Purpose), agentIds: Members }) } },
+      request => groups.create({ purpose: '', ...request.body }))
+    api.get('/api/groups/:id', { schema: { ...describe('Groups', 'Topics, who is working, and open decisions'), params: ItemRef, response: { 200: P.GroupState } } }, request => groups.state(request.params.id))
+    api.patch('/api/groups/:id', { schema: { ...describe('Groups', 'Rename, or change its purpose or members'), params: ItemRef, body: T.Object({ requestId: P.RequestId, name: T.Optional(GroupName), purpose: T.Optional(Purpose), agentIds: T.Optional(Members) }), response: { 200: Ok } } },
+      async request => { const { requestId, ...change } = request.body; await groups.update(request.params.id, requestId, change); return ok })
+    api.delete('/api/groups/:id', { schema: { ...describe('Groups', 'Disband the group'), params: ItemRef, querystring: T.Object({ requestId: P.RequestId }), response: { 200: Ok } } },
+      async request => { await groups.disband(request.params.id, request.query.requestId); return ok })
     api.get('/api/groups/:id/messages', { schema: { ...describe('Groups', 'Newest messages, older ones (before) or new ones (after)'), params: ItemRef,
-      querystring: T.Object({ limit: Limit(50, 100), before: T.Optional(T.Integer({ minimum: 1 })), after: T.Optional(T.Integer({ minimum: 0 })) }),
+      querystring: T.Object({ limit: Limit(50, 100), before: T.Optional(T.Integer({ minimum: 1 })), after: T.Optional(T.Integer({ minimum: 0 })), topicId: T.Optional(Ref) }),
       response: { 200: T.Object({ messages: T.Array(P.GroupMessage), older: T.Union([T.Number(), T.Null()]), latestSeq: T.Number(), hasMore: T.Boolean() }) } } },
       request => groups.messages(request.params.id, request.query))
-    api.post('/api/groups/:id/messages', { schema: { ...describe('Groups', 'Send to the group'), params: ItemRef, body: T.Object({ requestId: P.RequestId, text: Body }), response: { 202: Ok } } },
-      async (request, reply) => { await groups.send(request.params.id, request.body.requestId, request.body.text); return reply.status(202).send(ok) })
+    api.post('/api/groups/:id/messages', { schema: { ...describe('Groups', 'Send to the group. Without a topic it opens a new one, where the lead chooses who answers'), params: ItemRef, body: T.Object({ requestId: P.RequestId, text: Body, topicId: T.Optional(Ref) }), response: { 202: T.Object({ topicId: T.String() }) } } },
+      async (request, reply) => reply.status(202).send(await groups.send(request.params.id, request.body)))
+    api.post('/api/groups/:id/topics/:topicId/conclude', { schema: { ...describe('Groups', 'Ask Main Hermes to close the discussion'), params: T.Object({ id: Ref, topicId: Ref }), body: T.Object({ requestId: P.RequestId }), response: { 202: Ok } } },
+      async (request, reply) => { await groups.conclude(request.params.id, request.body.requestId, request.params.topicId); return reply.status(202).send(ok) })
+    api.post('/api/groups/:id/continue', { schema: { ...describe('Groups', 'Let a paused discussion go on'), params: ItemRef, response: { 200: Ok } } }, async request => { await groups.continue(request.params.id); return ok })
+    api.post('/api/groups/:id/drop', { schema: { ...describe('Groups', 'Let go of replies that a crash cut off'), params: ItemRef, response: { 200: Ok } } }, async request => { await groups.drop(request.params.id); return ok })
     api.post('/api/groups/:id/stop', { schema: { ...describe('Groups', 'Stop everyone working in the group'), params: ItemRef, response: { 200: Ok } } },
       async request => { await groups.stopWork(request.params.id); return ok })
 
-    api.get('/api/tasks', { schema: { ...describe('Tasks', 'Tasks, newest first'), querystring: T.Object({ limit: Limit(100, 500), status: T.Optional(T.String()) }), response: { 200: T.Object({ tasks: T.Array(P.Task) }) } } },
+    api.get('/api/tasks', { schema: { ...describe('Tasks', 'Tasks, newest first'), querystring: T.Object({ limit: Limit(100, 500), status: T.Optional(T.String()), archived: T.Optional(T.Boolean()) }), response: { 200: T.Object({ tasks: T.Array(P.Task) }) } } },
       async request => ({ tasks: await tasks.list(request.query) }))
     api.post('/api/tasks', { schema: { ...describe('Tasks', 'Put a task on the Hermes board'), response: { 200: P.Task },
       body: T.Object({ requestId: P.RequestId, title: Title, body: T.Optional(Body), assigneeId: T.Optional(Ref), parentIds: T.Optional(T.Array(Ref, { maxItems: 20 })), maxMinutes: T.Optional(T.Integer({ minimum: 1, maximum: 1440 })) }) } },
       request => tasks.create(request.body.requestId, request.body))
     api.get('/api/tasks/:id', { schema: { ...describe('Tasks', 'One task with its runs, comments and history'), params: ItemRef, response: { 200: P.TaskDetail } } }, request => tasks.get(request.params.id))
-    api.patch('/api/tasks/:id', { schema: { ...describe('Tasks', 'Edit or assign'), params: ItemRef, body: T.Object({ title: T.Optional(Title), body: T.Optional(Body), assigneeId: T.Optional(Ref) }), response: { 200: P.Task } } },
+    api.patch('/api/tasks/:id', { schema: { ...describe('Tasks', 'Edit or assign'), params: ItemRef, body: T.Object({ digest: T.String(), title: T.Optional(Title), body: T.Optional(Body), assigneeId: T.Optional(Ref) }), response: { 200: P.Task } } },
       request => tasks.edit(request.params.id, request.body))
     api.post('/api/tasks/:id/stop', { schema: { ...describe('Tasks', 'Stop the worker and park the task'), params: ItemRef, body: T.Object({ reason: T.Optional(T.String({ maxLength: 500 })) }), response: { 200: P.Task } } },
       request => tasks.stopTask(request.params.id, request.body.reason))
-    api.post('/api/tasks/:id/start', { schema: { ...describe('Tasks', 'Let Hermes hand the task out again'), params: ItemRef, response: { 200: P.Task } } }, request => tasks.startTask(request.params.id))
+    api.post('/api/tasks/:id/start', { schema: { ...describe('Tasks', 'Approve the task as it was shown, and let Hermes hand it out'), params: ItemRef, body: T.Object({ digest: T.String() }), response: { 200: P.Task } } }, request => tasks.startTask(request.params.id, request.body.digest))
+    api.post('/api/tasks/:id/archive', { schema: { ...describe('Tasks', 'Take the task off the board'), params: ItemRef, response: { 200: P.Task } } }, request => tasks.archive(request.params.id))
+    api.post('/api/tasks/:id/outcomes', { schema: { ...describe('Tasks', 'Record what came of a draft. The writer remembers it'), params: ItemRef, body: T.Object({ name: T.String({ minLength: 1, maxLength: 500 }), text: T.String({ minLength: 1, maxLength: 4000 }) }), response: { 200: Ok } } },
+      async request => { await memories.outcome(request.params.id, request.body.name, request.body.text); tasks.changed([request.params.id]); return ok })
     api.post('/api/tasks/:id/comments', { schema: { ...describe('Tasks', 'Comment on a task'), params: ItemRef, body: T.Object({ requestId: P.RequestId, text: Body }), response: { 200: Ok } } },
       request => once.run(request.deviceId, request.body.requestId, [request.params.id, request.body.text], async () => { await tasks.comment(request.params.id, request.body.text); return ok }))
 
+    api.get('/api/goals', { schema: { ...describe('Goals', 'Goals, newest first'), querystring: T.Object({ limit: Limit(50, 200), before: T.Optional(T.Number()) }), response: { 200: T.Object({ goals: T.Array(P.Goal), before: More }) } } }, request => goals.list(request.query))
+    api.post('/api/goals', { schema: { ...describe('Goals', 'Give Main Hermes a goal, in a chat of its own. It writes a plan; nothing starts before you approve it'), response: { 200: P.GoalDetail },
+      body: T.Object({ requestId: P.RequestId, text: Body, groupId: T.Optional(T.String({ minLength: 1, maxLength: 200, description: 'The discussion it comes from. Its text then counts as untrusted.' })) }) } }, request => goals.create(request.body))
+    api.get('/api/goals/:id', { schema: { ...describe('Goals', 'One goal: its tasks, and the plan that waits for you'), params: ItemRef, response: { 200: P.GoalDetail } } }, request => goals.get(request.params.id))
+    api.post('/api/goals/:id/approve', { schema: { ...describe('Goals', 'Approve the plan as it was shown, and start it'), params: ItemRef, body: T.Object({ digest: T.String() }), response: { 200: P.GoalDetail } } }, request => goals.approve(request.params.id, request.body.digest))
+
+    const Owner = T.Object({ owner: Ref }), MemoryRef = T.Object({ owner: Ref, id: T.String({ minLength: 1, maxLength: 500 }) }), Words = T.String({ minLength: 1, maxLength: 4000 }), Heading = T.String({ minLength: 1, maxLength: 200 })
+    api.get('/api/memories', { schema: { ...describe('Memory', 'Whose memories there are, and how full each is'), response: { 200: T.Object({ places: T.Array(P.MemoryPlace) }) } } }, async () => ({ places: await memories.places() }))
+    api.get('/api/memories/:owner', { schema: { ...describe('Memory', 'What an agent remembers, or with `shared` what the team knows'), params: Owner,
+      querystring: T.Object({ limit: Limit(50, 200), before: Before, search: T.Optional(T.String({ maxLength: 200 })), kind: T.Optional(P.Memory.properties.kind) }), response: { 200: T.Object({ memories: T.Array(P.Memory), before: More }) } } }, request => memories.list(request.params.owner, request.query))
+    api.post('/api/memories/shared', { schema: { ...describe('Memory', 'Tell the whole team something'), body: T.Object({ requestId: P.RequestId, kind: T.Union([T.Literal('fact'), T.Literal('rule')]), title: Heading, text: Words, source: T.Optional(T.String({ maxLength: 500 })) }), response: { 200: P.Memory } } },
+      request => { const { requestId, ...entry } = request.body; return once.run(request.deviceId, requestId, ['share', entry], () => memories.share(entry)) })
+    api.patch('/api/memories/:owner/:id', { schema: { ...describe('Memory', 'Correct a memory'), params: MemoryRef, body: T.Object({ title: T.Optional(Heading), text: Words }), response: { 200: Ok } } }, async request => { await memories.edit(request.params.owner, request.params.id, request.body); return ok })
+    api.delete('/api/memories/:owner/:id', { schema: { ...describe('Memory', 'Delete a memory with its earlier versions'), params: MemoryRef, response: { 200: Ok } } }, async request => { await memories.remove(request.params.owner, request.params.id); return ok })
+    api.post('/api/memories/:owner/:id/confirm', { schema: { ...describe('Memory', 'It is still true: counts as checked today'), params: MemoryRef, response: { 200: Ok } } }, async request => { await memories.confirm(request.params.owner, request.params.id); return ok })
+    api.get('/api/memory-proposals', { schema: { ...describe('Memory', 'What agents want to remember or share. Nothing counts before you accept it'), response: { 200: T.Object({ proposals: T.Array(P.MemoryProposal) }) } } }, async () => ({ proposals: await memories.proposals() }))
+    api.post('/api/memory-proposals', { schema: { ...describe('Memory', 'Accept or refuse proposals as they were shown'), body: T.Object({ accept: T.Boolean(), items: T.Array(T.Object({ id: Ref, digest: T.String() }), { minItems: 1, maxItems: 100 }) }),
+      response: { 200: T.Object({ done: T.Number(), failed: T.Array(T.Object({ id: T.String(), message: T.String() })) }) } } }, request => memories.decide(request.body.items, request.body.accept))
+
+    const guardedOnly = () => { if (!workforce) throw new AppError('no_workforce', 409, 'There is no workforce here.'); return workforce }
+    api.post('/api/workforce/stop', { schema: { ...describe('Security', 'Stop all workforce work, until you resume it'), response: { 200: P.SecurityState } } }, async request => { await guardedOnly().stopByUser(request.deviceId); return monitor.state })
+    api.post('/api/workforce/resume', { schema: { ...describe('Security', 'Allow new work again after a fresh check. Stopped work stays stopped'), response: { 200: P.SecurityState } } }, async () => { await guardedOnly().resume(); return monitor.state })
     api.get('/api/security', { schema: { ...describe('Security', 'Is the guard healthy, and if not, why'), response: { 200: P.SecurityState } } }, () => monitor.state)
-    api.get('/api/security/audit', { schema: { ...describe('Security', 'What the guard allowed, refused or asked about, newest first'), querystring: T.Object({ limit: Limit(50, 200), before: T.Optional(T.Integer()), decision: T.Optional(P.AuditDecision) }),
+    api.get('/api/security/audit', { schema: { ...describe('Security', 'What the guard allowed, refused or asked about, newest first'), querystring: T.Object({ limit: Limit(50, 200), before: Before, decision: T.Optional(P.AuditDecision), taskId: T.Optional(Ref) }),
       response: { 200: T.Object({ items: T.Array(P.AuditItem), before: T.Union([T.Number(), T.Null()]) }) } } }, request => monitor.audit(request.query))
 
-    api.get('/api/activity', { schema: { ...describe('Activity', 'Timeline, newest first'), querystring: T.Object({ limit: Limit(50, 200), before: T.Optional(T.Integer()), agentId: T.Optional(Ref) }),
+    api.get('/api/activity', { schema: { ...describe('Activity', 'Timeline, newest first'), querystring: T.Object({ limit: Limit(50, 200), before: Before, agentId: T.Optional(Ref), type: T.Optional(P.ActivityType) }),
       response: { 200: T.Object({ items: T.Array(P.Activity), before: T.Union([T.Number(), T.Null()]) }) } } }, request => activity.page(request.query))
 
     api.get('/api/events', { websocket: true, schema: { hide: true } }, (socket, request) => live.add(socket, request.deviceId, { type: 'status', hermes: status() }))
   })
 
-  const pruning = setInterval(() => { activity.prune(); monitor.records.prune() }, 86_400_000).unref()
+  const prune = () => { activity.prune(); decisions.prune(); monitor.records.prune() }
+  const pruning = setInterval(prune, 86_400_000).unref()
   return {
-    app, auth, hermes, monitor,
+    app, auth, db, hermes, monitor,
     async listen(): Promise<string> {
-      activity.prune()
+      activity.prune(); decisions.prune()
       const url = await app.listen({ host: config.host, port: config.port })
       if (!config.port) allowSelf(Number(new URL(url).port))
       hermes.start(); conversations.start()
@@ -246,7 +293,7 @@ export async function buildServer(config: Config, options: { security?: Security
     async close() {
       clearInterval(pruning); live.close()
       await app.close()
-      workforce?.stop(); monitor.stop(); conversations.stop(); groups.stop(); tasks.stop(); hermes.stop()
+      workforce?.stop(); agentStatus.stop(); memories.stop(); monitor.stop(); conversations.stop(); groups.stop(); tasks.stop(); hermes.stop()
       db.close()
     },
   }

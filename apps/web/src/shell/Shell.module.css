@@ -17,14 +17,19 @@
 .skip { position: absolute; top: var(--space-2); left: var(--space-2); z-index: 1; padding: var(--space-2) var(--space-3); background: var(--background); transform: translateY(-200%); }
 .skip:focus { transform: none; }
 
+.count { margin-left: var(--space-2); padding: 0 var(--space-2); border-radius: 10px; background: var(--warning-surface); color: var(--text); font-size: var(--small); }
+.small { display: none; }
+
 @media (max-width: 640px) {
+  .large { display: none; }
+  .small { display: block; }
   .shell { flex-direction: column-reverse; }
   .column { min-height: 0; }
   .main { padding: var(--space-4); }
   .nav { width: auto; padding: 0 0 env(safe-area-inset-bottom); border-right: 0; border-top: 1px solid var(--line); }
   .nav ul { display: flex; }
   .nav li { flex: 1; min-width: 0; }
-  .nav a { min-height: 48px; display: grid; place-items: center; padding: 0; border-radius: 0; font-size: 12px; }
+  .nav a { min-height: 48px; display: flex; align-items: center; justify-content: center; padding: 0; border-radius: 0; font-size: 12px; }
   .connection { display: none; } /* the banner reports every problem */
   .banner { padding-inline: var(--space-4); }
 }

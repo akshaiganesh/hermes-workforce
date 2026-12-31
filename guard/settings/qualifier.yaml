@@ -1,14 +1,15 @@
 # The whole config.yaml of the qualifier agent, apart from the model.
-toolsets: [todo]
+toolsets: [todo, memory, workforce]
 platform_toolsets:
-  cli: [todo]
+  cli: [todo, memory, workforce]
 plugins:
   enabled: [workforce-guard]
 agent:
   max_turns: 30
 memory:
-  memory_enabled: false
+  memory_enabled: true # its own notes, kept in its own folder
   user_profile_enabled: false
+  write_approval: true # nothing is kept until you accept it in the app
 approvals:
   mode: manual
   tools:

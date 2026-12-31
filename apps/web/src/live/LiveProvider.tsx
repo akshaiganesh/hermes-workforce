@@ -5,6 +5,7 @@ import { keys } from '../api/queries.ts'
 import type { ServerEvent } from '@workforce/protocol'
 import { LiveConnection } from './connection.ts'
 import { OpenConversation } from './conversation.ts'
+import { Refresher } from './refresh.ts'
 
 const Context = createContext<LiveConnection | null>(null)
 
@@ -18,6 +19,7 @@ export function LiveProvider({ children }: { children: ReactNode }) {
   }))
 
   useEffect(() => {
+    const refresher = new Refresher(client), quiet = live.onEvent(refresher.hear)
     const wake = () => { if (document.visibilityState === 'visible') live.wake() }
     const unsubscribe = live.subscribe(() => { if (live.state.link === 'unpaired') void client.invalidateQueries({ queryKey: keys.me }) })
     live.start()
@@ -26,7 +28,7 @@ export function LiveProvider({ children }: { children: ReactNode }) {
     return () => {
       window.removeEventListener('online', wake)
       document.removeEventListener('visibilitychange', wake)
-      unsubscribe()
+      unsubscribe(); quiet(); refresher.stop()
       live.stop()
     }
   }, [live, client])
@@ -52,7 +54,7 @@ export function useLiveEvents(listener: (event: ServerEvent) => void) {
 }
 
 /** One conversation, live. `reloadMessages` must stay the same between renders. */
-export function useOpenConversation(agentId: string, id: string, reloadMessages: () => void) {
+export function useOpenConversation(agentId: string, id: string, reloadMessages: () => Promise<unknown>) {
   const live = useConnection()
   const conversation = useMemo(() => new OpenConversation(live, agentId, id, { reloadMessages }), [live, agentId, id, reloadMessages])
   return useSyncExternalStore(conversation.subscribe, conversation.getSnapshot)

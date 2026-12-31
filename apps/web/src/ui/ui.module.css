@@ -36,3 +36,40 @@
 .markdown code { font-size: var(--small); }
 .wide table { border-collapse: collapse; }
 .wide :is(th, td) { padding: var(--space-1) var(--space-3); border: 1px solid var(--line); text-align: left; }
+
+.field p { margin: 0; font-size: var(--small); }
+.field :is(textarea, select) { min-height: 44px; padding: var(--space-2) var(--space-3); border: 1px solid var(--line-strong); border-radius: var(--radius); background: var(--background); color: var(--text); font: inherit; }
+.field textarea { resize: vertical; line-height: 1.5; }
+.choices { display: grid; gap: var(--space-2); margin: 0 0 var(--space-4); padding: 0; border: 0; }
+.choices legend { margin-bottom: var(--space-1); padding: 0; }
+.choices label { display: flex; align-items: baseline; gap: var(--space-2); }
+
+.wideDialog { width: min(640px, calc(100vw - 32px)); }
+.dialog form { margin: 0; }
+
+.head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: var(--space-2) var(--space-4); }
+.head h1 { overflow-wrap: anywhere; }
+.row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); }
+
+.tabs { display: flex; gap: var(--space-4); margin-bottom: var(--space-4); border-bottom: 1px solid var(--line); overflow-x: auto; }
+.tabs a { padding: var(--space-2) 0; border-bottom: 2px solid transparent; color: var(--text-quiet); text-decoration: none; white-space: nowrap; }
+.tabs a[aria-current] { border-color: var(--text); color: var(--text); }
+
+.rows { list-style: none; margin: 0; padding: 0; }
+.rows > li { padding: var(--space-3) 0; border-top: 1px solid var(--line); overflow-wrap: anywhere; }
+.rows a { color: inherit; }
+.rows p { margin: var(--space-1) 0 0; }
+
+.card { margin: 0 0 var(--space-4); padding: var(--space-4); border: 1px solid var(--line-strong); border-radius: var(--radius); overflow-wrap: anywhere; }
+.card > :first-child { margin-top: 0; }
+.card > :last-child { margin-bottom: 0; }
+
+.facts { display: grid; gap: var(--space-1); margin: 0 0 var(--space-4); }
+.facts > div { display: grid; grid-template-columns: 120px minmax(0, 1fr); gap: var(--space-3); }
+.facts dt { color: var(--text-quiet); }
+.facts dd { margin: 0; overflow-wrap: anywhere; }
+
+.exact { max-width: 100%; max-height: 50vh; margin: var(--space-1) 0; padding: var(--space-3); border-radius: var(--radius); background: var(--surface); font: var(--small)/1.5 ui-monospace, monospace; white-space: pre-wrap; overflow: auto; overflow-wrap: anywhere; }
+.inputs { margin: 0; }
+.inputs dt { font-size: var(--small); color: var(--text-quiet); }
+.inputs dd { margin: 0; }

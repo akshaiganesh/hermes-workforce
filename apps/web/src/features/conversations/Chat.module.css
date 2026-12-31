@@ -1,0 +1,6 @@
+.messages { list-style: none; margin: 0; padding: 0; }
+.user, .agent, .tool, .notice { margin: 0 0 var(--space-4); max-width: 80ch; overflow-wrap: anywhere; }
+.user { padding: var(--space-3); border-radius: var(--radius); background: var(--surface); }
+.who { margin: 0 0 var(--space-1); font-size: var(--small); color: var(--text-quiet); }
+.words { margin: 0; white-space: pre-wrap; }
+.queued { padding: var(--space-3); border: 1px dashed var(--line-strong); border-radius: var(--radius); overflow-wrap: anywhere; }

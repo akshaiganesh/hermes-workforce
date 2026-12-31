@@ -1,4 +1,2 @@
-import { NotBuilt } from '../../ui/Page.tsx'
-
-export const TasksPage = () => <NotBuilt title="Tasks" />
-export const TaskPage = () => <NotBuilt title="Task" />
+export { BoardPage } from './Board.tsx'
+export { NewTaskPage, TaskPage } from './Task.tsx'

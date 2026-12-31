@@ -32,7 +32,7 @@ curl -s $URL/api/agents/default/conversations/$CHAT/messages -H "$A" -H "$J" -d 
 curl -s "$URL/api/agents/default/conversations/$CHAT/messages?limit=20" -H "$A"
 curl -s -X POST $URL/api/agents/default/conversations/$CHAT/interrupt -H "$A"
 curl -s $URL/api/decisions -H "$A"
-curl -s $URL/api/decisions/DECISION_ID -H "$A" -H "$J" -d '{"choice":"once"}'
+curl -s $URL/api/decisions/DECISION_ID -H "$A" -H "$J" -d '{"digest":"FROM_THE_DECISION","choice":"once"}'
 curl -s $URL/api/tasks -H "$A" -H "$J" -d "{\"requestId\":\"$(uuidgen)\",\"title\":\"Find three cafes\",\"assigneeId\":\"scout\"}"
 curl -s $URL/api/security -H "$A"
 curl -s "$URL/api/security/audit?decision=block&limit=20" -H "$A"
@@ -42,10 +42,19 @@ Sending a message or assigning a task runs a real agent and uses the model allow
 ## Workforce safety
 Groups, tasks and workforce chats work only while the guard inside Hermes is proven healthy. The backend checks this itself before each of these actions. Otherwise they return `guard_unhealthy`, and `GET /api/security` says why. Reading, stopping and denying always work. Ordinary chats are not affected.
 
-- **Workforce chat:** add `"workforce":true` when creating a chat with `default`. Main Hermes then has planning tools only and none of your saved memory.
+- **Chats with Main Hermes** belong to the workforce by themselves when a guard is installed. It then has its usual identity and memory, but only planning and memory tools.
+- **Goals:** `POST /api/goals` gives Main Hermes a goal. The tasks it plans wait until `POST /api/goals/:id/approve`. `POST /api/tasks` starts at once, because you wrote the text yourself.
 - **Tasks** can be given only to `scout`, `qualifier` and `writer`.
 - **`resultChecked`** on a task is `false` when the guard did not accept its result. Do not rely on that result.
 - **Until the guard is installed in your Hermes, all of these are refused.** That is intended.
+
+- **Stop everything:** `POST /api/workforce/stop`. It holds after a restart, until `POST /api/workforce/resume`.
+
+## `digest`
+An approval, a plan, a memory proposal and a task (to start or edit it) each carry a `digest` of their exact content. Send it back with your answer. If the content is different by then, nothing happens and you get `decision_changed`, `plan_changed`, `memory_changed` or `task_changed`: load it again and look at it.
+
+## Memory
+`GET /api/memories` lists whose memories there are: each agent, and `shared` for the whole team. `GET /api/memories/scout?search=clinic` reads one, `PATCH` and `DELETE` correct and remove an entry. What agents want to keep is in `GET /api/memory-proposals`; nothing there counts before you accept it.
 
 ## `requestId`
 One per user action, reused on every retry. A repeat returns the first result. Never create a new one for a retry.
@@ -56,9 +65,10 @@ Connect to `/api/events`, then send `{"type":"watch","agentId":"…","conversati
 | Event | Do |
 |---|---|
 | `conversation.state` | Replace what is shown, then reload messages. Sent after `watch` and whenever events may have been missed |
-| `conversation.event` | Apply in order: `turn.started`, `text`, `reasoning`, `tool.started`, `tool.finished`, `delegation.*`, `turn.finished`, `notice` |
+| `conversation.event` | Apply in order: `turn.started`, `text`, `reasoning`, `tool.started`, `tool.finished`, `delegation.*`, `queue`, `turn.finished`, `notice` |
 | `decision.needed`, `decision.settled` | Show or remove an approval or question |
-| `conversations.changed`, `groups.changed`, `tasks.changed` | Reload that list |
+| `conversations.changed`, `groups.changed`, `tasks.changed`, `memory.changed` | Reload that list. Goals change with tasks |
+| `agents.changed` | Replace the agents and what each is doing |
 | `activity` | Add to the timeline |
 | `status` | Show whether Hermes is connected |
 | `security` | Show whether the workforce can run, and why not |
@@ -74,7 +84,11 @@ Always `{"error":{"code":"…","message":"…"}}`.
 | `hermes_unavailable` 503 | Hermes is down; the backend is reconnecting |
 | `hermes_timeout` 504 | Outcome unknown; retry with the same `requestId` |
 | `decision_closed` 410 | Already answered or expired |
+| `decision_changed`, `plan_changed`, `memory_changed`, `task_changed` 409 | Not what you were shown. Load it again |
+| `plan_not_approved` 409 | This task is part of a plan. Approve the plan |
 | `guard_unhealthy` 503 | The workforce is paused; the message says why |
 | `agent_not_guarded` 409 | That agent is not covered by the guard, so it cannot take part |
+| `chat_cut_off` 409 | Hermes stopped in the middle of an answer there; start a new chat |
+| `still_running` 409 | Work could not be ended yet, so nothing was resumed. Try again |
 | `chat_closed` 409 | The guard's records were reset; start a new workforce chat |
 | `hermes_refused` | Hermes said no; the message says why |

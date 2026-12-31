@@ -1,1 +1,10 @@
-{ "main": "default", "specialists": ["scout", "qualifier", "writer"] }
+{
+  "main": "default",
+  "specialists": ["scout", "qualifier", "writer"],
+  "roles": {
+    "default": "Plans the work, hands it out and reports to you",
+    "scout": "finds companies and facts on the web",
+    "qualifier": "judges how well each find fits",
+    "writer": "writes drafts for you to send"
+  }
+}

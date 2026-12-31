@@ -81,12 +81,12 @@ export class HermesConnection extends EventEmitter<Events> {
     }
   }
 
-  /** Hermes's HTTP API (the task board lives there). Each request spends one ticket. */
-  async http<T>(method: string, path: string, body?: unknown): Promise<T> {
+  /** Hermes's HTTP API: the task board, and each agent's memory. Each request spends one ticket. `profile`: the agent it is about. */
+  async http<T>(method: string, path: string, body?: unknown, profile?: string): Promise<T> {
     const helper = this.helper
     if (!this.connected || !helper) throw hermesUnavailable()
     const { api_origin } = await helper.endpoint
-    const ticket = await helper.ticket('native-http')
+    const ticket = await helper.ticket('native-http', profile)
     let response: Response
     try {
       response = await fetch(api_origin + path, {

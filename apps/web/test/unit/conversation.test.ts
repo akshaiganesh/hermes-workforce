@@ -10,10 +10,11 @@ class FakeFeed implements Feed {
   watch = (agentId: string, id: string) => { this.watching.push(`${agentId}/${id}`); return () => { this.watching.pop() } }
   says(event: ServerEvent) { this.listener?.(event) }
 }
-const state = (over: Partial<ConversationState> = {}): ConversationState => ({ id: 'c1', agentId: 'scout', running: false, live: null, decisions: [], queued: [], workforce: false, ...over })
+const state = (over: Partial<ConversationState> = {}): ConversationState => ({ id: 'c1', agentId: 'scout', running: false, live: null, decisions: [], queued: [], lost: [], workforce: false, readOnly: null, ...over })
 const running = (text: string) => state({ running: true, live: { startedAt: 1, text, tools: [] } })
 const decision = (id: string, conversationId = 'c1') => ({ id, conversationId } as Decision)
 
+let loaded: () => void
 let feed: FakeFeed, frames: (() => void)[], reloads: number, open: OpenConversation, drawn: number, close: () => void
 const frame = () => frames.splice(0).forEach(f => f())
 const says = (event: ConversationEvent, id = 'c1') => feed.says({ type: 'conversation.event', agentId: 'scout', conversationId: id, event })
@@ -22,12 +23,12 @@ const now = () => { frame(); return open.getSnapshot() }
 
 beforeEach(() => {
   feed = new FakeFeed(); frames = []; reloads = 0; drawn = 0
-  open = new OpenConversation(feed, 'scout', 'c1', { nextFrame: f => { frames.push(f) }, reloadMessages: () => { reloads++ } })
+  open = new OpenConversation(feed, 'scout', 'c1', { nextFrame: f => { frames.push(f) }, reloadMessages: () => { reloads++; return new Promise<void>(r => { loaded = r }) } })
   close = open.subscribe(() => { drawn++ })
 })
 
 test('nothing is known until the backend has sent the state; then the messages are loaded', () => {
-  expect(open.getSnapshot()).toEqual({ state: null, error: null })
+  expect(open.getSnapshot()).toMatchObject({ state: null, error: null })
   arrives(running('Hello'))
   expect(now().state).toEqual(running('Hello'))
   expect(reloads).toBe(1)
@@ -108,4 +109,69 @@ test('it watches only while something shows it, and starts fresh when shown agai
   says({ kind: 'text', text: ' late' }) // the backend has not sent the state yet
   arrives(running('new'))
   expect(now().state!.live!.text).toBe('new')
+})
+
+// ---- What the backend's state does not hold ---------------------------------------------------------------------------
+
+test('thinking is shown while it arrives, and is gone with the next turn', () => {
+  arrives(running('')); says({ kind: 'reasoning', text: 'First ' }); says({ kind: 'reasoning', text: 'this' })
+  expect(now().thinking).toBe('First this')
+  says({ kind: 'turn.finished', outcome: 'completed', text: 'Done' }); says({ kind: 'turn.started', requestId: null, text: 'Next' })
+  expect(now().thinking).toBe('')
+})
+
+test('a tool that has finished shows how it ended', () => {
+  arrives(running(''))
+  says({ kind: 'tool.started', tool: { id: 't1', name: 'web_search', summary: 'dentists', args: {} } })
+  expect(now().ended).toEqual({})
+  says({ kind: 'tool.finished', id: 't1', name: 'web_search', ok: false, result: 'No network' })
+  expect(now().ended).toEqual({ t1: { ok: false, result: 'No network' } })
+})
+
+test('the finished answer stays on screen until the stored messages have been loaded, so it never blinks', async () => {
+  arrives(running('Hel')); says({ kind: 'text', text: 'lo' }); says({ kind: 'turn.finished', outcome: 'completed', text: 'Hello' })
+  expect(now().state!.live).toBeNull()
+  expect(now().finishing).toMatchObject({ text: 'Hello' })
+  loaded(); await Promise.resolve(); await Promise.resolve()
+  expect(now().finishing).toBeNull()
+})
+
+test('an older load that ends late does not remove the answer of a newer turn', async () => {
+  arrives(running('One')); says({ kind: 'turn.finished', outcome: 'completed', text: 'One' }); const first = loaded
+  says({ kind: 'turn.started', requestId: null, text: 'q' }); says({ kind: 'text', text: 'Two' }); says({ kind: 'turn.finished', outcome: 'completed', text: 'Two' })
+  first(); await Promise.resolve(); await Promise.resolve()
+  expect(now().finishing).toMatchObject({ text: 'Two' })
+})
+
+test('a turn that failed says why, until the next one starts', () => {
+  arrives(running('')); says({ kind: 'turn.finished', outcome: 'failed', text: 'The model refused: no credit' })
+  expect(now().failure).toBe('The model refused: no credit')
+  expect(now().finishing).toBeNull()
+  says({ kind: 'turn.started', requestId: null, text: 'Again' })
+  expect(now().failure).toBeNull()
+})
+
+test('a failure without words still says that it failed; a stopped answer is no failure', () => {
+  arrives(running('')); says({ kind: 'turn.finished', outcome: 'failed', text: '' })
+  expect(now().failure).toMatch(/failed/i)
+  arrives(running('a')); says({ kind: 'turn.finished', outcome: 'interrupted', text: '' })
+  expect(now().failure).toBeNull()
+})
+
+test('the question being answered is known until the history has it', () => {
+  arrives(state()); says({ kind: 'turn.started', requestId: 'r1', text: 'Find dentists' })
+  expect(now().asked).toBe('Find dentists')
+  arrives(running('x'))
+  expect(now().asked).toBeNull() // the backend's state does not say, and the history does by then
+})
+
+test('notices and helpers appear as short lines of the running turn', () => {
+  arrives(running('')); says({ kind: 'notice', text: 'Shortened the history' }); says({ kind: 'delegation.started', id: 'h1', goal: 'Check the site' }); says({ kind: 'delegation.finished', id: 'h1', status: 'completed', summary: 'Fine' })
+  expect(now().notes).toEqual(['Shortened the history', 'Started a helper: Check the site', 'A helper finished (completed): Fine'])
+})
+test('what waits its turn follows the backend', () => {
+  arrives(running('a')); says({ kind: 'queue', queued: [{ requestId: 'r2', text: 'Next' }], lost: [] }); expect(now().state).toMatchObject({ queued: [{ text: 'Next' }], live: { text: 'a' } }); says({ kind: 'queue', queued: [], lost: [] }); expect(now().state!.queued).toEqual([])
+})
+test('what the backend says about lost messages replaces what was known', () => {
+  arrives(state({ lost: [{ requestId: 'r1', text: 'Long work' }] })); expect(now().state!.lost).toHaveLength(1); says({ kind: 'queue', queued: [], lost: [] }); expect(now().state!.lost).toEqual([])
 })

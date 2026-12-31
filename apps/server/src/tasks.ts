@@ -1,33 +1,49 @@
 /** Tasks: Hermes's board. Hermes hands them to workers; this only creates, reads and stops them for the user. */
 import { EventEmitter } from 'node:events'
 import type WebSocket from 'ws'
-import type { Task, TaskDetail } from '@workforce/protocol'
+import type { Task, TaskDetail, TaskResult, TaskState } from '@workforce/protocol'
 import type { ActivityLog } from './activity.ts'
 import type { Agents } from './agents.ts'
 import { Cursors } from './cursors.ts'
 import type { Db } from './db.ts'
 import { AppError } from './errors.ts'
 import type { HermesConnection } from './hermes/connection.ts'
-import type { Security } from './security/monitor.ts'
+import { TEAM } from './security/files.ts'
+import { fingerprint, type Exact, type Security } from './security/monitor.ts'
 import { ms } from './translate.ts'
 
 const BOARD = '/api/plugins/kanban'
 const FEED = 'tasks'
+const FRESH_MS = 2000
+export const STOPPED_BY_YOU = 'Stopped by you'
 const WORDS: Record<string, string> = {
   created: 'Task created', claimed: 'Task started', completed: 'Task finished', blocked: 'Task stopped', unblocked: 'Task ready again', assigned: 'Task assigned',
   commented: 'New comment', crashed: 'Worker crashed', timed_out: 'Task ran out of time', gave_up: 'Hermes gave up on the task', archived: 'Task archived',
 }
 
-const toTask = (t: any): Task => ({
-  id: t.id, title: t.title, body: t.body ?? '', status: t.status, assigneeId: t.assignee || null, createdBy: t.created_by || null, summary: t.latest_summary ?? null,
-  createdAt: ms(t.created_at), startedAt: ms(t.started_at), completedAt: ms(t.completed_at),
-})
+const exact = (t: any): Exact => ({ id: t.id, title: t.title, body: t.body ?? '', assigneeId: t.assignee || null })
+const digestOf = (t: any) => { const e = exact(t); return fingerprint(e.title, e.body, e.assigneeId) }
+const rowsOf = (value: unknown, fields: string[]): any[] => Array.isArray(value) ? value.filter(v => v && typeof v === 'object' && fields.every(f => typeof v[f] === 'string')) : []
+/** The newest finished attempt. The guard checked its shape, but a result from before the guard can hold anything. */
+function toResult(d: any, outcome: (name: string) => string | null): TaskResult | null {
+  const run = d.runs.findLast((r: any) => r.outcome === 'completed'), summary = run?.summary ?? d.task.result
+  if (d.task.status !== 'done' || summary == null) return null
+  const m = run?.metadata ?? {}
+  return {
+    summary: String(summary), problems: Array.isArray(m.problems) ? m.problems.filter((p: unknown) => typeof p === 'string') : [],
+    leads: rowsOf(m.leads, ['name', 'url', 'evidence']).map(({ name, url, evidence }) => ({ name, url, evidence })), decisions: rowsOf(m.decisions, ['name', 'verdict', 'reason']).map(({ name, verdict, reason }) => ({ name, verdict, reason })),
+    drafts: rowsOf(m.drafts, ['name', 'text']).map(({ name, text }) => ({ name, text, outcome: outcome(name) })),
+  }
+}
 
 export class Tasks extends EventEmitter<{ changed: [string[]]; events: [{ kind: string; task_id: string }[]] }> {
   private readonly cursors: Cursors
   private feed: WebSocket | undefined
   private timer: NodeJS.Timeout | undefined
   private stopped = false
+  private readonly read = new Map<boolean, { at: number; rows: Promise<any[]> }>()
+  /** Set by the memory module: what came of a draft. */
+  outcomeOf: (taskId: string, draft: string) => string | null = () => null
 
   constructor(private readonly hermes: HermesConnection, private readonly agents: Agents, private readonly activity: ActivityLog, db: Db, private readonly security: Security) {
     super()
@@ -36,18 +52,59 @@ export class Tasks extends EventEmitter<{ changed: [string[]]; events: [{ kind: 
   }
   stop() { this.stopped = true; clearTimeout(this.timer); this.feed?.terminate() }
 
-  async list({ status, limit }: { status?: string; limit: number }): Promise<Task[]> {
-    const { columns } = await this.hermes.http<any>('GET', `${BOARD}/board`)
-    const tasks = columns.flatMap((c: any) => !status || c.name === status ? c.tasks : []).map(toTask) as Task[]
+  /** Hermes answers with the whole board, so one answer serves every question of the same moment. */
+  rows(archived = false): Promise<any[]> {
+    const known = this.read.get(archived)
+    if (known && Date.now() - known.at < FRESH_MS) return known.rows
+    const rows = this.hermes.http<any>('GET', `${BOARD}/board${archived ? '?include_archived=true' : ''}`).then(b => b.columns.flatMap((c: any) => c.tasks))
+    this.read.set(archived, { at: Date.now(), rows }); rows.catch(() => this.read.delete(archived))
+    return rows
+  }
+  /** For a decision, where an answer from a moment ago is not good enough. */
+  fresh(): Promise<any[]> { this.read.clear(); return this.rows() }
+  /** Something about these tasks is different now: ask again, and tell the browsers. */
+  changed(ids: string[]) { this.read.clear(); this.emit('changed', ids) }
+
+  async list({ status, limit, archived }: { status?: string; limit: number; archived?: boolean }): Promise<Task[]> {
+    const tasks = (await this.rows(archived)).filter(t => archived ? t.status === 'archived' : !status || t.status === status).map(t => this.toTask(t))
     return tasks.sort((a, b) => (b.createdAt ?? 0) - (a.createdAt ?? 0)).slice(0, limit)
   }
 
-  async get(id: string): Promise<TaskDetail> {
-    const d = await this.at('GET', id)
+  toTask(t: any): Task {
+    const { state, blockReason, needsYou } = this.stateOf(t)
     return {
-      ...toTask(d.task), result: d.task.result ?? null, resultChecked: this.checked(d.task), parentIds: d.links.parents, childIds: d.links.children,
+      id: t.id, title: t.title, body: t.body ?? '', status: t.status, state, needsYou, blockReason, assigneeId: t.assignee || null, createdBy: t.created_by || null, conversationId: t.session_id || null, priority: t.priority ?? 0,
+      summary: t.latest_summary ?? null, createdAt: ms(t.created_at), startedAt: ms(t.started_at), completedAt: ms(t.completed_at),
+    }
+  }
+  /** Written in one of our chats, on hold, and the user has not approved this exact text yet. */
+  waitsForPlan(t: any): boolean { return t.status === 'triage' && !t.block_recurrences && !!t.session_id && this.security.isWorkforceChat(t.session_id) && TEAM.specialists.includes(t.assignee) && !this.security.isAuthorised(exact(t)) }
+
+  private stateOf(t: any): { state: TaskState; blockReason: string | null; needsYou: boolean } {
+    const is = (state: TaskState, blockReason: string | null = null, needsYou = false) => ({ state, blockReason, needsYou })
+    switch (t.status) {
+      case 'archived': case 'done': case 'running': return is(t.status)
+      case 'todo': case 'scheduled': return is('waiting')
+      case 'ready': return is(t.assignee ? 'ready' : 'held')
+      case 'triage': return t.block_recurrences ? is('needs_you', t.latest_summary ?? 'It got stuck several times.', true) : this.waitsForPlan(t) ? is('approval', null, true) : is(this.security.isAuthorised(exact(t)) ? 'waiting' : 'held')
+      default: {
+        const why: string | null = t.latest_summary || null
+        if (why?.startsWith('Stopped')) return is('stopped', why, !why.startsWith(STOPPED_BY_YOU))
+        return !t.block_kind && t.last_failure_error ? is('failed', t.last_failure_error, true) : is('needs_you', why, true)
+      }
+    }
+  }
+
+  async get(id: string): Promise<TaskDetail> {
+    const d = await this.at('GET', id), links = new Map<string, any>((d.link_tasks ?? []).map((l: any) => [l.id, l]))
+    const link = (x: string) => ({ id: x, title: links.get(x)?.title ?? x, status: links.get(x)?.status ?? '' })
+    const blocked = d.task.status === 'blocked' || d.task.status === 'triage' ? d.runs.findLast((r: any) => r.outcome === 'blocked')?.summary : undefined // whole, where the board shows the start
+    return {
+      ...this.toTask({ ...d.task, latest_summary: blocked ?? d.task.latest_summary }), digest: digestOf(d.task), result: toResult(d, name => this.outcomeOf(id, name)), resultChecked: this.checked(d.task),
+      parents: d.links.parents.map(link), children: d.links.children.map(link), note: this.security.note(id), memoryUsed: this.security.received(id),
       comments: d.comments.map((c: any) => ({ author: c.author ?? '', text: c.body, at: ms(c.created_at) })),
-      events: d.events.map((e: any) => ({ id: e.id, kind: e.kind, at: ms(e.created_at) })),
+      // Without the steps Hermes takes to run a worker, such as its heartbeats.
+      events: d.events.filter((e: any) => WORDS[e.kind]).map((e: any) => ({ id: e.id, kind: e.kind, text: [WORDS[e.kind], e.payload?.reason ?? e.payload?.error].filter(x => typeof x === 'string' && x).join(': '), at: ms(e.created_at) })),
       runs: d.runs.map((r: any) => ({ id: r.id, agentId: r.profile ?? null, status: r.status, outcome: r.outcome ?? null, error: r.error ?? null, startedAt: ms(r.started_at), endedAt: ms(r.ended_at), cpuSeconds: this.security.run(r.id)?.cpuSeconds ?? null, memoryMb: this.security.run(r.id)?.memoryMb ?? null })),
     }
   }
@@ -63,36 +120,57 @@ export class Tasks extends EventEmitter<{ changed: [string[]]; events: [{ kind: 
     await this.security.require()
     // Named only after it is authorised, so Hermes cannot start it in between.
     const created = await this.hermes.http<any>('POST', `${BOARD}/tasks`, {
-      title: task.title, body: task.body ?? null, assignee: null, parents: task.parentIds ?? [], idempotency_key: requestId,
+      title: task.title.trim(), body: task.body ?? null, assignee: null, parents: task.parentIds ?? [], idempotency_key: requestId,
       ...(task.maxMinutes ? { max_runtime_seconds: task.maxMinutes * 60 } : {}),
     })
-    return task.assigneeId && !created.task.assignee ? this.edit(created.task.id, { assigneeId: task.assigneeId }) : toTask(created.task)
+    if (task.assigneeId && !created.task.assignee) return this.edit(created.task.id, { assigneeId: task.assigneeId })
+    this.changed([created.task.id])
+    return this.toTask(created.task)
   }
 
-  async edit(id: string, change: { title?: string; body?: string; assigneeId?: string }): Promise<Task> {
+  async edit(id: string, { digest, ...change }: { title?: string; body?: string; assigneeId?: string; digest?: string }): Promise<Task> {
+    change.title = change.title?.trim() // as Hermes stores it
     if (change.assigneeId) { await this.agents.require(change.assigneeId); this.security.requireAgents([change.assigneeId], 'specialists') }
     await this.security.require()
-    const now = toTask((await this.at('GET', id)).task)
-    this.security.authorise({ id, title: change.title ?? now.title, body: change.body ?? now.body, assigneeId: change.assigneeId ?? now.assigneeId })
-    return toTask((await this.at('PATCH', id, '', { title: change.title, body: change.body, assignee: change.assigneeId })).task)
+    const { task } = await this.at('GET', id), now = exact(task)
+    if (['running', 'done', 'archived'].includes(task.status)) throw new AppError('task_busy', 409, task.status === 'running' ? 'Stop the task before changing it.' : 'A finished task cannot be changed. Create a follow-up instead.')
+    // Saving also approves the parts that were not changed, so they must be the ones on screen.
+    if (digest !== undefined && digestOf(task) !== digest) throw new AppError('task_changed', 409, 'The task is not the one you were shown. Look at it again.')
+    // A task from a chat is approved as part of its plan, never by editing it.
+    if (!(task.status === 'triage' && this.security.isWorkforceChat(task.session_id ?? ''))) this.security.authorise({ id, title: change.title ?? now.title, body: change.body ?? now.body, assigneeId: change.assigneeId ?? now.assigneeId })
+    return this.patch(id, { title: change.title, body: change.body, assignee: change.assigneeId })
   }
-  /** Ends the worker and parks the task, so Hermes does not hand it out again until it is started. */
+  /** Ends the worker and parks the task, so Hermes does not hand it out again until it is started. Hermes cannot park a task that still
+   *  waits for others: that one goes back on hold, without its approval. */
   async stopTask(id: string, reason?: string): Promise<Task> {
-    return toTask((await this.at('PATCH', id, '', { status: 'blocked', block_reason: reason || 'Stopped by the user' })).task)
+    const { task } = await this.at('GET', id)
+    if (['triage', 'todo', 'scheduled'].includes(task.status)) {
+      this.security.withdraw(id)
+      if (task.status !== 'triage') return this.patch(id, { status: 'triage' })
+      this.changed([id]); return this.toTask(task)
+    }
+    return this.patch(id, { status: 'blocked', block_reason: reason ? reason.startsWith('Stopped') ? reason : `${STOPPED_BY_YOU}: ${reason}` : STOPPED_BY_YOU })
   }
-  /** Starting a task in the app is the user's own approval of its current text. */
-  async startTask(id: string): Promise<Task> {
+  /** Starting a task is the user's approval of its text, so the text must be the one that was shown. */
+  async startTask(id: string, digest: string): Promise<Task> {
     await this.security.require()
-    this.security.authorise(toTask((await this.at('GET', id)).task))
-    return toTask((await this.at('PATCH', id, '', { status: 'ready' })).task)
+    const { task } = await this.at('GET', id)
+    if (this.waitsForPlan(task)) throw new AppError('plan_not_approved', 409, 'This task is part of a plan. Approve the plan to start it.')
+    if (digestOf(task) !== digest) throw new AppError('task_changed', 409, 'The task is not the one you were shown. Look at it again.')
+    this.security.authorise(exact(task))
+    return this.patch(id, { status: 'ready' })
   }
+  archive(id: string): Promise<Task> { return this.patch(id, { status: 'archived' }) }
+
   /** For the security layer: board rows as Hermes stores them, and letting a held task go. */
-  async cards(statuses: string[]): Promise<{ id: string; assignee: string | null }[]> {
-    return (await this.hermes.http<any>('GET', `${BOARD}/board`)).columns.flatMap((c: any) => c.tasks).filter((t: any) => statuses.includes(t.status))
-  }
+  async cards(statuses: string[]): Promise<{ id: string; assignee: string | null; status: string }[]> { return (await this.fresh()).filter(t => statuses.includes(t.status)) }
   raw(id: string): Promise<{ task: any; links: { parents: string[] }; runs: any[] }> { return this.at('GET', id) }
+  /** Approved, but not begun. */
+  async notBegun(): Promise<{ id: string; assignee: string | null; status: string }[]> { return (await this.fresh()).filter(t => ['todo', 'scheduled'].includes(t.status) || t.status === 'triage' && this.security.isAuthorised(exact(t))) }
+  async approvedOnHold(): Promise<any[]> { return (await this.fresh()).filter(t => t.status === 'triage' && !t.block_recurrences && t.session_id && this.security.isWorkforceChat(t.session_id) && this.security.isAuthorised(exact(t))) }
   /** A task with inputs goes to `todo`: Hermes starts it when they are done. */
-  async release(id: string, hasInputs: boolean): Promise<void> { await this.at('PATCH', id, '', { status: hasInputs ? 'todo' : 'ready' }) }
+  async release({ id }: { id: string }): Promise<void> { await this.patch(id, { status: (await this.raw(id)).links.parents.length ? 'todo' : 'ready' }) }
+  private async patch(id: string, change: object): Promise<Task> { const { task } = await this.at('PATCH', id, '', change); this.changed([id]); return this.toTask(task) }
   async comment(id: string, text: string): Promise<void> { await this.security.require(); await this.at('POST', id, '/comments', { body: text }) }
 
   private async at(method: string, id: string, rest = '', body?: object): Promise<any> {
@@ -116,7 +194,7 @@ export class Tasks extends EventEmitter<{ changed: [string[]]; events: [{ kind: 
 
   private async receive({ events, cursor }: { events: any[]; cursor: number }) {
     const ids = [...new Set(events.map(e => e.task_id as string))]
-    this.emit('changed', ids)
+    this.changed(ids)
     this.emit('events', events)
     const tasks = new Map<string, Task | null>()
     for (const id of ids) tasks.set(id, await this.get(id).catch(error => { if (error instanceof AppError && error.status === 404) return null; throw error }))

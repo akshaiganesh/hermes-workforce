@@ -1,14 +1,15 @@
 # The whole config.yaml of the scout agent, apart from the model.
-toolsets: [web]
+toolsets: [web, memory, workforce]
 platform_toolsets:
-  cli: [web]
+  cli: [web, memory, workforce]
 plugins:
   enabled: [workforce-guard]
 agent:
   max_turns: 30
 memory:
-  memory_enabled: false
+  memory_enabled: true # its own notes, kept in its own folder
   user_profile_enabled: false
+  write_approval: true # nothing is kept until you accept it in the app
 approvals:
   mode: manual
   tools:

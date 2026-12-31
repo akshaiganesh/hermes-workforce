@@ -108,34 +108,34 @@ test('approvals this app did not give are removed from the shared records and re
 
 const services = () => {
   hermes.replies['profiles.list'] = () => ({ profiles: [...TEAM.specialists, 'default', 'other'].map(name => ({ name })) })
-  const activity = new ActivityLog(db), agents = new Agents(hermes as any), decisions = new Decisions(activity)
-  return { decisions, groups: new Groups(hermes as any, agents, decisions, activity, db, monitor), tasks: new Tasks(hermes as any, agents, activity, db, monitor), chats: new Conversations(hermes as any, agents, decisions, activity, monitor) }
+  const activity = new ActivityLog(db), agents = new Agents(hermes as any), decisions = new Decisions(activity, db, monitor)
+  return { activity, decisions, groups: new Groups(hermes as any, agents, decisions, activity, db, monitor), tasks: new Tasks(hermes as any, agents, activity, db, monitor), chats: new Conversations(hermes as any, agents, decisions, activity, monitor) }
 }
 const broken = () => { hermes.answer = () => { throw new Error('gone') } }
 
 test('groups: nothing is created or sent while the guard is unwell, and stopping still works', async () => {
   const { groups } = services(); hermes.replies['groups.state'] = () => ({ room: { room_id: 'g', members: [{ profile: 'scout' }] }, driver_status: { working: true } }); hermes.replies['groups.list'] = () => ({ rooms: [{ room_id: 'g', members: [] }] })
   broken()
-  await expect(groups.create('request-1', 'G', ['default', 'scout'])).rejects.toMatchObject({ code: 'guard_unhealthy' }); await expect(groups.send('g', 'request-2', 'hi')).rejects.toMatchObject({ code: 'guard_unhealthy' })
+  await expect(groups.create({ requestId: 'request-1', name: 'G', purpose: '', agentIds: ['default', 'scout'] })).rejects.toMatchObject({ code: 'guard_unhealthy' }); await expect(groups.send('g', { requestId: 'request-2', text: 'hi' })).rejects.toMatchObject({ code: 'guard_unhealthy' })
   expect(hermes.called('groups.create')).toEqual([]); expect(hermes.called('groups.send')).toEqual([])
   await groups.stopWork('g'); expect(hermes.called('groups.stop')).toHaveLength(1)
 })
 test('groups: refused at once while Hermes hangs, without asking it anything first', async () => {
   const { groups } = services(); broken(); hermes.request = () => new Promise(() => {}) as any
-  await expect(groups.send('g', 'request-1', 'hi')).rejects.toMatchObject({ code: 'guard_unhealthy' }); await expect(groups.create('request-2', 'G', ['default', 'scout'])).rejects.toMatchObject({ code: 'guard_unhealthy' })
+  await expect(groups.send('g', { requestId: 'request-1', text: 'hi' })).rejects.toMatchObject({ code: 'guard_unhealthy' }); await expect(groups.create({ requestId: 'request-2', name: 'G', purpose: '', agentIds: ['default', 'scout'] })).rejects.toMatchObject({ code: 'guard_unhealthy' })
 }, 2000)
 test('groups: agents without the guard cannot join or be written to', async () => {
-  const { groups } = services(); await expect(groups.create('request-1', 'G', ['default', 'other'])).rejects.toMatchObject({ code: 'agent_not_guarded' })
-  hermes.replies['groups.state'] = () => ({ room: { room_id: 'g', members: [{ profile: 'other' }] } }); await expect(groups.send('g', 'request-2', 'hi')).rejects.toMatchObject({ code: 'agent_not_guarded' })
+  const { groups } = services(); await expect(groups.create({ requestId: 'request-1', name: 'G', purpose: '', agentIds: ['default', 'other'] })).rejects.toMatchObject({ code: 'agent_not_guarded' })
+  hermes.replies['groups.state'] = () => ({ room: { room_id: 'g', members: [{ profile: 'other' }] } }); await expect(groups.send('g', { requestId: 'request-2', text: 'hi' })).rejects.toMatchObject({ code: 'agent_not_guarded' })
 })
 test('groups: an approval needs a healthy guard, a refusal does not', async () => {
   const { groups, decisions } = services(); const action = { kind: 'approval', member_id: 'scout', task_id: 't', request_id: 'r', approval: { prompt_id: 'p', command: 'x', choices: ['once', 'deny'] } }
-  hermes.replies['groups.state'] = () => ({ room: { room_id: 'g', members: [] }, driver_status: { pending_actions: [action] } }); hermes.replies['groups.approve'] = () => ({ result: { status: 'resolved' } })
+  hermes.replies['groups.state'] = () => ({ room: { room_id: 'g', members: [] }, driver_status: { pending_actions: [action] } }); hermes.replies['groups.log'] = () => ({ events: [] }); hermes.replies['groups.approve'] = () => ({ result: { status: 'resolved' } })
   await groups.state('g'); const [d] = decisions.list(); broken()
-  await expect(decisions.answer(d!.id, { choice: 'once' })).rejects.toMatchObject({ code: 'guard_unhealthy' }); expect(hermes.called('groups.approve')).toEqual([])
-  await decisions.answer(d!.id, { choice: 'deny' }); expect(hermes.called('groups.approve')).toHaveLength(1)
+  await expect(decisions.answer(d!.id, { digest: d!.digest, choice: 'once' }, DEVICE)).rejects.toMatchObject({ code: 'guard_unhealthy' }); expect(hermes.called('groups.approve')).toEqual([])
+  await decisions.answer(d!.id, { digest: d!.digest, choice: 'deny' }, DEVICE); expect(hermes.called('groups.approve')).toHaveLength(1)
 })
-const BOARD = '/api/plugins/kanban/tasks'
+const BOARD = '/api/plugins/kanban/tasks', DEVICE = { id: 'd', name: 'Phone' }
 test('tasks: refused while the guard is unwell; otherwise authorised before an agent is named', async () => {
   const { tasks } = services(); let assignee: string | null = null; const row = () => ({ task: { id: 't_1', title: 'Find', body: 'x', status: 'ready', assignee } })
   hermes.replies['POST ' + BOARD] = b => { expect(b.assignee).toBeNull(); return row() }
@@ -144,16 +144,23 @@ test('tasks: refused while the guard is unwell; otherwise authorised before an a
   expect(await tasks.create('request-1', { title: 'Find', body: 'x', assigneeId: 'scout' })).toMatchObject({ assigneeId: 'scout' })
   await expect(tasks.create('request-2', { title: 'x', assigneeId: 'other' })).rejects.toMatchObject({ code: 'agent_not_guarded' }); await expect(tasks.create('request-3', { title: 'x', assigneeId: 'default' })).rejects.toMatchObject({ code: 'agent_not_guarded' })
   broken(); hermes.calls = []
-  for (const go of [() => tasks.create('request-4', { title: 'x' }), () => tasks.edit('t_1', { title: 'y' }), () => tasks.startTask('t_1'), () => tasks.comment('t_1', 'hi')]) await expect(go()).rejects.toMatchObject({ code: 'guard_unhealthy' })
+  for (const go of [() => tasks.create('request-4', { title: 'x' }), () => tasks.edit('t_1', { title: 'y' }), () => tasks.startTask('t_1', 'any'), () => tasks.comment('t_1', 'hi')]) await expect(go()).rejects.toMatchObject({ code: 'guard_unhealthy' })
   expect(hermes.calls.filter(c => !c.method.startsWith('GET') && c.method.includes('kanban'))).toEqual([]); await tasks.stopTask('t_1'); expect(hermes.called('PATCH')).toHaveLength(1)
 })
-test('workforce chats: safe tools, no saved memory, and refused while the guard is unwell; ordinary chats are unchanged', async () => {
+test('every chat of Main Hermes is a workforce chat with safe tools and its own memory, and refused while the guard is unwell; specialists keep ordinary chats', async () => {
   const { chats } = services(); hermes.replies['session.create'] = () => ({ session_id: 'c1' }); hermes.replies['session.resume'] = () => ({ prompts: [], pending: [], replay_epoch: 'e', last_sequence: 0, running: false }); hermes.replies['session.list'] = () => ({ sessions: [] })
-  await chats.create('default', 'request-1', undefined, true); expect(hermes.called('session.create')[0]!.params).toMatchObject({ toolsets: ['kanban', 'todo', 'clarify'], ignore_rules: true }); expect(monitor.isWorkforceChat('c1')).toBe(true)
-  await expect(chats.create('scout', 'request-2', undefined, true)).rejects.toMatchObject({ code: 'invalid_request' })
-  broken(); await expect(chats.send('default', 'c1', { requestId: 'request-3', text: 'x', images: [] })).rejects.toMatchObject({ code: 'guard_unhealthy' }); await expect(chats.create('default', 'request-4', undefined, true)).rejects.toMatchObject({ code: 'guard_unhealthy' })
-  hermes.replies['session.create'] = () => ({ session_id: 'c2' }); await chats.create('default', 'request-5'); await chats.send('default', 'c2', { requestId: 'request-6', text: 'x', images: [] })
-  const plain = hermes.called('session.create').at(-1)!.params; expect(plain).not.toHaveProperty('toolsets'); expect(plain).not.toHaveProperty('ignore_rules'); expect(hermes.called('prompt.submit')).toHaveLength(1)
+  expect(await chats.create('default', 'request-1')).toMatchObject({ workforce: true, readOnly: null }); const sent = hermes.called('session.create')[0]!.params; expect(sent.toolsets).toEqual(['kanban', 'todo', 'clarify', 'memory', 'workforce']); expect(sent).not.toHaveProperty('ignore_rules')
+  broken(); await expect(chats.send('default', 'c1', { requestId: 'request-3', text: 'x', images: [] })).rejects.toMatchObject({ code: 'guard_unhealthy' }); await expect(chats.create('default', 'request-4')).rejects.toMatchObject({ code: 'guard_unhealthy' })
+  hermes.replies['session.create'] = () => ({ session_id: 'c2' }); await chats.create('scout', 'request-5'); await chats.send('scout', 'c2', { requestId: 'request-6', text: 'x', images: [] }); expect(hermes.called('session.create').at(-1)!.params).not.toHaveProperty('toolsets'); expect(hermes.called('session.create').at(-1)!.params).toMatchObject({ cwd: join(home.path, 'profiles/scout'), cwd_explicit: true }); expect(hermes.called('prompt.submit')).toHaveLength(1)
+})
+test("Main Hermes's chats from Telegram or the terminal can be read here but not written to, because it has all its tools there", async () => {
+  const { chats } = services(); hermes.replies['session.resume'] = () => ({ prompts: [], pending: [], replay_epoch: 'e', last_sequence: 0, running: false }); hermes.replies['session.list'] = () => ({ sessions: [] }); await monitor.check()
+  expect((await chats.state('default', 'tg')).readOnly).toContain('outside the app'); await expect(chats.send('default', 'tg', { requestId: 'request-1', text: 'x', images: [] })).rejects.toMatchObject({ code: 'chat_elsewhere', status: 409 }); expect(hermes.called('prompt.submit')).toEqual([])
+})
+test('a Hermes that never had the guard: chats keep their normal tools', async () => {
+  const bare = new FakeHermes('/nowhere'); bare.replies['profiles.list'] = () => ({ profiles: [{ name: 'default' }] }); bare.replies['session.create'] = () => ({ session_id: 'c1' }); bare.replies['session.resume'] = () => ({ prompts: [], pending: [], replay_epoch: 'e', last_sequence: 0, running: false })
+  const own = openDatabase(':memory:'), m = new SecurityMonitor(bare as any, own), activity = new ActivityLog(own), chats = new Conversations(bare as any, new Agents(bare as any), new Decisions(activity, own, m), activity, m); await m.check(); expect(m.state).toMatchObject({ healthy: false, installed: false })
+  expect(await chats.create('default', 'request-1')).toMatchObject({ workforce: false, readOnly: null }); await chats.send('default', 'c1', { requestId: 'request-2', text: 'x', images: [] }); expect(bare.called('session.create')[0]!.params).not.toHaveProperty('toolsets'); m.stop()
 })
 test('a workforce chat closed after a reset cannot be used as an ordinary chat', async () => {
   const { chats } = services(); await monitor.check(); monitor.addChat('default', 'c1'); for (const d of opened.splice(0)) d.close(); home.database(); await monitor.check()
@@ -170,21 +177,17 @@ test('a finished task says whether the guard accepted its result, and "not known
 
 const board = (rows: any[]) => { hermes.replies['GET /api/plugins/kanban/board'] = () => ({ columns: [{ name: 'x', tasks: rows }] }); hermes.replies['GET ' + BOARD] = () => ({}); for (const r of rows) hermes.replies[`GET ${BOARD}/${r.id}`] = () => ({ task: r, links: { parents: r.parents ?? [], children: [] }, comments: [], events: [], runs: r.runs ?? [] }) }
 const row = (id: string, more = {}) => ({ id, title: 'Find', body: 'x', assignee: 'scout', status: 'triage', session_id: 'chat-1', ...more })
-const crew = () => { const s = services(); return { ...s, crew: new Workforce(monitor, s.tasks, s.groups, s.chats, { proofMs: 100 }) } }
+const crew = () => { const s = services(); return { ...s, crew: new Workforce(monitor, s.tasks, s.groups, s.chats, s.activity, { proofMs: 100 }) } }
 const moves = () => hermes.called('PATCH').map(c => `${c.method.split('/').at(-1)}:${c.params.status}`)
 
-test('a task from a workforce chat is authorised and released; one with inputs waits for them', async () => {
-  const c = crew(); await monitor.check(); monitor.addChat('default', 'chat-1'); board([row('t_1'), row('t_2', { parents: ['t_1'] })]); await c.crew.releaseWaiting()
-  expect(moves().sort()).toEqual(['t_1:ready', 't_2:todo']); expect(guardDb().prepare('SELECT count(*) AS n FROM tasks').get()).toEqual({ n: 2 })
-})
-test('tasks from anywhere else stay on hold, and nothing is released while the guard is unwell', async () => {
-  const c = crew(); await monitor.check(); board([row('t_1', { session_id: 'someone-else' }), row('t_2', { session_id: null })]); await c.crew.releaseWaiting(); expect(moves()).toEqual([])
-  monitor.addChat('default', 'chat-1'); board([row('t_3')]); broken(); await monitor.check(); await c.crew.releaseWaiting(); expect(moves()).toEqual([])
+test('tasks from anywhere else stay on hold, approved or not, and nothing is released while the guard is unwell', async () => {
+  const c = crew(); await monitor.check(); board([row('t_1', { session_id: 'someone-else' }), row('t_2', { session_id: null })]); for (const id of ['t_1', 't_2']) monitor.authorise({ id, title: 'Find', body: 'x', assigneeId: 'scout' }); await c.crew.releaseWaiting(); expect(moves()).toEqual([])
+  monitor.addChat('default', 'chat-1'); board([row('t_3')]); monitor.authorise({ id: 't_3', title: 'Find', body: 'x', assigneeId: 'scout' }); broken(); await monitor.check(); await c.crew.releaseWaiting(); expect(moves()).toEqual([])
 })
 test('when health is lost, running tasks, groups and workforce chats are stopped', async () => {
   const c = crew(); hermes.replies['session.resume'] = () => ({ prompts: [], pending: [], replay_epoch: 'e', last_sequence: 0, running: true, execution_generation: 1 }); hermes.replies['session.events.since'] = () => ({ events: [] })
   hermes.replies['groups.list'] = () => ({ rooms: [{ room_id: 'g', members: [] }], next_offset: null }); hermes.replies['groups.state'] = () => ({ room: { room_id: 'g', members: [] }, driver_status: { working: true } })
-  await monitor.check(); monitor.addChat('default', 'chat-1'); board([row('t_1', { status: 'running' }), row('t_2', { status: 'ready' }), row('t_3', { status: 'done' })]); broken(); await monitor.check()
+  hermes.replies['session.list'] = () => ({ sessions: [{ session_id: 'chat-1', running: true, source: 'gui' }, { session_id: 'telegram', running: true, source: 'telegram' }] }); await monitor.check(); monitor.addChat('default', 'chat-1'); board([row('t_1', { status: 'running' }), row('t_2', { status: 'ready' }), row('t_3', { status: 'done' })]); broken(); await monitor.check()
   await until(() => hermes.called('groups.stop').length && hermes.called('session.interrupt').length && moves().length >= 2, 3000); expect(moves().sort()).toEqual(['t_1:blocked', 't_2:blocked'])
 })
 test('a worker that does not prove its guard is stopped, and the workforce pauses until Hermes restarts', async () => {

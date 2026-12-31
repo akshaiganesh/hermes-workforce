@@ -43,12 +43,13 @@ test('stops a running task and can start it again', { timeout: 90_000 }, async (
   expect(await app.client.post(`/api/tasks/${t}/stop`, { reason: 'not now' })).toMatchObject({ status: 'blocked' })
   await until(async () => (await app.server.hermes.http<any>('GET', '/api/plugins/kanban/workers/active')).count === 0)
   model.workerDelayMs = 0
-  await app.client.post(`/api/tasks/${t}/start`)
+  expect(await app.client.get(`/api/tasks/${t}`)).toMatchObject({ state: 'stopped', needsYou: false, blockReason: 'Stopped by you: not now' })
+  await app.client.post(`/api/tasks/${t}/start`, { digest: (await app.client.get(`/api/tasks/${t}`)).digest })
   expect(await status(t, 'done')).toMatchObject({ runs: [{ outcome: 'blocked' }, { outcome: 'completed' }] })
 })
 test('edits and assigns a waiting task', { timeout: 90_000 }, async () => {
   const { id: t } = await app.client.post('/api/tasks', { requestId: id(), title: 'Unassigned' })
-  await app.client.patch(`/api/tasks/${t}`, { assigneeId: 'writer', title: 'Now assigned' })
+  await app.client.patch(`/api/tasks/${t}`, { digest: (await app.client.get(`/api/tasks/${t}`)).digest, assigneeId: 'writer', title: 'Now assigned' })
   expect(await status(t, 'done')).toMatchObject({ title: 'Now assigned', assigneeId: 'writer' })
 })
 test('adds a comment once', async () => {
@@ -56,6 +57,10 @@ test('adds a comment once', async () => {
   const body = { requestId: id(), text: 'please use metric' }
   await app.client.post(`/api/tasks/${t}/comments`, body); await app.client.post(`/api/tasks/${t}/comments`, body)
   expect((await app.client.get(`/api/tasks/${t}`)).comments).toMatchObject([{ text: 'please use metric' }])
+})
+test('archives a task, which then shows only in the archive', async () => {
+  const { id: t } = await app.client.post('/api/tasks', { requestId: id(), title: 'Old' }); expect(await app.client.post(`/api/tasks/${t}/archive`)).toMatchObject({ state: 'archived' })
+  const ids = async (query: string) => (await app.client.get(`/api/tasks${query}`)).tasks.map((x: any) => x.id); expect(await ids('')).not.toContain(t); expect(await ids('?archived=true')).toContain(t)
 })
 test('an unknown task is a 404', async () => {
   await expect(app.client.get('/api/tasks/t_none')).rejects.toMatchObject({ status: 404 })

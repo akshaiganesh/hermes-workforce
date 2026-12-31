@@ -28,6 +28,20 @@ const MIGRATIONS = [`
     conversation_id TEXT, task_id TEXT, tool TEXT NOT NULL, decision TEXT NOT NULL, reason TEXT NOT NULL);
   CREATE INDEX security_log_decision ON security_log (decision, id);
   CREATE INDEX security_log_at ON security_log (at);
+`, `
+  CREATE TABLE decisions (
+    seq INTEGER PRIMARY KEY AUTOINCREMENT, id TEXT NOT NULL UNIQUE, body TEXT NOT NULL, state TEXT NOT NULL, answer TEXT, device_id TEXT, answered_by TEXT, ref TEXT,
+    asked_at INTEGER NOT NULL, ended_at INTEGER);
+  CREATE INDEX decisions_state ON decisions (state, seq);
+  CREATE TABLE workforce_stop (id INTEGER PRIMARY KEY CHECK (id = 1), at INTEGER NOT NULL, device_id TEXT);
+  ALTER TABLE workforce_chats ADD COLUMN goal TEXT;
+  ALTER TABLE workforce_chats ADD COLUMN group_id TEXT;
+  CREATE INDEX workforce_chats_at ON workforce_chats (created_at);
+  CREATE TABLE group_topics (group_id TEXT NOT NULL, id TEXT NOT NULL, title TEXT NOT NULL, created_at INTEGER NOT NULL, PRIMARY KEY (group_id, id));
+  ALTER TABLE activity ADD COLUMN type TEXT NOT NULL DEFAULT 'chats';
+  UPDATE activity SET type = CASE WHEN kind LIKE 'task.%' THEN 'tasks' WHEN kind LIKE 'group.%' THEN 'groups' WHEN kind LIKE 'approval.%' OR kind LIKE 'question.%' THEN 'approvals' WHEN kind LIKE 'device.%' THEN 'devices' ELSE 'chats' END;
+  CREATE INDEX activity_type ON activity (type, id);
+  CREATE INDEX security_log_task ON security_log (task_id, id);
 `]
 
 export function openDatabase(path: string): Db {

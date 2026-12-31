@@ -1,0 +1,14 @@
+import { useEffect, useLayoutEffect, useRef } from 'react'
+
+const NEAR = 80
+/** Keeps the newest line of a conversation in sight while the user is at the end, and leaves the page alone while they read further up. */
+export function useBottom<T extends HTMLElement>(content: unknown) {
+  const end = useRef<T>(null), follow = useRef(true)
+  useEffect(() => {
+    const page = end.current!.closest('main')!, look = () => { follow.current = page.scrollHeight - page.scrollTop - page.clientHeight < NEAR }
+    page.addEventListener('scroll', look, { passive: true })
+    return () => page.removeEventListener('scroll', look)
+  }, [])
+  useLayoutEffect(() => { const page = end.current?.closest('main'); if (page && follow.current) page.scrollTop = page.scrollHeight }, [content])
+  return end
+}

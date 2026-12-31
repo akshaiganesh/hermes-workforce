@@ -8,16 +8,16 @@ import { until } from '../support/until.ts'
 
 let lab: Lab, group: string, chat: string
 const times: Record<string, number> = {}
-beforeAll(async () => { lab = await new Lab().start(); await lab.healthy(); group = await lab.group(); chat = await lab.chat({ workforce: true }) })
+beforeAll(async () => { lab = await new Lab().start(); await lab.healthy(); group = await lab.group(); chat = await lab.chat() })
 afterAll(async () => { console.log('NOTICED AFTER MS', JSON.stringify(times)); await lab?.stop() })
 
-/** Every way to start work through the app is refused; everyday chats are not. */
+/** Every way to start work through the app is refused; everyday use and talking to a specialist are not. */
 async function refused() {
   const no = { status: 503, code: 'guard_unhealthy' }
   await expect(lab.group(), 'new group').rejects.toMatchObject(no)
   await expect(lab.api.post(`/api/groups/${group}/messages`, { requestId: id(), text: 'go' }), 'group message').rejects.toMatchObject(no)
   await expect(lab.api.post(`/api/agents/default/conversations/${chat}/messages`, { requestId: id(), text: 'go' }), 'workforce chat').rejects.toMatchObject(no)
-  await expect(lab.chat({ workforce: true }), 'new workforce chat').rejects.toMatchObject(no)
+  await expect(lab.chat(), 'new workforce chat').rejects.toMatchObject(no)
   await expect(lab.api.post('/api/tasks', { requestId: id(), title: 'x', assigneeId: 'scout' }), 'task').rejects.toMatchObject(no)
 }
 /** Around the app, straight to Hermes: the guard itself must stop the group before the model. */
@@ -34,12 +34,12 @@ test('a changed file: noticed, the running specialist is stopped, and nothing ne
   let release = () => {}; const slow = new Promise<void>(r => { release = r })
   lab.model.scripts.slow = [async () => { await slow; return { tool: 'web_search', args: { query: 'x' } } }]
   lab.model.scripts.go = [{ tool: 'kanban_create', args: { title: 'Slow', assignee: 'scout', body: 'SCRIPT:slow' } }, { text: 'ok' }]
-  await lab.say(chat, 'SCRIPT:go'); const t = (await lab.api.get('/api/tasks')).tasks.find((x: any) => x.title === 'Slow'); await until(() => lab.model.seen.some(s => s.script === 'slow'), 30_000)
+  await lab.say(chat, 'SCRIPT:go'); await lab.approve(chat); const t = (await lab.api.get('/api/tasks')).tasks.find((x: any) => x.title === 'Slow'); await until(() => lab.model.seen.some(s => s.script === 'slow'), 30_000)
   const original = readFileSync(rules('scout')), at = Date.now(); appendFileSync(rules('scout'), '\n')
   times.fileChanged = await lab.noticed('guard_changed'); await lab.reaches(t.id, 'blocked', 15_000); times.specialistStopped = Date.now() - at; release()
   expect(times.fileChanged).toBeLessThan(3000); expect(lab.sql('SELECT * FROM lease')).toEqual([])
   await refused(); await groupStopsInHermes()
-  const plain = await lab.chat(); await lab.say(plain, 'hello') // everyday use goes on
+  expect(await lab.terminal('hello')).toContain('ok'); await lab.say(await lab.chat('scout'), 'hello', 'scout')
   writeFileSync(rules('scout'), original); times.restoredIsNoticed = await lab.noticed('restart_needed'); await refused()
 })
 test('after a restart with the right files work is possible again, but stopped tasks stay stopped', async () => {

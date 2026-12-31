@@ -320,7 +320,12 @@
                           "name",
                           "description",
                           "model",
-                          "isDefault"
+                          "isDefault",
+                          "role",
+                          "status",
+                          "statusReason",
+                          "activity",
+                          "lastActiveAt"
                         ],
                         "properties": {
                           "id": {
@@ -338,6 +343,80 @@
                           },
                           "isDefault": {
                             "type": "boolean"
+                          },
+                          "role": {
+                            "type": "string",
+                            "description": "What it does in the workforce. Null: not part of it.",
+                            "nullable": true
+                          },
+                          "status": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "available"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "busy"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "waiting"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "chat_only"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "offline"
+                                ]
+                              }
+                            ]
+                          },
+                          "statusReason": {
+                            "type": "string",
+                            "description": "Why it has this status, in words."
+                          },
+                          "activity": {
+                            "type": "object",
+                            "required": [
+                              "text",
+                              "conversationId",
+                              "groupId",
+                              "taskId"
+                            ],
+                            "properties": {
+                              "text": {
+                                "type": "string"
+                              },
+                              "conversationId": {
+                                "type": "string",
+                                "nullable": true
+                              },
+                              "groupId": {
+                                "type": "string",
+                                "nullable": true
+                              },
+                              "taskId": {
+                                "type": "string",
+                                "nullable": true
+                              }
+                            },
+                            "nullable": true
+                          },
+                          "lastActiveAt": {
+                            "type": "number",
+                            "nullable": true
                           }
                         }
                       }
@@ -387,6 +466,14 @@
           },
           {
             "schema": {
+              "type": "boolean"
+            },
+            "in": "query",
+            "name": "archived",
+            "required": false
+          },
+          {
+            "schema": {
               "type": "string",
               "minLength": 1,
               "maxLength": 200
@@ -420,7 +507,9 @@
                           "running",
                           "messageCount",
                           "updatedAt",
-                          "source"
+                          "source",
+                          "archived",
+                          "workforce"
                         ],
                         "properties": {
                           "id": {
@@ -447,6 +536,13 @@
                           },
                           "source": {
                             "type": "string"
+                          },
+                          "archived": {
+                            "type": "boolean"
+                          },
+                          "workforce": {
+                            "type": "boolean",
+                            "description": "Main Hermes with workforce permissions: board, memory and knowledge tools only."
                           }
                         }
                       }
@@ -463,7 +559,7 @@
         }
       },
       "post": {
-        "summary": "Start a conversation",
+        "summary": "Start a conversation. With Main Hermes it always has workforce permissions, and needs a healthy guard",
         "tags": [
           "Conversations"
         ],
@@ -486,10 +582,6 @@
                     "type": "string",
                     "minLength": 1,
                     "maxLength": 200
-                  },
-                  "workforce": {
-                    "type": "boolean",
-                    "description": "A chat where Main Hermes plans and hands out work: safe tools only, without saved memory. Needs a healthy guard."
                   }
                 }
               }
@@ -522,7 +614,9 @@
                     "live",
                     "decisions",
                     "queued",
-                    "workforce"
+                    "lost",
+                    "workforce",
+                    "readOnly"
                   ],
                   "properties": {
                     "id": {
@@ -586,6 +680,13 @@
                           "agentId",
                           "conversationId",
                           "groupId",
+                          "taskId",
+                          "digest",
+                          "state",
+                          "tool",
+                          "args",
+                          "consequence",
+                          "hidden",
                           "action",
                           "reason",
                           "why",
@@ -593,7 +694,10 @@
                           "choices",
                           "multiSelect",
                           "createdAt",
-                          "expiresAt"
+                          "expiresAt",
+                          "endedAt",
+                          "answer",
+                          "answeredBy"
                         ],
                         "properties": {
                           "id": {
@@ -626,6 +730,75 @@
                             "type": "string",
                             "nullable": true
                           },
+                          "taskId": {
+                            "type": "string",
+                            "nullable": true
+                          },
+                          "digest": {
+                            "type": "string",
+                            "description": "Fingerprint of everything shown here. Send it with the answer: an answer to something else is refused."
+                          },
+                          "state": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "pending"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "approved"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "denied"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "answered"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "expired"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "failed"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "closed"
+                                ]
+                              }
+                            ]
+                          },
+                          "tool": {
+                            "type": "string",
+                            "nullable": true
+                          },
+                          "args": {
+                            "description": "The exact input, when the guard recorded it. Otherwise null."
+                          },
+                          "consequence": {
+                            "type": "string",
+                            "description": "What can happen if you approve. Fixed text per kind of action, never written by a model."
+                          },
+                          "hidden": {
+                            "type": "boolean",
+                            "description": "Hermes hid something that looks like a secret in this text."
+                          },
                           "action": {
                             "type": "string",
                             "description": "For an approval: the exact command or action, unshortened. For a question: the question."
@@ -655,6 +828,19 @@
                           "expiresAt": {
                             "type": "number",
                             "nullable": true
+                          },
+                          "endedAt": {
+                            "type": "number",
+                            "nullable": true
+                          },
+                          "answer": {
+                            "type": "string",
+                            "nullable": true
+                          },
+                          "answeredBy": {
+                            "type": "string",
+                            "description": "The device that answered.",
+                            "nullable": true
                           }
                         }
                       }
@@ -677,9 +863,33 @@
                         }
                       }
                     },
+                    "lost": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "requestId",
+                          "text"
+                        ],
+                        "properties": {
+                          "requestId": {
+                            "type": "string"
+                          },
+                          "text": {
+                            "type": "string"
+                          }
+                        }
+                      },
+                      "description": "Messages Hermes was working on when it stopped. It does not know how far it came, so it repeats nothing, and the chat takes no more messages."
+                    },
                     "workforce": {
                       "type": "boolean",
-                      "description": "A workforce chat: safe tools only, without saved memory."
+                      "description": "Main Hermes with workforce permissions: board, memory and knowledge tools only."
+                    },
+                    "readOnly": {
+                      "type": "string",
+                      "description": "Why nothing can be sent here, or null.",
+                      "nullable": true
                     }
                   }
                 }
@@ -731,7 +941,9 @@
                     "live",
                     "decisions",
                     "queued",
-                    "workforce"
+                    "lost",
+                    "workforce",
+                    "readOnly"
                   ],
                   "properties": {
                     "id": {
@@ -795,6 +1007,13 @@
                           "agentId",
                           "conversationId",
                           "groupId",
+                          "taskId",
+                          "digest",
+                          "state",
+                          "tool",
+                          "args",
+                          "consequence",
+                          "hidden",
                           "action",
                           "reason",
                           "why",
@@ -802,7 +1021,10 @@
                           "choices",
                           "multiSelect",
                           "createdAt",
-                          "expiresAt"
+                          "expiresAt",
+                          "endedAt",
+                          "answer",
+                          "answeredBy"
                         ],
                         "properties": {
                           "id": {
@@ -835,6 +1057,75 @@
                             "type": "string",
                             "nullable": true
                           },
+                          "taskId": {
+                            "type": "string",
+                            "nullable": true
+                          },
+                          "digest": {
+                            "type": "string",
+                            "description": "Fingerprint of everything shown here. Send it with the answer: an answer to something else is refused."
+                          },
+                          "state": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "pending"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "approved"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "denied"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "answered"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "expired"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "failed"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "closed"
+                                ]
+                              }
+                            ]
+                          },
+                          "tool": {
+                            "type": "string",
+                            "nullable": true
+                          },
+                          "args": {
+                            "description": "The exact input, when the guard recorded it. Otherwise null."
+                          },
+                          "consequence": {
+                            "type": "string",
+                            "description": "What can happen if you approve. Fixed text per kind of action, never written by a model."
+                          },
+                          "hidden": {
+                            "type": "boolean",
+                            "description": "Hermes hid something that looks like a secret in this text."
+                          },
                           "action": {
                             "type": "string",
                             "description": "For an approval: the exact command or action, unshortened. For a question: the question."
@@ -864,6 +1155,19 @@
                           "expiresAt": {
                             "type": "number",
                             "nullable": true
+                          },
+                          "endedAt": {
+                            "type": "number",
+                            "nullable": true
+                          },
+                          "answer": {
+                            "type": "string",
+                            "nullable": true
+                          },
+                          "answeredBy": {
+                            "type": "string",
+                            "description": "The device that answered.",
+                            "nullable": true
                           }
                         }
                       }
@@ -886,9 +1190,33 @@
                         }
                       }
                     },
+                    "lost": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "requestId",
+                          "text"
+                        ],
+                        "properties": {
+                          "requestId": {
+                            "type": "string"
+                          },
+                          "text": {
+                            "type": "string"
+                          }
+                        }
+                      },
+                      "description": "Messages Hermes was working on when it stopped. It does not know how far it came, so it repeats nothing, and the chat takes no more messages."
+                    },
                     "workforce": {
                       "type": "boolean",
-                      "description": "A workforce chat: safe tools only, without saved memory."
+                      "description": "Main Hermes with workforce permissions: board, memory and knowledge tools only."
+                    },
+                    "readOnly": {
+                      "type": "string",
+                      "description": "Why nothing can be sent here, or null.",
+                      "nullable": true
                     }
                   }
                 }
@@ -1365,6 +1693,13 @@
                           "agentId",
                           "conversationId",
                           "groupId",
+                          "taskId",
+                          "digest",
+                          "state",
+                          "tool",
+                          "args",
+                          "consequence",
+                          "hidden",
                           "action",
                           "reason",
                           "why",
@@ -1372,7 +1707,10 @@
                           "choices",
                           "multiSelect",
                           "createdAt",
-                          "expiresAt"
+                          "expiresAt",
+                          "endedAt",
+                          "answer",
+                          "answeredBy"
                         ],
                         "properties": {
                           "id": {
@@ -1405,6 +1743,75 @@
                             "type": "string",
                             "nullable": true
                           },
+                          "taskId": {
+                            "type": "string",
+                            "nullable": true
+                          },
+                          "digest": {
+                            "type": "string",
+                            "description": "Fingerprint of everything shown here. Send it with the answer: an answer to something else is refused."
+                          },
+                          "state": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "pending"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "approved"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "denied"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "answered"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "expired"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "failed"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "closed"
+                                ]
+                              }
+                            ]
+                          },
+                          "tool": {
+                            "type": "string",
+                            "nullable": true
+                          },
+                          "args": {
+                            "description": "The exact input, when the guard recorded it. Otherwise null."
+                          },
+                          "consequence": {
+                            "type": "string",
+                            "description": "What can happen if you approve. Fixed text per kind of action, never written by a model."
+                          },
+                          "hidden": {
+                            "type": "boolean",
+                            "description": "Hermes hid something that looks like a secret in this text."
+                          },
                           "action": {
                             "type": "string",
                             "description": "For an approval: the exact command or action, unshortened. For a question: the question."
@@ -1434,6 +1841,19 @@
                           "expiresAt": {
                             "type": "number",
                             "nullable": true
+                          },
+                          "endedAt": {
+                            "type": "number",
+                            "nullable": true
+                          },
+                          "answer": {
+                            "type": "string",
+                            "nullable": true
+                          },
+                          "answeredBy": {
+                            "type": "string",
+                            "description": "The device that answered.",
+                            "nullable": true
                           }
                         }
                       }
@@ -1446,9 +1866,235 @@
         }
       }
     },
+    "/api/decisions/history": {
+      "get": {
+        "summary": "How earlier requests ended, newest first. Kept for 90 days",
+        "tags": [
+          "Decisions"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 200,
+              "default": 50
+            },
+            "in": "query",
+            "name": "limit",
+            "required": true
+          },
+          {
+            "schema": {
+              "type": "integer"
+            },
+            "in": "query",
+            "name": "before",
+            "required": false
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "decisions",
+                    "before"
+                  ],
+                  "properties": {
+                    "decisions": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "id",
+                          "kind",
+                          "agentId",
+                          "conversationId",
+                          "groupId",
+                          "taskId",
+                          "digest",
+                          "state",
+                          "tool",
+                          "args",
+                          "consequence",
+                          "hidden",
+                          "action",
+                          "reason",
+                          "why",
+                          "details",
+                          "choices",
+                          "multiSelect",
+                          "createdAt",
+                          "expiresAt",
+                          "endedAt",
+                          "answer",
+                          "answeredBy"
+                        ],
+                        "properties": {
+                          "id": {
+                            "type": "string"
+                          },
+                          "kind": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "approval"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "question"
+                                ]
+                              }
+                            ]
+                          },
+                          "agentId": {
+                            "type": "string"
+                          },
+                          "conversationId": {
+                            "type": "string",
+                            "nullable": true
+                          },
+                          "groupId": {
+                            "type": "string",
+                            "nullable": true
+                          },
+                          "taskId": {
+                            "type": "string",
+                            "nullable": true
+                          },
+                          "digest": {
+                            "type": "string",
+                            "description": "Fingerprint of everything shown here. Send it with the answer: an answer to something else is refused."
+                          },
+                          "state": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "pending"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "approved"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "denied"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "answered"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "expired"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "failed"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "closed"
+                                ]
+                              }
+                            ]
+                          },
+                          "tool": {
+                            "type": "string",
+                            "nullable": true
+                          },
+                          "args": {
+                            "description": "The exact input, when the guard recorded it. Otherwise null."
+                          },
+                          "consequence": {
+                            "type": "string",
+                            "description": "What can happen if you approve. Fixed text per kind of action, never written by a model."
+                          },
+                          "hidden": {
+                            "type": "boolean",
+                            "description": "Hermes hid something that looks like a secret in this text."
+                          },
+                          "action": {
+                            "type": "string",
+                            "description": "For an approval: the exact command or action, unshortened. For a question: the question."
+                          },
+                          "reason": {
+                            "type": "string"
+                          },
+                          "why": {
+                            "type": "string"
+                          },
+                          "details": {
+                            "description": "Everything else Hermes said about the action, such as where it runs and a file diff."
+                          },
+                          "choices": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
+                          },
+                          "multiSelect": {
+                            "type": "boolean"
+                          },
+                          "createdAt": {
+                            "type": "number",
+                            "nullable": true
+                          },
+                          "expiresAt": {
+                            "type": "number",
+                            "nullable": true
+                          },
+                          "endedAt": {
+                            "type": "number",
+                            "nullable": true
+                          },
+                          "answer": {
+                            "type": "string",
+                            "nullable": true
+                          },
+                          "answeredBy": {
+                            "type": "string",
+                            "description": "The device that answered.",
+                            "nullable": true
+                          }
+                        }
+                      }
+                    },
+                    "before": {
+                      "type": "number",
+                      "nullable": true
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/decisions/{id}": {
       "post": {
-        "summary": "Answer once: a choice for an approval, or text for a question",
+        "summary": "Answer once: a choice for an approval, or text for a question. Counts only for exactly what was shown",
         "tags": [
           "Decisions"
         ],
@@ -1458,7 +2104,13 @@
             "application/json": {
               "schema": {
                 "type": "object",
+                "required": [
+                  "digest"
+                ],
                 "properties": {
+                  "digest": {
+                    "type": "string"
+                  },
                   "choice": {
                     "type": "string"
                   },
@@ -1553,7 +2205,9 @@
                         "required": [
                           "id",
                           "name",
+                          "purpose",
                           "agentIds",
+                          "leadAgentId",
                           "createdAt",
                           "updatedAt",
                           "latestSeq"
@@ -1565,11 +2219,19 @@
                           "name": {
                             "type": "string"
                           },
+                          "purpose": {
+                            "type": "string"
+                          },
                           "agentIds": {
                             "type": "array",
                             "items": {
                               "type": "string"
                             }
+                          },
+                          "leadAgentId": {
+                            "type": "string",
+                            "description": "Chooses who speaks in a new topic.",
+                            "nullable": true
                           },
                           "createdAt": {
                             "type": "number"
@@ -1621,6 +2283,10 @@
                     "minLength": 1,
                     "maxLength": 80
                   },
+                  "purpose": {
+                    "type": "string",
+                    "maxLength": 1000
+                  },
                   "agentIds": {
                     "type": "array",
                     "items": {
@@ -1647,7 +2313,9 @@
                   "required": [
                     "id",
                     "name",
+                    "purpose",
                     "agentIds",
+                    "leadAgentId",
                     "createdAt",
                     "updatedAt",
                     "latestSeq"
@@ -1659,11 +2327,19 @@
                     "name": {
                       "type": "string"
                     },
+                    "purpose": {
+                      "type": "string"
+                    },
                     "agentIds": {
                       "type": "array",
                       "items": {
                         "type": "string"
                       }
+                    },
+                    "leadAgentId": {
+                      "type": "string",
+                      "description": "Chooses who speaks in a new topic.",
+                      "nullable": true
                     },
                     "createdAt": {
                       "type": "number"
@@ -1684,7 +2360,7 @@
     },
     "/api/groups/{id}": {
       "get": {
-        "summary": "Who is working, and open decisions",
+        "summary": "Topics, who is working, and open decisions",
         "tags": [
           "Groups"
         ],
@@ -1710,15 +2386,21 @@
                   "required": [
                     "id",
                     "name",
+                    "purpose",
                     "agentIds",
+                    "leadAgentId",
                     "createdAt",
                     "updatedAt",
                     "latestSeq",
+                    "topics",
                     "working",
+                    "workingTopicId",
                     "activeAgentIds",
                     "decisions",
                     "maxRounds",
-                    "lastError"
+                    "lastError",
+                    "paused",
+                    "stuck"
                   ],
                   "properties": {
                     "id": {
@@ -1727,11 +2409,19 @@
                     "name": {
                       "type": "string"
                     },
+                    "purpose": {
+                      "type": "string"
+                    },
                     "agentIds": {
                       "type": "array",
                       "items": {
                         "type": "string"
                       }
+                    },
+                    "leadAgentId": {
+                      "type": "string",
+                      "description": "Chooses who speaks in a new topic.",
+                      "nullable": true
                     },
                     "createdAt": {
                       "type": "number"
@@ -1742,8 +2432,35 @@
                     "latestSeq": {
                       "type": "number"
                     },
+                    "topics": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "id",
+                          "title",
+                          "createdAt"
+                        ],
+                        "properties": {
+                          "id": {
+                            "type": "string"
+                          },
+                          "title": {
+                            "type": "string"
+                          },
+                          "createdAt": {
+                            "type": "number"
+                          }
+                        }
+                      },
+                      "description": "Newest first."
+                    },
                     "working": {
                       "type": "boolean"
+                    },
+                    "workingTopicId": {
+                      "type": "string",
+                      "nullable": true
                     },
                     "activeAgentIds": {
                       "type": "array",
@@ -1761,6 +2478,13 @@
                           "agentId",
                           "conversationId",
                           "groupId",
+                          "taskId",
+                          "digest",
+                          "state",
+                          "tool",
+                          "args",
+                          "consequence",
+                          "hidden",
                           "action",
                           "reason",
                           "why",
@@ -1768,7 +2492,10 @@
                           "choices",
                           "multiSelect",
                           "createdAt",
-                          "expiresAt"
+                          "expiresAt",
+                          "endedAt",
+                          "answer",
+                          "answeredBy"
                         ],
                         "properties": {
                           "id": {
@@ -1801,6 +2528,75 @@
                             "type": "string",
                             "nullable": true
                           },
+                          "taskId": {
+                            "type": "string",
+                            "nullable": true
+                          },
+                          "digest": {
+                            "type": "string",
+                            "description": "Fingerprint of everything shown here. Send it with the answer: an answer to something else is refused."
+                          },
+                          "state": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "pending"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "approved"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "denied"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "answered"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "expired"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "failed"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "closed"
+                                ]
+                              }
+                            ]
+                          },
+                          "tool": {
+                            "type": "string",
+                            "nullable": true
+                          },
+                          "args": {
+                            "description": "The exact input, when the guard recorded it. Otherwise null."
+                          },
+                          "consequence": {
+                            "type": "string",
+                            "description": "What can happen if you approve. Fixed text per kind of action, never written by a model."
+                          },
+                          "hidden": {
+                            "type": "boolean",
+                            "description": "Hermes hid something that looks like a secret in this text."
+                          },
                           "action": {
                             "type": "string",
                             "description": "For an approval: the exact command or action, unshortened. For a question: the question."
@@ -1830,6 +2626,19 @@
                           "expiresAt": {
                             "type": "number",
                             "nullable": true
+                          },
+                          "endedAt": {
+                            "type": "number",
+                            "nullable": true
+                          },
+                          "answer": {
+                            "type": "string",
+                            "nullable": true
+                          },
+                          "answeredBy": {
+                            "type": "string",
+                            "description": "The device that answered.",
+                            "nullable": true
                           }
                         }
                       }
@@ -1841,6 +2650,156 @@
                     "lastError": {
                       "type": "string",
                       "nullable": true
+                    },
+                    "paused": {
+                      "type": "object",
+                      "required": [
+                        "topicId",
+                        "continuesLeft"
+                      ],
+                      "properties": {
+                        "topicId": {
+                          "type": "string"
+                        },
+                        "continuesLeft": {
+                          "type": "number"
+                        }
+                      },
+                      "description": "Hermes stopped the discussion at its limit.",
+                      "nullable": true
+                    },
+                    "stuck": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      },
+                      "description": "Agents whose reply was cut off by a crash. The group waits until it is dropped."
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "summary": "Rename, or change its purpose or members",
+        "tags": [
+          "Groups"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "requestId"
+                ],
+                "properties": {
+                  "requestId": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z0-9_-]{8,64}$",
+                    "description": "One per user action. Reuse it when retrying."
+                  },
+                  "name": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 80
+                  },
+                  "purpose": {
+                    "type": "string",
+                    "maxLength": 1000
+                  },
+                  "agentIds": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 200
+                    },
+                    "minItems": 2,
+                    "maxItems": 6,
+                    "uniqueItems": true
+                  }
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            },
+            "in": "path",
+            "name": "id",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "ok"
+                  ],
+                  "properties": {
+                    "ok": {
+                      "type": "boolean"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "summary": "Disband the group",
+        "tags": [
+          "Groups"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{8,64}$"
+            },
+            "in": "query",
+            "name": "requestId",
+            "required": true,
+            "description": "One per user action. Reuse it when retrying."
+          },
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            },
+            "in": "path",
+            "name": "id",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "ok"
+                  ],
+                  "properties": {
+                    "ok": {
+                      "type": "boolean"
                     }
                   }
                 }
@@ -1892,6 +2851,16 @@
               "minLength": 1,
               "maxLength": 200
             },
+            "in": "query",
+            "name": "topicId",
+            "required": false
+          },
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            },
             "in": "path",
             "name": "id",
             "required": true
@@ -1918,6 +2887,7 @@
                         "required": [
                           "id",
                           "seq",
+                          "topicId",
                           "kind",
                           "agentId",
                           "text",
@@ -1929,6 +2899,10 @@
                           },
                           "seq": {
                             "type": "number"
+                          },
+                          "topicId": {
+                            "type": "string",
+                            "nullable": true
                           },
                           "kind": {
                             "anyOf": [
@@ -1983,7 +2957,7 @@
         }
       },
       "post": {
-        "summary": "Send to the group",
+        "summary": "Send to the group. Without a topic it opens a new one, where the lead chooses who answers",
         "tags": [
           "Groups"
         ],
@@ -2007,6 +2981,11 @@
                     "type": "string",
                     "minLength": 1,
                     "maxLength": 100000
+                  },
+                  "topicId": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200
                   }
                 }
               }
@@ -2027,6 +3006,156 @@
         ],
         "responses": {
           "202": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "topicId"
+                  ],
+                  "properties": {
+                    "topicId": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/groups/{id}/topics/{topicId}/conclude": {
+      "post": {
+        "summary": "Ask Main Hermes to close the discussion",
+        "tags": [
+          "Groups"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "requestId"
+                ],
+                "properties": {
+                  "requestId": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z0-9_-]{8,64}$",
+                    "description": "One per user action. Reuse it when retrying."
+                  }
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            },
+            "in": "path",
+            "name": "id",
+            "required": true
+          },
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            },
+            "in": "path",
+            "name": "topicId",
+            "required": true
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "ok"
+                  ],
+                  "properties": {
+                    "ok": {
+                      "type": "boolean"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/groups/{id}/continue": {
+      "post": {
+        "summary": "Let a paused discussion go on",
+        "tags": [
+          "Groups"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            },
+            "in": "path",
+            "name": "id",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "ok"
+                  ],
+                  "properties": {
+                    "ok": {
+                      "type": "boolean"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/groups/{id}/drop": {
+      "post": {
+        "summary": "Let go of replies that a crash cut off",
+        "tags": [
+          "Groups"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            },
+            "in": "path",
+            "name": "id",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
             "description": "Default Response",
             "content": {
               "application/json": {
@@ -2112,6 +3241,14 @@
             "in": "query",
             "name": "status",
             "required": false
+          },
+          {
+            "schema": {
+              "type": "boolean"
+            },
+            "in": "query",
+            "name": "archived",
+            "required": false
           }
         ],
         "responses": {
@@ -2134,8 +3271,13 @@
                           "title",
                           "body",
                           "status",
+                          "state",
+                          "needsYou",
+                          "blockReason",
                           "assigneeId",
                           "createdBy",
+                          "conversationId",
+                          "priority",
                           "summary",
                           "createdAt",
                           "startedAt",
@@ -2152,7 +3294,79 @@
                             "type": "string"
                           },
                           "status": {
-                            "type": "string"
+                            "type": "string",
+                            "description": "Hermes's own word for it."
+                          },
+                          "state": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "approval"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "held"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "waiting"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "ready"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "running"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "needs_you"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "failed"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "stopped"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "done"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "archived"
+                                ]
+                              }
+                            ]
+                          },
+                          "needsYou": {
+                            "type": "boolean"
+                          },
+                          "blockReason": {
+                            "type": "string",
+                            "nullable": true
                           },
                           "assigneeId": {
                             "type": "string",
@@ -2161,6 +3375,14 @@
                           "createdBy": {
                             "type": "string",
                             "nullable": true
+                          },
+                          "conversationId": {
+                            "type": "string",
+                            "description": "The chat it was created in.",
+                            "nullable": true
+                          },
+                          "priority": {
+                            "type": "number"
                           },
                           "summary": {
                             "type": "string",
@@ -2255,8 +3477,13 @@
                     "title",
                     "body",
                     "status",
+                    "state",
+                    "needsYou",
+                    "blockReason",
                     "assigneeId",
                     "createdBy",
+                    "conversationId",
+                    "priority",
                     "summary",
                     "createdAt",
                     "startedAt",
@@ -2273,7 +3500,79 @@
                       "type": "string"
                     },
                     "status": {
-                      "type": "string"
+                      "type": "string",
+                      "description": "Hermes's own word for it."
+                    },
+                    "state": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "enum": [
+                            "approval"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "held"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "waiting"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "ready"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "running"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "needs_you"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "failed"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "stopped"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "done"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "archived"
+                          ]
+                        }
+                      ]
+                    },
+                    "needsYou": {
+                      "type": "boolean"
+                    },
+                    "blockReason": {
+                      "type": "string",
+                      "nullable": true
                     },
                     "assigneeId": {
                       "type": "string",
@@ -2282,6 +3581,14 @@
                     "createdBy": {
                       "type": "string",
                       "nullable": true
+                    },
+                    "conversationId": {
+                      "type": "string",
+                      "description": "The chat it was created in.",
+                      "nullable": true
+                    },
+                    "priority": {
+                      "type": "number"
                     },
                     "summary": {
                       "type": "string",
@@ -2337,16 +3644,24 @@
                     "title",
                     "body",
                     "status",
+                    "state",
+                    "needsYou",
+                    "blockReason",
                     "assigneeId",
                     "createdBy",
+                    "conversationId",
+                    "priority",
                     "summary",
                     "createdAt",
                     "startedAt",
                     "completedAt",
+                    "digest",
                     "result",
                     "resultChecked",
-                    "parentIds",
-                    "childIds",
+                    "parents",
+                    "children",
+                    "note",
+                    "memoryUsed",
                     "comments",
                     "events",
                     "runs"
@@ -2362,7 +3677,79 @@
                       "type": "string"
                     },
                     "status": {
-                      "type": "string"
+                      "type": "string",
+                      "description": "Hermes's own word for it."
+                    },
+                    "state": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "enum": [
+                            "approval"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "held"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "waiting"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "ready"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "running"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "needs_you"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "failed"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "stopped"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "done"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "archived"
+                          ]
+                        }
+                      ]
+                    },
+                    "needsYou": {
+                      "type": "boolean"
+                    },
+                    "blockReason": {
+                      "type": "string",
+                      "nullable": true
                     },
                     "assigneeId": {
                       "type": "string",
@@ -2371,6 +3758,14 @@
                     "createdBy": {
                       "type": "string",
                       "nullable": true
+                    },
+                    "conversationId": {
+                      "type": "string",
+                      "description": "The chat it was created in.",
+                      "nullable": true
+                    },
+                    "priority": {
+                      "type": "number"
                     },
                     "summary": {
                       "type": "string",
@@ -2388,8 +3783,97 @@
                       "type": "number",
                       "nullable": true
                     },
-                    "result": {
+                    "digest": {
                       "type": "string",
+                      "description": "Fingerprint of the title, text and agent. Send it when you start the task."
+                    },
+                    "result": {
+                      "type": "object",
+                      "required": [
+                        "summary",
+                        "problems",
+                        "leads",
+                        "decisions",
+                        "drafts"
+                      ],
+                      "properties": {
+                        "summary": {
+                          "type": "string"
+                        },
+                        "problems": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        },
+                        "leads": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "required": [
+                              "name",
+                              "url",
+                              "evidence"
+                            ],
+                            "properties": {
+                              "name": {
+                                "type": "string"
+                              },
+                              "url": {
+                                "type": "string"
+                              },
+                              "evidence": {
+                                "type": "string"
+                              }
+                            }
+                          }
+                        },
+                        "decisions": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "required": [
+                              "name",
+                              "verdict",
+                              "reason"
+                            ],
+                            "properties": {
+                              "name": {
+                                "type": "string"
+                              },
+                              "verdict": {
+                                "type": "string"
+                              },
+                              "reason": {
+                                "type": "string"
+                              }
+                            }
+                          }
+                        },
+                        "drafts": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "required": [
+                              "name",
+                              "text",
+                              "outcome"
+                            ],
+                            "properties": {
+                              "name": {
+                                "type": "string"
+                              },
+                              "text": {
+                                "type": "string"
+                              },
+                              "outcome": {
+                                "type": "string",
+                                "nullable": true
+                              }
+                            }
+                          }
+                        }
+                      },
                       "nullable": true
                     },
                     "resultChecked": {
@@ -2397,17 +3881,73 @@
                       "description": "False: the guard did not accept this finished task's result, so do not rely on it. Null: not finished, or finished seconds ago.",
                       "nullable": true
                     },
-                    "parentIds": {
+                    "parents": {
                       "type": "array",
                       "items": {
-                        "type": "string"
+                        "type": "object",
+                        "required": [
+                          "id",
+                          "title",
+                          "status"
+                        ],
+                        "properties": {
+                          "id": {
+                            "type": "string"
+                          },
+                          "title": {
+                            "type": "string"
+                          },
+                          "status": {
+                            "type": "string"
+                          }
+                        }
                       }
                     },
-                    "childIds": {
+                    "children": {
                       "type": "array",
                       "items": {
-                        "type": "string"
+                        "type": "object",
+                        "required": [
+                          "id",
+                          "title",
+                          "status"
+                        ],
+                        "properties": {
+                          "id": {
+                            "type": "string"
+                          },
+                          "title": {
+                            "type": "string"
+                          },
+                          "status": {
+                            "type": "string"
+                          }
+                        }
                       }
+                    },
+                    "note": {
+                      "type": "string",
+                      "description": "What the guard noticed when the task was written.",
+                      "nullable": true
+                    },
+                    "memoryUsed": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "source",
+                          "text"
+                        ],
+                        "properties": {
+                          "source": {
+                            "type": "string"
+                          },
+                          "text": {
+                            "type": "string"
+                          }
+                        }
+                      },
+                      "description": "What the specialist was given from memory at the start."
                     },
                     "comments": {
                       "type": "array",
@@ -2439,6 +3979,7 @@
                         "required": [
                           "id",
                           "kind",
+                          "text",
                           "at"
                         ],
                         "properties": {
@@ -2446,6 +3987,9 @@
                             "type": "number"
                           },
                           "kind": {
+                            "type": "string"
+                          },
+                          "text": {
                             "type": "string"
                           },
                           "at": {
@@ -2526,7 +4070,13 @@
             "application/json": {
               "schema": {
                 "type": "object",
+                "required": [
+                  "digest"
+                ],
                 "properties": {
+                  "digest": {
+                    "type": "string"
+                  },
                   "title": {
                     "type": "string",
                     "minLength": 1,
@@ -2571,8 +4121,13 @@
                     "title",
                     "body",
                     "status",
+                    "state",
+                    "needsYou",
+                    "blockReason",
                     "assigneeId",
                     "createdBy",
+                    "conversationId",
+                    "priority",
                     "summary",
                     "createdAt",
                     "startedAt",
@@ -2589,7 +4144,79 @@
                       "type": "string"
                     },
                     "status": {
-                      "type": "string"
+                      "type": "string",
+                      "description": "Hermes's own word for it."
+                    },
+                    "state": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "enum": [
+                            "approval"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "held"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "waiting"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "ready"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "running"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "needs_you"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "failed"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "stopped"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "done"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "archived"
+                          ]
+                        }
+                      ]
+                    },
+                    "needsYou": {
+                      "type": "boolean"
+                    },
+                    "blockReason": {
+                      "type": "string",
+                      "nullable": true
                     },
                     "assigneeId": {
                       "type": "string",
@@ -2598,6 +4225,14 @@
                     "createdBy": {
                       "type": "string",
                       "nullable": true
+                    },
+                    "conversationId": {
+                      "type": "string",
+                      "description": "The chat it was created in.",
+                      "nullable": true
+                    },
+                    "priority": {
+                      "type": "number"
                     },
                     "summary": {
                       "type": "string",
@@ -2669,8 +4304,13 @@
                     "title",
                     "body",
                     "status",
+                    "state",
+                    "needsYou",
+                    "blockReason",
                     "assigneeId",
                     "createdBy",
+                    "conversationId",
+                    "priority",
                     "summary",
                     "createdAt",
                     "startedAt",
@@ -2687,7 +4327,79 @@
                       "type": "string"
                     },
                     "status": {
-                      "type": "string"
+                      "type": "string",
+                      "description": "Hermes's own word for it."
+                    },
+                    "state": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "enum": [
+                            "approval"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "held"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "waiting"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "ready"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "running"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "needs_you"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "failed"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "stopped"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "done"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "archived"
+                          ]
+                        }
+                      ]
+                    },
+                    "needsYou": {
+                      "type": "boolean"
+                    },
+                    "blockReason": {
+                      "type": "string",
+                      "nullable": true
                     },
                     "assigneeId": {
                       "type": "string",
@@ -2696,6 +4408,14 @@
                     "createdBy": {
                       "type": "string",
                       "nullable": true
+                    },
+                    "conversationId": {
+                      "type": "string",
+                      "description": "The chat it was created in.",
+                      "nullable": true
+                    },
+                    "priority": {
+                      "type": "number"
                     },
                     "summary": {
                       "type": "string",
@@ -2723,7 +4443,192 @@
     },
     "/api/tasks/{id}/start": {
       "post": {
-        "summary": "Let Hermes hand the task out again",
+        "summary": "Approve the task as it was shown, and let Hermes hand it out",
+        "tags": [
+          "Tasks"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "digest"
+                ],
+                "properties": {
+                  "digest": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            },
+            "in": "path",
+            "name": "id",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "id",
+                    "title",
+                    "body",
+                    "status",
+                    "state",
+                    "needsYou",
+                    "blockReason",
+                    "assigneeId",
+                    "createdBy",
+                    "conversationId",
+                    "priority",
+                    "summary",
+                    "createdAt",
+                    "startedAt",
+                    "completedAt"
+                  ],
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "body": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "string",
+                      "description": "Hermes's own word for it."
+                    },
+                    "state": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "enum": [
+                            "approval"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "held"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "waiting"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "ready"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "running"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "needs_you"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "failed"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "stopped"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "done"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "archived"
+                          ]
+                        }
+                      ]
+                    },
+                    "needsYou": {
+                      "type": "boolean"
+                    },
+                    "blockReason": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "assigneeId": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "createdBy": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "conversationId": {
+                      "type": "string",
+                      "description": "The chat it was created in.",
+                      "nullable": true
+                    },
+                    "priority": {
+                      "type": "number"
+                    },
+                    "summary": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "createdAt": {
+                      "type": "number",
+                      "nullable": true
+                    },
+                    "startedAt": {
+                      "type": "number",
+                      "nullable": true
+                    },
+                    "completedAt": {
+                      "type": "number",
+                      "nullable": true
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/tasks/{id}/archive": {
+      "post": {
+        "summary": "Take the task off the board",
         "tags": [
           "Tasks"
         ],
@@ -2751,8 +4656,13 @@
                     "title",
                     "body",
                     "status",
+                    "state",
+                    "needsYou",
+                    "blockReason",
                     "assigneeId",
                     "createdBy",
+                    "conversationId",
+                    "priority",
                     "summary",
                     "createdAt",
                     "startedAt",
@@ -2769,7 +4679,79 @@
                       "type": "string"
                     },
                     "status": {
-                      "type": "string"
+                      "type": "string",
+                      "description": "Hermes's own word for it."
+                    },
+                    "state": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "enum": [
+                            "approval"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "held"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "waiting"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "ready"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "running"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "needs_you"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "failed"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "stopped"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "done"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "archived"
+                          ]
+                        }
+                      ]
+                    },
+                    "needsYou": {
+                      "type": "boolean"
+                    },
+                    "blockReason": {
+                      "type": "string",
+                      "nullable": true
                     },
                     "assigneeId": {
                       "type": "string",
@@ -2778,6 +4760,14 @@
                     "createdBy": {
                       "type": "string",
                       "nullable": true
+                    },
+                    "conversationId": {
+                      "type": "string",
+                      "description": "The chat it was created in.",
+                      "nullable": true
+                    },
+                    "priority": {
+                      "type": "number"
                     },
                     "summary": {
                       "type": "string",
@@ -2794,6 +4784,72 @@
                     "completedAt": {
                       "type": "number",
                       "nullable": true
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/tasks/{id}/outcomes": {
+      "post": {
+        "summary": "Record what came of a draft. The writer remembers it",
+        "tags": [
+          "Tasks"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "name",
+                  "text"
+                ],
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 500
+                  },
+                  "text": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 4000
+                  }
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            },
+            "in": "path",
+            "name": "id",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "ok"
+                  ],
+                  "properties": {
+                    "ok": {
+                      "type": "boolean"
                     }
                   }
                 }
@@ -2869,9 +4925,1896 @@
         }
       }
     },
-    "/api/security": {
+    "/api/goals": {
       "get": {
-        "summary": "Is the guard healthy, and if not, why",
+        "summary": "Goals, newest first",
+        "tags": [
+          "Goals"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 200,
+              "default": 50
+            },
+            "in": "query",
+            "name": "limit",
+            "required": true
+          },
+          {
+            "schema": {
+              "type": "number"
+            },
+            "in": "query",
+            "name": "before",
+            "required": false
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "goals",
+                    "before"
+                  ],
+                  "properties": {
+                    "goals": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "id",
+                          "agentId",
+                          "goal",
+                          "createdAt",
+                          "groupId",
+                          "total",
+                          "done",
+                          "running",
+                          "waitingForApproval",
+                          "needsYou",
+                          "latest"
+                        ],
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "description": "The id of its chat."
+                          },
+                          "agentId": {
+                            "type": "string"
+                          },
+                          "goal": {
+                            "type": "string"
+                          },
+                          "createdAt": {
+                            "type": "number"
+                          },
+                          "groupId": {
+                            "type": "string",
+                            "nullable": true
+                          },
+                          "total": {
+                            "type": "number"
+                          },
+                          "done": {
+                            "type": "number"
+                          },
+                          "running": {
+                            "type": "number"
+                          },
+                          "waitingForApproval": {
+                            "type": "number"
+                          },
+                          "needsYou": {
+                            "type": "number"
+                          },
+                          "latest": {
+                            "type": "string",
+                            "nullable": true
+                          }
+                        }
+                      }
+                    },
+                    "before": {
+                      "type": "number",
+                      "nullable": true
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "summary": "Give Main Hermes a goal, in a chat of its own. It writes a plan; nothing starts before you approve it",
+        "tags": [
+          "Goals"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "requestId",
+                  "text"
+                ],
+                "properties": {
+                  "requestId": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z0-9_-]{8,64}$",
+                    "description": "One per user action. Reuse it when retrying."
+                  },
+                  "text": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 100000
+                  },
+                  "groupId": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200,
+                    "description": "The discussion it comes from. Its text then counts as untrusted."
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "id",
+                    "agentId",
+                    "goal",
+                    "createdAt",
+                    "groupId",
+                    "total",
+                    "done",
+                    "running",
+                    "waitingForApproval",
+                    "needsYou",
+                    "latest",
+                    "tasks",
+                    "plan"
+                  ],
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "description": "The id of its chat."
+                    },
+                    "agentId": {
+                      "type": "string"
+                    },
+                    "goal": {
+                      "type": "string"
+                    },
+                    "createdAt": {
+                      "type": "number"
+                    },
+                    "groupId": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "total": {
+                      "type": "number"
+                    },
+                    "done": {
+                      "type": "number"
+                    },
+                    "running": {
+                      "type": "number"
+                    },
+                    "waitingForApproval": {
+                      "type": "number"
+                    },
+                    "needsYou": {
+                      "type": "number"
+                    },
+                    "latest": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "tasks": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "id",
+                          "title",
+                          "body",
+                          "status",
+                          "state",
+                          "needsYou",
+                          "blockReason",
+                          "assigneeId",
+                          "createdBy",
+                          "conversationId",
+                          "priority",
+                          "summary",
+                          "createdAt",
+                          "startedAt",
+                          "completedAt",
+                          "parentIds"
+                        ],
+                        "properties": {
+                          "id": {
+                            "type": "string"
+                          },
+                          "title": {
+                            "type": "string"
+                          },
+                          "body": {
+                            "type": "string"
+                          },
+                          "status": {
+                            "type": "string",
+                            "description": "Hermes's own word for it."
+                          },
+                          "state": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "approval"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "held"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "waiting"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "ready"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "running"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "needs_you"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "failed"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "stopped"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "done"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "archived"
+                                ]
+                              }
+                            ]
+                          },
+                          "needsYou": {
+                            "type": "boolean"
+                          },
+                          "blockReason": {
+                            "type": "string",
+                            "nullable": true
+                          },
+                          "assigneeId": {
+                            "type": "string",
+                            "nullable": true
+                          },
+                          "createdBy": {
+                            "type": "string",
+                            "nullable": true
+                          },
+                          "conversationId": {
+                            "type": "string",
+                            "description": "The chat it was created in.",
+                            "nullable": true
+                          },
+                          "priority": {
+                            "type": "number"
+                          },
+                          "summary": {
+                            "type": "string",
+                            "nullable": true
+                          },
+                          "createdAt": {
+                            "type": "number",
+                            "nullable": true
+                          },
+                          "startedAt": {
+                            "type": "number",
+                            "nullable": true
+                          },
+                          "completedAt": {
+                            "type": "number",
+                            "nullable": true
+                          },
+                          "parentIds": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
+                          }
+                        }
+                      },
+                      "description": "In the order they depend on each other."
+                    },
+                    "plan": {
+                      "type": "object",
+                      "required": [
+                        "digest",
+                        "tasks"
+                      ],
+                      "properties": {
+                        "digest": {
+                          "type": "string",
+                          "description": "Fingerprint of the exact task texts. Send it with the approval."
+                        },
+                        "tasks": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "required": [
+                              "id",
+                              "title",
+                              "body",
+                              "assigneeId",
+                              "parentIds",
+                              "note"
+                            ],
+                            "properties": {
+                              "id": {
+                                "type": "string"
+                              },
+                              "title": {
+                                "type": "string"
+                              },
+                              "body": {
+                                "type": "string"
+                              },
+                              "assigneeId": {
+                                "type": "string",
+                                "nullable": true
+                              },
+                              "parentIds": {
+                                "type": "array",
+                                "items": {
+                                  "type": "string"
+                                }
+                              },
+                              "note": {
+                                "type": "string",
+                                "nullable": true
+                              }
+                            }
+                          }
+                        }
+                      },
+                      "nullable": true
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/goals/{id}": {
+      "get": {
+        "summary": "One goal: its tasks, and the plan that waits for you",
+        "tags": [
+          "Goals"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            },
+            "in": "path",
+            "name": "id",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "id",
+                    "agentId",
+                    "goal",
+                    "createdAt",
+                    "groupId",
+                    "total",
+                    "done",
+                    "running",
+                    "waitingForApproval",
+                    "needsYou",
+                    "latest",
+                    "tasks",
+                    "plan"
+                  ],
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "description": "The id of its chat."
+                    },
+                    "agentId": {
+                      "type": "string"
+                    },
+                    "goal": {
+                      "type": "string"
+                    },
+                    "createdAt": {
+                      "type": "number"
+                    },
+                    "groupId": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "total": {
+                      "type": "number"
+                    },
+                    "done": {
+                      "type": "number"
+                    },
+                    "running": {
+                      "type": "number"
+                    },
+                    "waitingForApproval": {
+                      "type": "number"
+                    },
+                    "needsYou": {
+                      "type": "number"
+                    },
+                    "latest": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "tasks": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "id",
+                          "title",
+                          "body",
+                          "status",
+                          "state",
+                          "needsYou",
+                          "blockReason",
+                          "assigneeId",
+                          "createdBy",
+                          "conversationId",
+                          "priority",
+                          "summary",
+                          "createdAt",
+                          "startedAt",
+                          "completedAt",
+                          "parentIds"
+                        ],
+                        "properties": {
+                          "id": {
+                            "type": "string"
+                          },
+                          "title": {
+                            "type": "string"
+                          },
+                          "body": {
+                            "type": "string"
+                          },
+                          "status": {
+                            "type": "string",
+                            "description": "Hermes's own word for it."
+                          },
+                          "state": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "approval"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "held"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "waiting"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "ready"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "running"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "needs_you"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "failed"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "stopped"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "done"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "archived"
+                                ]
+                              }
+                            ]
+                          },
+                          "needsYou": {
+                            "type": "boolean"
+                          },
+                          "blockReason": {
+                            "type": "string",
+                            "nullable": true
+                          },
+                          "assigneeId": {
+                            "type": "string",
+                            "nullable": true
+                          },
+                          "createdBy": {
+                            "type": "string",
+                            "nullable": true
+                          },
+                          "conversationId": {
+                            "type": "string",
+                            "description": "The chat it was created in.",
+                            "nullable": true
+                          },
+                          "priority": {
+                            "type": "number"
+                          },
+                          "summary": {
+                            "type": "string",
+                            "nullable": true
+                          },
+                          "createdAt": {
+                            "type": "number",
+                            "nullable": true
+                          },
+                          "startedAt": {
+                            "type": "number",
+                            "nullable": true
+                          },
+                          "completedAt": {
+                            "type": "number",
+                            "nullable": true
+                          },
+                          "parentIds": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
+                          }
+                        }
+                      },
+                      "description": "In the order they depend on each other."
+                    },
+                    "plan": {
+                      "type": "object",
+                      "required": [
+                        "digest",
+                        "tasks"
+                      ],
+                      "properties": {
+                        "digest": {
+                          "type": "string",
+                          "description": "Fingerprint of the exact task texts. Send it with the approval."
+                        },
+                        "tasks": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "required": [
+                              "id",
+                              "title",
+                              "body",
+                              "assigneeId",
+                              "parentIds",
+                              "note"
+                            ],
+                            "properties": {
+                              "id": {
+                                "type": "string"
+                              },
+                              "title": {
+                                "type": "string"
+                              },
+                              "body": {
+                                "type": "string"
+                              },
+                              "assigneeId": {
+                                "type": "string",
+                                "nullable": true
+                              },
+                              "parentIds": {
+                                "type": "array",
+                                "items": {
+                                  "type": "string"
+                                }
+                              },
+                              "note": {
+                                "type": "string",
+                                "nullable": true
+                              }
+                            }
+                          }
+                        }
+                      },
+                      "nullable": true
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/goals/{id}/approve": {
+      "post": {
+        "summary": "Approve the plan as it was shown, and start it",
+        "tags": [
+          "Goals"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "digest"
+                ],
+                "properties": {
+                  "digest": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            },
+            "in": "path",
+            "name": "id",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "id",
+                    "agentId",
+                    "goal",
+                    "createdAt",
+                    "groupId",
+                    "total",
+                    "done",
+                    "running",
+                    "waitingForApproval",
+                    "needsYou",
+                    "latest",
+                    "tasks",
+                    "plan"
+                  ],
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "description": "The id of its chat."
+                    },
+                    "agentId": {
+                      "type": "string"
+                    },
+                    "goal": {
+                      "type": "string"
+                    },
+                    "createdAt": {
+                      "type": "number"
+                    },
+                    "groupId": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "total": {
+                      "type": "number"
+                    },
+                    "done": {
+                      "type": "number"
+                    },
+                    "running": {
+                      "type": "number"
+                    },
+                    "waitingForApproval": {
+                      "type": "number"
+                    },
+                    "needsYou": {
+                      "type": "number"
+                    },
+                    "latest": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "tasks": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "id",
+                          "title",
+                          "body",
+                          "status",
+                          "state",
+                          "needsYou",
+                          "blockReason",
+                          "assigneeId",
+                          "createdBy",
+                          "conversationId",
+                          "priority",
+                          "summary",
+                          "createdAt",
+                          "startedAt",
+                          "completedAt",
+                          "parentIds"
+                        ],
+                        "properties": {
+                          "id": {
+                            "type": "string"
+                          },
+                          "title": {
+                            "type": "string"
+                          },
+                          "body": {
+                            "type": "string"
+                          },
+                          "status": {
+                            "type": "string",
+                            "description": "Hermes's own word for it."
+                          },
+                          "state": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "approval"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "held"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "waiting"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "ready"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "running"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "needs_you"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "failed"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "stopped"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "done"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "archived"
+                                ]
+                              }
+                            ]
+                          },
+                          "needsYou": {
+                            "type": "boolean"
+                          },
+                          "blockReason": {
+                            "type": "string",
+                            "nullable": true
+                          },
+                          "assigneeId": {
+                            "type": "string",
+                            "nullable": true
+                          },
+                          "createdBy": {
+                            "type": "string",
+                            "nullable": true
+                          },
+                          "conversationId": {
+                            "type": "string",
+                            "description": "The chat it was created in.",
+                            "nullable": true
+                          },
+                          "priority": {
+                            "type": "number"
+                          },
+                          "summary": {
+                            "type": "string",
+                            "nullable": true
+                          },
+                          "createdAt": {
+                            "type": "number",
+                            "nullable": true
+                          },
+                          "startedAt": {
+                            "type": "number",
+                            "nullable": true
+                          },
+                          "completedAt": {
+                            "type": "number",
+                            "nullable": true
+                          },
+                          "parentIds": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
+                          }
+                        }
+                      },
+                      "description": "In the order they depend on each other."
+                    },
+                    "plan": {
+                      "type": "object",
+                      "required": [
+                        "digest",
+                        "tasks"
+                      ],
+                      "properties": {
+                        "digest": {
+                          "type": "string",
+                          "description": "Fingerprint of the exact task texts. Send it with the approval."
+                        },
+                        "tasks": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "required": [
+                              "id",
+                              "title",
+                              "body",
+                              "assigneeId",
+                              "parentIds",
+                              "note"
+                            ],
+                            "properties": {
+                              "id": {
+                                "type": "string"
+                              },
+                              "title": {
+                                "type": "string"
+                              },
+                              "body": {
+                                "type": "string"
+                              },
+                              "assigneeId": {
+                                "type": "string",
+                                "nullable": true
+                              },
+                              "parentIds": {
+                                "type": "array",
+                                "items": {
+                                  "type": "string"
+                                }
+                              },
+                              "note": {
+                                "type": "string",
+                                "nullable": true
+                              }
+                            }
+                          }
+                        }
+                      },
+                      "nullable": true
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/memories": {
+      "get": {
+        "summary": "Whose memories there are, and how full each is",
+        "tags": [
+          "Memory"
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "places"
+                  ],
+                  "properties": {
+                    "places": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "owner",
+                          "used",
+                          "limit",
+                          "profileUsed",
+                          "profileLimit",
+                          "proposals",
+                          "entries"
+                        ],
+                        "properties": {
+                          "owner": {
+                            "type": "string"
+                          },
+                          "used": {
+                            "type": "number"
+                          },
+                          "limit": {
+                            "type": "number",
+                            "nullable": true
+                          },
+                          "profileUsed": {
+                            "type": "number",
+                            "nullable": true
+                          },
+                          "profileLimit": {
+                            "type": "number",
+                            "nullable": true
+                          },
+                          "proposals": {
+                            "type": "number"
+                          },
+                          "entries": {
+                            "type": "number"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/memories/{owner}": {
+      "get": {
+        "summary": "What an agent remembers, or with `shared` what the team knows",
+        "tags": [
+          "Memory"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 200,
+              "default": 50
+            },
+            "in": "query",
+            "name": "limit",
+            "required": true
+          },
+          {
+            "schema": {
+              "type": "integer"
+            },
+            "in": "query",
+            "name": "before",
+            "required": false
+          },
+          {
+            "schema": {
+              "type": "string",
+              "maxLength": 200
+            },
+            "in": "query",
+            "name": "search",
+            "required": false
+          },
+          {
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "enum": [
+                    "note"
+                  ]
+                },
+                {
+                  "type": "string",
+                  "enum": [
+                    "profile"
+                  ]
+                },
+                {
+                  "type": "string",
+                  "enum": [
+                    "fact"
+                  ]
+                },
+                {
+                  "type": "string",
+                  "enum": [
+                    "rule"
+                  ]
+                },
+                {
+                  "type": "string",
+                  "enum": [
+                    "search"
+                  ]
+                },
+                {
+                  "type": "string",
+                  "enum": [
+                    "page"
+                  ]
+                },
+                {
+                  "type": "string",
+                  "enum": [
+                    "lead"
+                  ]
+                },
+                {
+                  "type": "string",
+                  "enum": [
+                    "decision"
+                  ]
+                },
+                {
+                  "type": "string",
+                  "enum": [
+                    "draft"
+                  ]
+                },
+                {
+                  "type": "string",
+                  "enum": [
+                    "outcome"
+                  ]
+                }
+              ]
+            },
+            "in": "query",
+            "name": "kind",
+            "required": false
+          },
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            },
+            "in": "path",
+            "name": "owner",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "memories",
+                    "before"
+                  ],
+                  "properties": {
+                    "memories": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "id",
+                          "owner",
+                          "kind",
+                          "title",
+                          "text",
+                          "source",
+                          "taskId",
+                          "author",
+                          "at",
+                          "checkedAt",
+                          "old"
+                        ],
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "description": "Changes with the content, so an edit of something outdated is refused."
+                          },
+                          "owner": {
+                            "type": "string"
+                          },
+                          "kind": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "note"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "profile"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "fact"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "rule"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "search"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "page"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "lead"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "decision"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "draft"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "outcome"
+                                ]
+                              }
+                            ]
+                          },
+                          "title": {
+                            "type": "string"
+                          },
+                          "text": {
+                            "type": "string"
+                          },
+                          "source": {
+                            "type": "string"
+                          },
+                          "taskId": {
+                            "type": "string",
+                            "nullable": true
+                          },
+                          "author": {
+                            "type": "string"
+                          },
+                          "at": {
+                            "type": "number",
+                            "nullable": true
+                          },
+                          "checkedAt": {
+                            "type": "number",
+                            "nullable": true
+                          },
+                          "old": {
+                            "type": "boolean",
+                            "description": "Not checked for 30 days."
+                          }
+                        }
+                      }
+                    },
+                    "before": {
+                      "type": "number",
+                      "nullable": true
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/memories/shared": {
+      "post": {
+        "summary": "Tell the whole team something",
+        "tags": [
+          "Memory"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "requestId",
+                  "kind",
+                  "title",
+                  "text"
+                ],
+                "properties": {
+                  "requestId": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z0-9_-]{8,64}$",
+                    "description": "One per user action. Reuse it when retrying."
+                  },
+                  "kind": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "enum": [
+                          "fact"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "enum": [
+                          "rule"
+                        ]
+                      }
+                    ]
+                  },
+                  "title": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200
+                  },
+                  "text": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 4000
+                  },
+                  "source": {
+                    "type": "string",
+                    "maxLength": 500
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "id",
+                    "owner",
+                    "kind",
+                    "title",
+                    "text",
+                    "source",
+                    "taskId",
+                    "author",
+                    "at",
+                    "checkedAt",
+                    "old"
+                  ],
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "description": "Changes with the content, so an edit of something outdated is refused."
+                    },
+                    "owner": {
+                      "type": "string"
+                    },
+                    "kind": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "enum": [
+                            "note"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "profile"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "fact"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "rule"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "search"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "page"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "lead"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "decision"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "draft"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "outcome"
+                          ]
+                        }
+                      ]
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "text": {
+                      "type": "string"
+                    },
+                    "source": {
+                      "type": "string"
+                    },
+                    "taskId": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "author": {
+                      "type": "string"
+                    },
+                    "at": {
+                      "type": "number",
+                      "nullable": true
+                    },
+                    "checkedAt": {
+                      "type": "number",
+                      "nullable": true
+                    },
+                    "old": {
+                      "type": "boolean",
+                      "description": "Not checked for 30 days."
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/memories/{owner}/{id}": {
+      "patch": {
+        "summary": "Correct a memory",
+        "tags": [
+          "Memory"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "text"
+                ],
+                "properties": {
+                  "title": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200
+                  },
+                  "text": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 4000
+                  }
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            },
+            "in": "path",
+            "name": "owner",
+            "required": true
+          },
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 500
+            },
+            "in": "path",
+            "name": "id",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "ok"
+                  ],
+                  "properties": {
+                    "ok": {
+                      "type": "boolean"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "summary": "Delete a memory with its earlier versions",
+        "tags": [
+          "Memory"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            },
+            "in": "path",
+            "name": "owner",
+            "required": true
+          },
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 500
+            },
+            "in": "path",
+            "name": "id",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "ok"
+                  ],
+                  "properties": {
+                    "ok": {
+                      "type": "boolean"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/memories/{owner}/{id}/confirm": {
+      "post": {
+        "summary": "It is still true: counts as checked today",
+        "tags": [
+          "Memory"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            },
+            "in": "path",
+            "name": "owner",
+            "required": true
+          },
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 500
+            },
+            "in": "path",
+            "name": "id",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "ok"
+                  ],
+                  "properties": {
+                    "ok": {
+                      "type": "boolean"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/memory-proposals": {
+      "get": {
+        "summary": "What agents want to remember or share. Nothing counts before you accept it",
+        "tags": [
+          "Memory"
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "proposals"
+                  ],
+                  "properties": {
+                    "proposals": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "id",
+                          "digest",
+                          "owner",
+                          "agentId",
+                          "change",
+                          "title",
+                          "text",
+                          "oldText",
+                          "source",
+                          "taskId",
+                          "conversationId",
+                          "at",
+                          "outdated"
+                        ],
+                        "properties": {
+                          "id": {
+                            "type": "string"
+                          },
+                          "digest": {
+                            "type": "string"
+                          },
+                          "owner": {
+                            "type": "string",
+                            "description": "Where it would be kept."
+                          },
+                          "agentId": {
+                            "type": "string",
+                            "description": "Who proposes it."
+                          },
+                          "change": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "add"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "change"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "remove"
+                                ]
+                              }
+                            ]
+                          },
+                          "title": {
+                            "type": "string"
+                          },
+                          "text": {
+                            "type": "string"
+                          },
+                          "oldText": {
+                            "type": "string"
+                          },
+                          "source": {
+                            "type": "string"
+                          },
+                          "taskId": {
+                            "type": "string",
+                            "nullable": true
+                          },
+                          "conversationId": {
+                            "type": "string",
+                            "nullable": true
+                          },
+                          "at": {
+                            "type": "number",
+                            "nullable": true
+                          },
+                          "outdated": {
+                            "type": "boolean"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "summary": "Accept or refuse proposals as they were shown",
+        "tags": [
+          "Memory"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "accept",
+                  "items"
+                ],
+                "properties": {
+                  "accept": {
+                    "type": "boolean"
+                  },
+                  "items": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "required": [
+                        "id",
+                        "digest"
+                      ],
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 200
+                        },
+                        "digest": {
+                          "type": "string"
+                        }
+                      }
+                    },
+                    "minItems": 1,
+                    "maxItems": 100
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "done",
+                    "failed"
+                  ],
+                  "properties": {
+                    "done": {
+                      "type": "number"
+                    },
+                    "failed": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "id",
+                          "message"
+                        ],
+                        "properties": {
+                          "id": {
+                            "type": "string"
+                          },
+                          "message": {
+                            "type": "string"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/workforce/stop": {
+      "post": {
+        "summary": "Stop all workforce work, until you resume it",
         "tags": [
           "Security"
         ],
@@ -2885,7 +6828,9 @@
                   "required": [
                     "healthy",
                     "checkedAt",
-                    "problems"
+                    "problems",
+                    "installed",
+                    "stoppedAt"
                   ],
                   "properties": {
                     "healthy": {
@@ -2917,6 +6862,151 @@
                           }
                         }
                       }
+                    },
+                    "installed": {
+                      "type": "boolean",
+                      "description": "False: this Hermes never had the guard, so there is no workforce and chats keep their normal tools."
+                    },
+                    "stoppedAt": {
+                      "type": "number",
+                      "description": "When you stopped the workforce. It stays stopped until you resume it.",
+                      "nullable": true
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/workforce/resume": {
+      "post": {
+        "summary": "Allow new work again after a fresh check. Stopped work stays stopped",
+        "tags": [
+          "Security"
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "healthy",
+                    "checkedAt",
+                    "problems",
+                    "installed",
+                    "stoppedAt"
+                  ],
+                  "properties": {
+                    "healthy": {
+                      "type": "boolean"
+                    },
+                    "checkedAt": {
+                      "type": "number",
+                      "nullable": true
+                    },
+                    "problems": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "code",
+                          "message",
+                          "agentId"
+                        ],
+                        "properties": {
+                          "code": {
+                            "type": "string"
+                          },
+                          "message": {
+                            "type": "string"
+                          },
+                          "agentId": {
+                            "type": "string",
+                            "nullable": true
+                          }
+                        }
+                      }
+                    },
+                    "installed": {
+                      "type": "boolean",
+                      "description": "False: this Hermes never had the guard, so there is no workforce and chats keep their normal tools."
+                    },
+                    "stoppedAt": {
+                      "type": "number",
+                      "description": "When you stopped the workforce. It stays stopped until you resume it.",
+                      "nullable": true
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/security": {
+      "get": {
+        "summary": "Is the guard healthy, and if not, why",
+        "tags": [
+          "Security"
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "healthy",
+                    "checkedAt",
+                    "problems",
+                    "installed",
+                    "stoppedAt"
+                  ],
+                  "properties": {
+                    "healthy": {
+                      "type": "boolean"
+                    },
+                    "checkedAt": {
+                      "type": "number",
+                      "nullable": true
+                    },
+                    "problems": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "code",
+                          "message",
+                          "agentId"
+                        ],
+                        "properties": {
+                          "code": {
+                            "type": "string"
+                          },
+                          "message": {
+                            "type": "string"
+                          },
+                          "agentId": {
+                            "type": "string",
+                            "nullable": true
+                          }
+                        }
+                      }
+                    },
+                    "installed": {
+                      "type": "boolean",
+                      "description": "False: this Hermes never had the guard, so there is no workforce and chats keep their normal tools."
+                    },
+                    "stoppedAt": {
+                      "type": "number",
+                      "description": "When you stopped the workforce. It stays stopped until you resume it.",
+                      "nullable": true
                     }
                   }
                 }
@@ -2985,6 +7075,16 @@
             "name": "decision",
             "required": false,
             "description": "approve: the user was asked. incident: something about the guard itself."
+          },
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            },
+            "in": "query",
+            "name": "taskId",
+            "required": false
           }
         ],
         "responses": {
@@ -3122,6 +7222,57 @@
             "in": "query",
             "name": "agentId",
             "required": false
+          },
+          {
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "enum": [
+                    "chats"
+                  ]
+                },
+                {
+                  "type": "string",
+                  "enum": [
+                    "tasks"
+                  ]
+                },
+                {
+                  "type": "string",
+                  "enum": [
+                    "groups"
+                  ]
+                },
+                {
+                  "type": "string",
+                  "enum": [
+                    "approvals"
+                  ]
+                },
+                {
+                  "type": "string",
+                  "enum": [
+                    "memory"
+                  ]
+                },
+                {
+                  "type": "string",
+                  "enum": [
+                    "security"
+                  ]
+                },
+                {
+                  "type": "string",
+                  "enum": [
+                    "devices"
+                  ]
+                }
+              ]
+            },
+            "in": "query",
+            "name": "type",
+            "required": false
           }
         ],
         "responses": {
@@ -3143,6 +7294,7 @@
                         "required": [
                           "id",
                           "at",
+                          "type",
                           "kind",
                           "text",
                           "agentId",
@@ -3156,6 +7308,52 @@
                           },
                           "at": {
                             "type": "number"
+                          },
+                          "type": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "chats"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "tasks"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "groups"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "approvals"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "memory"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "security"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "devices"
+                                ]
+                              }
+                            ]
                           },
                           "kind": {
                             "type": "string"

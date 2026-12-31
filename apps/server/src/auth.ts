@@ -53,6 +53,8 @@ export class Auth {
     return rows.map(r => ({ id: r.id, name: r.name, createdAt: r.created_at, lastSeenAt: r.last_seen_at, current: r.id === current }))
   }
 
+  nameOf(deviceId: string): string { return (this.db.prepare('SELECT name FROM devices WHERE id = ?').get(deviceId) as { name: string } | undefined)?.name ?? 'A removed device' }
+
   revoke(deviceId: string): boolean {
     return this.db.prepare('DELETE FROM devices WHERE id = ?').run(deviceId).changes > 0
   }

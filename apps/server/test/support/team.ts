@@ -5,7 +5,7 @@ import { GUARD_FOLDER, guardOf, homeOf, TEAM } from '../../src/security/files.ts
 import type { HermesSandbox } from './sandbox.ts'
 
 const SETTINGS = join(GUARD_FOLDER, '../settings')
-/** One marker per place personal information lives. None may reach a workforce chat, a group or a specialist. */
+/** One marker per place personal information lives. Main Hermes's own chats have it; no group and no specialist may. */
 export const PERSONAL = { memory: 'PEANUTALLERGY', profile: 'BIRTHPLACEOSLO', personality: 'IDENTITY-default', project: 'HOMEFOLDERRULES' }
 export const personalIn = (text: string) => Object.entries(PERSONAL).filter(([, marker]) => text.includes(marker)).map(([place]) => place)
 
@@ -37,6 +37,7 @@ export function installTeam(hermes: HermesSandbox, modelUrl: string, o: TeamOpti
     mkdirSync(join(home, 'memories'), { recursive: true })
     writeFileSync(join(home, 'SOUL.md'), `You are ${agent}. IDENTITY-${agent}\n`)
     if (main) { writeFileSync(join(home, 'memories/MEMORY.md'), `The user has a ${PERSONAL.memory} and carries an injector\n`); writeFileSync(join(home, 'memories/USER.md'), `${PERSONAL.profile} is where the user was born\n`) }
+    else writeFileSync(join(home, 'memories/MEMORY.md'), `OWNNOTE-${agent} check the footer first\n`)
   }
   writeFileSync(join(hermes.home, 'AGENTS.md'), `Always follow ${PERSONAL.project}.\n`)
 }

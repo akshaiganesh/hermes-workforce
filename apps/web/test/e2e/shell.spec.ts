@@ -1,8 +1,14 @@
+import type { Page } from '@playwright/test'
 import { connected, expect, test } from './fixtures.ts'
 
+/** Pages can have a navigation of their own, such as the kinds of chat. */
+const sections = (app: Page) => app.getByRole('navigation', { name: 'Main' })
+/** Sections that are hidden behind "More" are still in the page. */
+const marked = (app: Page) => sections(app).locator('[aria-current=page]').filter({ visible: true })
+
 const PAGES = [
-  ['/', 'Home'], ['/chats', 'Chats'], ['/chats/default/abc', 'Chat'], ['/groups/abc', 'Group'], ['/agents', 'Agents'], ['/agents/default', 'Agent'],
-  ['/tasks', 'Tasks'], ['/tasks/abc', 'Task'], ['/approvals', 'Approvals'], ['/settings', 'Settings'], ['/nowhere', 'Page not found'],
+  ['/', 'Home'], ['/chats', 'Chats'], ['/groups', 'Groups'], ['/agents', 'Agents'], ['/agents/default', 'Main Hermes'], ['/tasks', 'Tasks'], ['/tasks/new', 'New task'], ['/goals', 'Goals'], ['/approvals', 'Approvals'],
+  ['/memory', 'Memory'], ['/memory/default', 'Main Hermes'], ['/activity', 'Activity'], ['/security', 'Security'], ['/settings', 'Settings'], ['/more', 'More'], ['/nowhere', 'Page not found'],
 ] as const
 
 for (const [width, height] of [[1440, 900], [768, 1024], [390, 844]] as const) for (const colorScheme of ['light', 'dark'] as const)
@@ -14,32 +20,65 @@ for (const [width, height] of [[1440, 900], [768, 1024], [390, 844]] as const) f
       await expect(app.getByRole('heading', { level: 1 })).toHaveText(title)
       await expect(app).toHaveTitle(`${title} – Workforce`)
       expect(await app.evaluate(() => document.documentElement.scrollWidth - innerWidth), `${path} overflows`).toBeLessThanOrEqual(0)
-      const nav = await app.getByRole('navigation').boundingBox()
+      const nav = await sections(app).boundingBox()
       expect(nav!.y + nav!.height, `${path}: navigation is on screen`).toBeLessThanOrEqual(height)
     }
   })
 
 test('navigation reaches every section, marks where you are and works with Back', async ({ app }) => {
-  const nav = app.getByRole('navigation')
-  for (const name of ['Chats', 'Agents', 'Tasks', 'Approvals', 'Settings', 'Home']) {
+  const nav = sections(app)
+  for (const name of ['Chats', 'Tasks', 'Approvals', 'Agents', 'Memory', 'Activity', 'Security', 'Settings', 'Home']) {
     await nav.getByRole('link', { name }).click()
     await expect(app.getByRole('heading', { level: 1 })).toHaveText(name)
-    await expect(nav.locator('[aria-current=page]')).toHaveText(name)
+    await expect(marked(app)).toHaveText(name)
   }
   await app.goBack()
   await expect(app.getByRole('heading', { level: 1 })).toHaveText('Settings')
 })
 
-test('a chat or task keeps its section marked', async ({ app }) => {
-  await app.goto('/groups/abc')
-  await expect(app.getByRole('navigation').locator('[aria-current=page]')).toHaveText('Chats')
-  await app.goto('/tasks/abc')
-  await expect(app.getByRole('navigation').locator('[aria-current=page]')).toHaveText('Tasks')
+test('on a phone the other sections are behind More', async ({ app }) => {
+  await app.setViewportSize({ width: 390, height: 844 })
+  await sections(app).getByRole('link', { name: 'More' }).click()
+  await app.getByRole('main').getByRole('link', { name: 'Memory' }).click()
+  await expect(app.getByRole('heading', { level: 1 })).toHaveText('Memory')
+  await expect(marked(app)).toHaveText('More')
 })
 
-test('unfinished pages say so and show no invented data', async ({ app }) => {
-  await app.goto('/tasks')
-  await expect(app.getByRole('main')).toContainText('Not built yet')
+test('a Hermes without a workforce: pages that need one say so, and the backend refuses', async ({ app }) => {
+  for (const path of ['/goals', '/groups', '/tasks/new']) { await app.goto(path); await expect(app.getByRole('main')).toContainText('No workforce here') }
+  await app.goto('/security')
+  await expect(app.getByRole('main')).toContainText('This Hermes has no guard')
+  const refused = await app.request.post('/api/goals', { headers: { origin: new URL(app.url()).origin }, data: { requestId: crypto.randomUUID(), text: 'Try' } })
+  expect([refused.status(), (await refused.json()).error.code]).toEqual([503, 'guard_unhealthy'])
+})
+
+test('chatting works without a workforce, and the chat is found again', async ({ app }) => {
+  await app.goto('/chats')
+  await app.getByRole('button', { name: 'New chat' }).click()
+  await app.getByRole('textbox', { name: 'Message Main Hermes' }).fill('Good morning')
+  await app.keyboard.press('Enter')
+  await expect(app.getByRole('list', { name: 'Messages' }).locator('[data-role=agent]')).toHaveCount(1, { timeout: 30_000 })
+  await app.getByRole('button', { name: 'Rename' }).click()
+  await app.getByRole('dialog').getByLabel('Name').fill('Morning')
+  await app.getByRole('dialog').getByRole('button', { name: 'Save' }).click()
+  await expect(app.getByRole('heading', { level: 1 })).toHaveText('Morning')
+  await app.getByRole('button', { name: 'Archive' }).click()
+  await expect(app.getByRole('button', { name: 'Restore' })).toBeVisible()
+  await app.goto('/chats')
+  await expect(app.getByRole('main').getByRole('link', { name: 'Morning' })).toHaveCount(0)
+  await app.getByLabel('Show').selectOption({ label: 'Archived chats' })
+  await expect(app.getByRole('main').getByRole('link', { name: 'Morning' })).toBeVisible()
+})
+
+test.describe('an address that leads nowhere', () => {
+  test.use({ allowProblems: true }) // Chrome logs the 404
+  for (const [path, title, section] of [['/chats/default/abc', 'Chat', 'Chats'], ['/groups/abc', 'Group', 'Chats'], ['/tasks/abc', 'Task', 'Tasks'], ['/goals/abc', 'Goal', 'Tasks']] as const)
+    test(`${path} says so and keeps its section marked`, async ({ app }) => {
+      await app.goto(path)
+      await expect(app.getByRole('heading', { level: 1 })).toHaveText(title)
+      await expect(app.getByRole('main').getByRole('alert')).toBeVisible()
+      await expect(marked(app)).toHaveText(section)
+    })
 })
 
 test('a keyboard user can skip the navigation, and focus is visible', async ({ app }) => {

@@ -7,14 +7,15 @@ import type { Agents } from './agents.ts'
 import type { Decisions } from './decisions.ts'
 import { AppError } from './errors.ts'
 import type { HermesConnection, HermesEvent } from './hermes/connection.ts'
-import { TEAM } from './security/files.ts'
+import { homeOf, TEAM } from './security/files.ts'
 import type { Security } from './security/monitor.ts'
-import { ms, TextPosition, toDecision, toEvent, toMessage } from './translate.ts'
+import { NO_REPLY, ms, TextPosition, toDecision, toEvent, toMessage } from './translate.ts'
 
 interface Followed {
   agentId: string; id: string
   epoch: string; seq: number; generation: number; revision: number; subscription: string
   running: boolean; live: LiveTurn | null; text: TextPosition; queued: { requestId: string; text: string }[]
+  lost: { requestId: string; text: string; admission: string; generation: number }[]
   decisions: Map<string, string> // Hermes prompt id → our decision id
   usedAt: number
   /** Set while (re)opening; events that arrive meanwhile wait in `held`. */
@@ -25,22 +26,37 @@ interface Events {
   /** Something may have been missed: viewers must replace what they show. */
   reset: [Followed]
   changed: [agentId: string]
+  /** Another place started or stopped keeping an agent busy. */
+  elsewhere: []
+  /** Reconnected, and every running reply is known again. */
+  recovered: []
 }
 
 const CLIENT = { name: 'hermes-workforce' }
-/** What Main Hermes may use in a workforce chat. `ignore_rules` leaves out saved memory, personality and project files. */
-const WORKFORCE = { toolsets: ['kanban', 'todo', 'clarify'], ignore_rules: true }
+/** Main Hermes in this app: the same identity and memory as in Telegram, with these tools only. The guard checks each call as well. */
+const WORKFORCE = { toolsets: ['kanban', 'todo', 'clarify', 'memory', 'workforce'] }
+const ELSEWHERE = 'This chat was started outside the app, where Main Hermes has all its tools. Continue it there, or start a new chat here.'
+const CLOSED = "This chat was closed because the guard's records were reset. Start a new one."
 const IDLE_MS = 10 * 60_000
 /** Conversations started by a person at a local screen. Telegram and scheduled runs are left alone. */
 const LOCAL_SOURCES = new Set(['gui', 'local'])
 
 const reasonOf = (error: unknown) => (error as { data?: { reason?: string } }).data?.reason
+/** Hermes wants the conversation opened again on this connection, or our turn number is out of date. */
+const needsReopening = (error: unknown) => {
+  const data = (error as { data?: { reason?: string; field?: string } }).data
+  return ['resume_required', 'stale_generation', 'stale_revision', 'revision_conflict'].includes(data?.reason ?? '') || (data?.reason === 'permission_denied' && data.field === 'subscription')
+}
+/** Hermes holds a chat whose answer a crash cut off. It can be released, but then its next answer never comes (seen with Hermes 1.1.2), so this app does not offer that. */
+const CUT_OFF = 'Hermes stopped in the middle of an answer here, so this chat cannot go on. Nothing was repeated. Start a new chat to continue.'
 const notFound = () => new AppError('conversation_not_found', 404, 'That conversation does not exist.')
 
 export class Conversations extends EventEmitter<Events> {
   private readonly followed = new Map<string, Followed>()
   /** How many browsers have each conversation open. */
   readonly viewers = new Map<string, number>()
+  /** Agents working in a place this app does not show, such as Telegram. */
+  private elsewhere = new Map<string, string>()
   private timers: NodeJS.Timeout[] = []
 
   constructor(private readonly hermes: HermesConnection, private readonly agents: Agents, private readonly decisions: Decisions, private readonly activity: ActivityLog, private readonly security: Security) {
@@ -58,8 +74,9 @@ export class Conversations extends EventEmitter<Events> {
   // ---- API ----------------------------------------------------------------------------------------------------------
 
   /** Open and closed conversations come from two Hermes lists; the first page joins them. */
-  async list(agentId: string, { limit, before, search }: { limit: number; before?: string; search?: string }): Promise<{ conversations: Conversation[]; older: string | null }> {
+  async list(agentId: string, { limit, before, search, archived }: { limit: number; before?: string; search?: string; archived?: boolean }): Promise<{ conversations: Conversation[]; older: string | null }> {
     await this.agents.require(agentId)
+    if (archived) return this.archived(agentId, limit, Number(before) || 0)
     const paging = before ? { cursor: before } : {}
     const [open, stored] = await Promise.all([
       before ? { sessions: [] } : this.hermes.request<any>('session.list', { profile: agentId, scope: 'live', limit: 200 }),
@@ -68,21 +85,35 @@ export class Conversations extends EventEmitter<Events> {
     const rows = new Map<string, any>()
     for (const row of stored.sessions) rows.set(row.session_id, row)
     for (const row of open.sessions) if (!search || row.title.toLowerCase().includes(search.toLowerCase())) rows.set(row.session_id, { ...rows.get(row.session_id), ...row })
-    const conversations = [...rows.values()].map((r): Conversation => ({
-      id: r.session_id, agentId, title: r.title || '', preview: r.last_reply || r.preview || '', running: !!r.running, messageCount: r.message_count ?? 0,
-      updatedAt: ms(r.last_active_at ?? r.started_at), source: r.source ?? '',
-    }))
+    const conversations = [...rows.values()].map(r => this.toConversation(agentId, r))
     conversations.sort((a, b) => Number(b.running) - Number(a.running) || (b.updatedAt ?? 0) - (a.updatedAt ?? 0))
     return { conversations, older: stored.next_cursor ?? null }
   }
 
-  async create(agentId: string, requestId: string, title?: string, workforce = false): Promise<ConversationState> {
+  /** Hermes lists archived chats only over HTTP, by offset. */
+  private async archived(agentId: string, limit: number, offset: number): Promise<{ conversations: Conversation[]; older: string | null }> {
+    const { sessions, total } = await this.hermes.http<any>('GET', `/api/sessions?archived=only&order=recent&limit=${Math.min(limit, 100)}&offset=${offset}&profile=${encodeURIComponent(agentId)}`, undefined, agentId)
+    const next = offset + sessions.length
+    return { conversations: sessions.map((r: any) => ({ ...this.toConversation(agentId, { ...r, session_id: r.session_id ?? r.id }), archived: true })), older: sessions.length && next < total ? String(next) : null }
+  }
+  private toConversation(agentId: string, r: any): Conversation {
+    return {
+      id: r.session_id, agentId, title: r.title || '', preview: r.last_reply || r.preview || '', running: !!r.running, messageCount: r.message_count ?? 0,
+      updatedAt: ms(r.last_active_at ?? r.last_active ?? r.started_at), source: r.source ?? '', archived: false, workforce: this.security.isWorkforceChat(r.session_id),
+    }
+  }
+
+  /** Where this Hermes has the guard, every chat of Main Hermes in this app has the workforce's limits. It is registered before
+   *  anything is said in it, because Hermes itself cannot tell this app from its own desktop app. */
+  async create(agentId: string, requestId: string, about: { title?: string; goal?: string; groupId?: string } = {}): Promise<ConversationState> {
     await this.agents.require(agentId)
-    if (workforce && agentId !== TEAM.main) throw new AppError('invalid_request', 400, 'Only Main Hermes leads workforce chats.')
+    const workforce = agentId === TEAM.main && this.security.guarded(), { title } = about
     if (workforce) await this.security.require()
     // Never pass the title here: Hermes would return an existing conversation that has it instead of a new one.
-    const { session_id: id } = await this.hermes.request<any>('session.create', { profile: agentId, source: 'gui', client: CLIENT, request_id: requestId, ...(workforce ? WORKFORCE : {}) }, 45_000)
-    if (workforce) this.security.addChat(agentId, id)
+    // Hermes adds the instruction files of a chat's working folder, by default the user's home. A specialist gets its own folder instead.
+    const place = this.security.guarded() && TEAM.specialists.includes(agentId) ? { cwd: homeOf(this.hermes.home!, agentId), cwd_explicit: true } : {}
+    const { session_id: id } = await this.hermes.request<any>('session.create', { profile: agentId, source: 'gui', client: CLIENT, request_id: requestId, ...place, ...(workforce ? WORKFORCE : {}) }, 45_000)
+    if (workforce) this.security.addChat(agentId, id, about)
     if (title) await this.rename(agentId, id, requestId, title)
     this.emit('changed', agentId)
     return this.state(agentId, id)
@@ -92,7 +123,13 @@ export class Conversations extends EventEmitter<Events> {
 
   describe(c: Followed): ConversationState {
     const mine = new Set(c.decisions.values())
-    return { id: c.id, agentId: c.agentId, workforce: this.security.isWorkforceChat(c.id), running: c.running, live: c.live && { ...c.live, tools: [...c.live.tools] }, queued: c.queued, decisions: this.decisions.list().filter(d => mine.has(d.id)) }
+    return { id: c.id, agentId: c.agentId, workforce: this.security.isWorkforceChat(c.id), readOnly: this.readOnly(c.agentId, c.id), running: c.running, live: c.live && { ...c.live, tools: [...c.live.tools] }, queued: c.queued, lost: c.lost.map(({ requestId, text }) => ({ requestId, text })), decisions: this.decisions.list().filter(d => mine.has(d.id)) }
+  }
+
+  /** Main Hermes's chats from Telegram, the terminal or the desktop app have all its tools, so this app only shows them. */
+  private readOnly(agentId: string, id: string): string | null {
+    if (agentId !== TEAM.main || !this.security.guarded() || this.security.isWorkforceChat(id)) return null
+    return this.security.chat(id) ? CLOSED : ELSEWHERE
   }
 
   async messages(agentId: string, id: string, { limit, before }: { limit: number; before?: string }): Promise<MessagePage> {
@@ -104,9 +141,10 @@ export class Conversations extends EventEmitter<Events> {
   /** `requestId` makes this exactly-once: Hermes answers a repeat with the original admission. */
   async send(agentId: string, id: string, message: { requestId: string; text: string; images: { path: string; mime: string }[] }): Promise<void> {
     await this.security.requireChat(id)
-    await this.act(agentId, id, () => this.hermes.request('prompt.submit', {
+    if (this.readOnly(agentId, id)) throw new AppError('chat_elsewhere', 409, ELSEWHERE)
+    await this.act(agentId, id, c => { if (c.lost.length) throw new AppError('chat_cut_off', 409, CUT_OFF); return this.hermes.request('prompt.submit', {
       profile: agentId, session_id: id, text: message.text, input_id: message.requestId, ...(message.images.length ? { attachments: message.images } : {}),
-    }))
+    }) })
   }
 
   async interrupt(agentId: string, id: string): Promise<boolean> {
@@ -115,6 +153,16 @@ export class Conversations extends EventEmitter<Events> {
       await this.hermes.request('session.interrupt', { profile: agentId, session_id: id, execution_generation: c.generation })
       return true
     })
+  }
+
+  /** Replies being written now, and agents busy in a place this app does not show. */
+  running(): { agentId: string; id: string }[] { return [...this.followed.values()].filter(c => c.running).map(({ agentId, id }) => ({ agentId, id })) }
+  busyElsewhere(): Map<string, string> { return this.elsewhere }
+  /** Stops Main Hermes in every workforce chat where it is working. */
+  async stopAll(): Promise<void> {
+    const { sessions } = await this.hermes.request<any>('session.list', { profile: TEAM.main, scope: 'live', limit: 200 }).catch(() => ({ sessions: [] }))
+    const ids = new Set([...sessions.filter((s: any) => s.running).map((s: any) => s.session_id), ...this.running().map(c => c.id)].filter(id => this.security.isWorkforceChat(id)))
+    await Promise.allSettled([...ids].map(id => this.interrupt(TEAM.main, id)))
   }
 
   async update(agentId: string, id: string, requestId: string, change: { title?: string; archived?: boolean }): Promise<void> {
@@ -157,7 +205,7 @@ export class Conversations extends EventEmitter<Events> {
     if (c && c.agentId !== agentId) throw notFound()
     if (!c) {
       await this.agents.require(agentId)
-      c = this.followed.get(id) ?? { agentId, id, epoch: '', seq: 0, generation: 0, revision: 0, subscription: '', running: false, live: null, text: new TextPosition(), queued: [], decisions: new Map(), usedAt: 0, opening: null, held: [] }
+      c = this.followed.get(id) ?? { agentId, id, epoch: '', seq: 0, generation: 0, revision: 0, subscription: '', running: false, live: null, text: new TextPosition(), queued: [], lost: [], decisions: new Map(), usedAt: 0, opening: null, held: [] }
       this.followed.set(id, c)
       if (!c.opening) this.reopen(c)
     }
@@ -173,7 +221,7 @@ export class Conversations extends EventEmitter<Events> {
     try {
       return await work(c)
     } catch (error) {
-      if (!['resume_required', 'stale_generation', 'stale_revision', 'revision_conflict'].includes(reasonOf(error) ?? '')) return this.explain(error)
+      if (!needsReopening(error)) return this.explain(error)
       await this.reopen(c)
       return work(c).catch(this.explain)
     }
@@ -214,7 +262,7 @@ export class Conversations extends EventEmitter<Events> {
       c.running = snapshot.running
       if (!c.running) c.live = null
       else c.live ??= { startedAt: ms(snapshot.turn_started_at), text: '', tools: [] }
-      this.setQueue(c, snapshot.pending)
+      this.setQueue(c, snapshot.pending, true)
       const waiting = new Set<string>(snapshot.prompts.map((p: any) => p.prompt_id))
       for (const prompt of c.decisions.keys()) if (!waiting.has(prompt)) this.settle(c, prompt)
     }
@@ -256,7 +304,7 @@ export class Conversations extends EventEmitter<Events> {
     const p = event.payload ?? {}
     if (event.type === 'session.info') {
       if (typeof p.revision === 'number') c.revision = p.revision
-      if (Array.isArray(p.pending)) this.setQueue(c, p.pending)
+      if (Array.isArray(p.pending)) this.setQueue(c, p.pending, announce)
     }
     if (p.prompt_id && /^(approval|clarify)\./.test(event.type)) {
       if (event.type.endsWith('.request')) { if (announce) this.ask(c, p) }
@@ -271,6 +319,7 @@ export class Conversations extends EventEmitter<Events> {
       if (c.live) c.live.text += change.text
     }
     if (change.kind === 'tool.started') c.live?.tools.push(change.tool)
+    if (change.kind === 'tool.finished' && announce) { const { command } = (c.live?.tools.find(t => t.id === change.id)?.args ?? {}) as { command?: unknown }; this.decisions.ran(c.id, typeof command === 'string' ? command : null, change.ok) }
     if (change.kind === 'turn.finished') { this.clear(c); c.usedAt = Date.now() }
     if (!announce) return
     this.record(c, event, change)
@@ -283,8 +332,11 @@ export class Conversations extends EventEmitter<Events> {
     for (const prompt of [...c.decisions.keys()]) this.settle(c, prompt)
   }
 
-  private setQueue(c: Followed, pending: any[]) {
+  private setQueue(c: Followed, pending: any[], announce: boolean) {
+    const before = JSON.stringify([c.queued, c.lost])
     c.queued = pending.filter(p => p.status === 'queued' && p.display_kind !== 'hidden').map(p => ({ requestId: p.input_id, text: p.text }))
+    c.lost = pending.filter(p => p.status === 'unknown').map(p => ({ requestId: p.input_id, text: p.display_kind === 'hidden' ? '' : p.text, admission: p.admission_id, generation: p.execution_generation }))
+    if (announce && JSON.stringify([c.queued, c.lost]) !== before) this.emit('event', c, { kind: 'queue', queued: c.queued, lost: c.lost.map(({ requestId, text }) => ({ requestId, text })) })
   }
 
   private ask(c: Followed, prompt: any) {
@@ -312,8 +364,9 @@ export class Conversations extends EventEmitter<Events> {
   }
 
   private record(c: Followed, event: HermesEvent, change: ConversationEvent) {
-    const text = change.kind === 'turn.started' ? `Started on: ${change.text}`
-      : change.kind === 'tool.started' ? `Used ${change.tool.name}: ${change.tool.summary}`
+    if (event.payload?.text === NO_REPLY) return
+    const text = change.kind === 'turn.started' ? change.text && `Started on: ${change.text}`
+      : change.kind === 'tool.started' ? `Used ${change.tool.name}${change.tool.summary && `: ${change.tool.summary}`}`
       : change.kind === 'delegation.started' ? `Delegated: ${change.goal}`
       : change.kind === 'delegation.finished' ? `Helper finished (${change.status}): ${change.summary}`
       : change.kind === 'turn.finished' ? { completed: 'Finished', interrupted: 'Stopped', failed: 'Failed' }[change.outcome] + (change.text ? `: ${change.text.slice(0, 200)}` : '')
@@ -325,15 +378,20 @@ export class Conversations extends EventEmitter<Events> {
 
   private async recover() {
     for (const c of [...this.followed.values()]) await this.reopen(c).catch(() => {})
-    await this.findRunning().catch(() => {})
+    await this.findRunning().then(() => this.emit('recovered'), () => {})
   }
 
   /** Follow replies already running, so their approvals show up even if nobody has the conversation open. */
   private async findRunning() {
+    const elsewhere = new Map<string, string>()
     for (const agent of await this.agents.list()) {
       const { sessions } = await this.hermes.request<any>('session.list', { profile: agent.id, scope: 'live', limit: 200 })
+      const other = sessions.find((s: any) => s.running && !LOCAL_SOURCES.has(s.source) && !/bot_room|kanban|cron/.test(s.source ?? ''))
+      if (other) elsewhere.set(agent.id, other.source ?? '')
       for (const s of sessions) if (s.running && LOCAL_SOURCES.has(s.source) && !this.followed.has(s.session_id)) await this.follow(agent.id, s.session_id).catch(() => {})
     }
+    const same = JSON.stringify([...elsewhere]) === JSON.stringify([...this.elsewhere]); this.elsewhere = elsewhere
+    if (!same) this.emit('elsewhere')
   }
 
   private async releaseIdle() {

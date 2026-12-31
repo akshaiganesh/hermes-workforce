@@ -34,7 +34,7 @@ socket.on('message', async data => {
   if (e.type === 'decision.needed' && e.decision.conversationId === id) {
     const d = e.decision, ask = createInterface({ input: process.stdin, output: process.stdout })
     const reply = await ask.question(`\n[${d.kind}] ${d.action}\n  ${d.choices.join(' / ')}: `); ask.close()
-    await call('POST', `/api/decisions/${d.id}`, d.kind === 'approval' ? { choice: reply } : { answer: reply })
+    await call('POST', `/api/decisions/${d.id}`, { digest: d.digest, ...(d.kind === 'approval' ? { choice: reply } : { answer: reply }) })
   }
   if (e.type !== 'conversation.event') return
   if (e.event.kind === 'text') process.stdout.write(e.event.text)

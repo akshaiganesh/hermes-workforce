@@ -41,7 +41,8 @@ test('streams a reply, then keeps it in the history', async () => {
   const requestId = id()
   await app.client.post(`${base}/${c}/messages`, { requestId, text: 'hello there' })
   expect(await live.turnEnd(c)).toMatchObject({ outcome: 'completed', text: 'Echo: hello there' })
-  expect(live.in(c)[0]).toEqual({ kind: 'turn.started', requestId, text: 'hello there' })
+  // Hermes may first report the message as waiting, for a moment.
+  expect(live.in(c).filter((e: any) => e.kind !== 'queue')[0]).toEqual({ kind: 'turn.started', requestId, text: 'hello there' })
   expect(live.text(c)).toBe('Echo: hello there')
   const page = await app.client.get(`${base}/${c}/messages`)
   expect(page.messages).toMatchObject([{ role: 'user', text: 'hello there' }, { role: 'agent', text: 'Echo: hello there' }])

@@ -22,6 +22,7 @@ export class GuardedHome {
     for (const end of ['', '-wal', '-shm']) rmSync(join(this.path, 'workforce/guard.db' + end), { force: true })
     execFileSync('python3', ['-B', '-c', 'import sys, pathlib; sys.path.insert(0, sys.argv[1]); from store import Store; Store(pathlib.Path(sys.argv[2])).close()', GUARD_FOLDER, join(this.path, 'workforce/guard.db')])
   }
+  knowledge() { execFileSync('python3', ['-B', '-c', 'import sys, pathlib; sys.path.insert(0, sys.argv[1]); import knowledge; from store import Store; Store(pathlib.Path(sys.argv[2]), knowledge.SCHEMA).close()', GUARD_FOLDER, join(this.path, 'workforce/knowledge.db')]) }
   /** A new gateway makes a new socket file. */
   restart() { rmSync(join(this.path, 'gateway.sock'), { force: true }); writeFileSync(join(this.path, 'gateway.sock'), '') }
   remove() { rmSync(this.path, { recursive: true, force: true }) }

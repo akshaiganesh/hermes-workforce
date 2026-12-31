@@ -6,7 +6,7 @@ import { join, relative } from 'node:path'
 export const GUARD = 'workforce-guard'
 export const GUARD_FOLDER = join(import.meta.dirname, '../../../../guard', GUARD)
 /** Main Hermes and the specialists. The guard reads the same file. */
-export const TEAM: { main: string; specialists: string[] } = JSON.parse(readFileSync(join(GUARD_FOLDER, 'team.json'), 'utf8'))
+export const TEAM: { main: string; specialists: string[]; roles: Record<string, string> } = JSON.parse(readFileSync(join(GUARD_FOLDER, 'team.json'), 'utf8'))
 export const AGENTS = [TEAM.main, ...TEAM.specialists]
 
 const sha = (data: string | Buffer) => createHash('sha256').update(data).digest('hex')

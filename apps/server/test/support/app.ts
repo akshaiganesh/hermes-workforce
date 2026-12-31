@@ -6,7 +6,10 @@ import type { Security } from '../../src/security/monitor.ts'
 import { until } from './until.ts'
 
 /** For tests of chats, groups and tasks themselves, on a Hermes without the guard. The security tests use the real monitor. */
-const NO_GUARD: Security = { require: async () => {}, requireAgents: () => {}, isWorkforceChat: () => false, requireChat: async () => {}, addChat: () => {}, authorise: () => {}, accepted: () => false, run: () => undefined }
+export const NO_GUARD: Security = {
+  guarded: () => false, require: async () => {}, requireAgents: () => {}, isWorkforceChat: () => false, requireChat: async () => {}, addChat: () => {}, chat: () => undefined, goals: () => [], nameGoal: () => {}, withdraw: () => {}, authorise: () => {}, isAuthorised: () => false,
+  accepted: () => false, run: () => undefined, note: () => null, received: () => [], asked: () => undefined, outcome: () => undefined,
+}
 
 export interface TestApp { server: WorkforceServer; url: string; client: ApiClient; stop(): Promise<void> }
 
@@ -36,6 +39,8 @@ export class ApiClient {
   post(path: string, body: unknown = {}) { return this.call('POST', path, body) }
   patch(path: string, body: unknown) { return this.call('PATCH', path, body) }
   delete(path: string) { return this.call('DELETE', path) }
+  /** Answers exactly what was shown, as the web app does. */
+  answer(decision: { id: string; digest: string }, answer: { choice?: string; answer?: string }) { return this.post(`/api/decisions/${decision.id}`, { digest: decision.digest, ...answer }) }
 
   async socket(): Promise<LiveSocket> {
     const ws = new WebSocket(this.url.replace('http', 'ws') + '/api/events', { headers: { authorization: `Bearer ${this.token}` } })

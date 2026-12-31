@@ -1,5 +1,8 @@
 import { useLive } from '../live/LiveProvider.tsx'
 import type { LiveState } from '../live/connection.ts'
+import { Link } from 'react-router'
+import { useSecurity } from '../api/queries.ts'
+import { describeSecurity } from '../parts/Workforce.tsx'
 import { Button } from '../ui/Button.tsx'
 import css from './Shell.module.css'
 
@@ -17,10 +20,13 @@ export function ConnectionLabel() {
 
 /** Nothing while all is well. The empty region stays, so that screen readers announce what appears in it. */
 export function ConnectionBanner() {
-  const live = useLive(), { problem } = describe(live)
+  const live = useLive(), { problem } = describe(live), { data: security } = useSecurity()
+  // Without a workforce there is nothing to stop, and the pages that need one say so themselves.
+  const blocked = security && security.installed && !security.healthy ? describeSecurity(security) : null
   return (
     <div role="status">
       {problem && <div className={css.banner}><span>{problem}</span>{live.link === 'waiting' && <Button onClick={live.retryNow}>Retry now</Button>}</div>}
+      {!problem && blocked && <div className={css.banner}><span><strong>{blocked.name}.</strong> {blocked.why}</span><Link to="/security">Security</Link></div>}
     </div>
   )
 }

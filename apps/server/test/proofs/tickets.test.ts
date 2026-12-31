@@ -33,7 +33,7 @@ test('order: a normal plugin step comes before the first check, the ticket step 
 })
 test('approved arguments are the ones that run', async () => {
   lab.model.scripts.same = [touch('same', 'NEEDS-OK')]; const done = await lab.send(await lab.chat(), 'SCRIPT:same'), d = await lab.decision()
-  expect(ran('same')).toBe(false); await lab.api.post(`/api/decisions/${d.id}`, { choice: 'once' }); await done()
+  expect(ran('same')).toBe(false); await lab.api.answer(d, { choice: 'once' }); await done()
   expect(ran('same')).toBe(true); expect(last('second').digest).toBe(last('first').digest)
 })
 test('a call rewritten by another plugin after the first check is refused', async () => {
@@ -45,7 +45,7 @@ test('harmless conversion of argument types does not break the match', async () 
 test('the plugin learns how each approval ended: approved, denied, expired, withdrawn', async () => {
   const ends: string[] = []
   for (const [name, act] of Object.entries({
-    once: (d: any) => lab.api.post(`/api/decisions/${d.id}`, { choice: 'once' }), deny: (d: any) => lab.api.post(`/api/decisions/${d.id}`, { choice: 'deny' }),
+    once: (d: any) => lab.api.answer(d, { choice: 'once' }), deny: (d: any) => lab.api.answer(d, { choice: 'deny' }),
     timeout: async () => {}, stop: (d: any) => lab.api.post(`/api/agents/default/conversations/${d.conversationId}/interrupt`),
   })) {
     lab.model.scripts[`end-${name}`] = [touch(`end-${name}`, 'NEEDS-OK')]; const before = lab.seen('outcome').length, done = await lab.send(await lab.chat(), `SCRIPT:end-${name}`)
@@ -63,7 +63,7 @@ test('several calls at once each need and use their own ticket', async () => {
 })
 test('several approvals in one reply: each answer releases only its own call', async () => {
   lab.model.scripts.pair = [{ calls: [touch('pair-a', 'NEEDS-OK'), touch('pair-b', 'NEEDS-OK')] }]; const done = await lab.send(await lab.chat(), 'SCRIPT:pair'), answered = new Set<string>()
-  for (const choice of ['once', 'deny']) { const d: any = await until(async () => (await lab.api.get('/api/decisions')).decisions.find((x: any) => !answered.has(x.id))); answered.add(d.id); await lab.api.post(`/api/decisions/${d.id}`, { choice }) }
+  for (const choice of ['once', 'deny']) { const d: any = await until(async () => (await lab.api.get('/api/decisions')).decisions.find((x: any) => !answered.has(x.id))); answered.add(d.id); await lab.api.answer(d, { choice }) }
   await done(); expect([ran('pair-a'), ran('pair-b')].filter(Boolean)).toHaveLength(1)
 })
 test('tools called through another tool are checked and ticketed too', async () => {

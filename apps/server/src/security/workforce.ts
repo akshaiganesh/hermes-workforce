@@ -1,39 +1,63 @@
-/** Lets Main Hermes's tasks start, one check each, and stops everything when the guard cannot be relied on.
+/** Starts the tasks the user approved, and stops everything when the user says so or the guard cannot be relied on.
  *  It never decides what work exists or who does it: that is Main Hermes. */
+import type { ActivityLog } from '../activity.ts'
 import type { Conversations } from '../conversations.ts'
 import type { Groups } from '../groups.ts'
 import type { Tasks } from '../tasks.ts'
+import { AppError } from '../errors.ts'
 import { TEAM } from './files.ts'
 import type { SecurityMonitor } from './monitor.ts'
 
-const ACTIVE = ['running', 'ready', 'todo', 'review']
+const ACTIVE = ['running', 'ready', 'review']
+const HOUR_MS = 3_600_000
 
 export class Workforce {
   private wasHealthy = false
   private stopped = false
+  private stopping: Promise<void> | undefined
   private readonly proofMs: number
-  constructor(private readonly monitor: SecurityMonitor, private readonly tasks: Tasks, private readonly groups: Groups, private readonly chats: Conversations, options: { proofMs?: number } = {}) {
+  constructor(private readonly monitor: SecurityMonitor, private readonly tasks: Tasks, private readonly groups: Groups, private readonly chats: Conversations, private readonly activity: ActivityLog, options: { proofMs?: number } = {}) {
     this.proofMs = options.proofMs ?? 30_000
-    monitor.on('changed', ({ healthy }) => {
+    monitor.on('changed', ({ healthy, stoppedAt }) => {
       const was = this.wasHealthy; this.wasHealthy = healthy
       if (healthy) void this.releaseWaiting().catch(() => {})
-      else if (was) void this.stopAll()
+      // This app may have died right after the user's stop was written down, or Hermes was away. Then the work still runs.
+      else if (stoppedAt !== null) void this.stopAll('Stopped by you', true)
+      else if (was) void this.stopAll('Stopped: the guard cannot be relied on right now')
     })
-    tasks.on('events', events => {
-      if (events.some(e => e.kind === 'created')) void this.releaseWaiting().catch(() => {})
-      for (const e of events) if (e.kind === 'claimed') void this.proveWorker(e.task_id).catch(() => {})
+    monitor.on('logged', e => {
+      const place = { at: e.at, agentId: e.agentId || null, conversationId: e.conversationId || null, taskId: e.taskId || null }
+      if (e.decision === 'incident') activity.add({ ...place, key: `security:${e.key}`, kind: 'security.incident', text: e.reason ?? '' })
+      // One line per agent, place and hour: an agent that keeps trying must not push everything else out of sight.
+      if (e.decision === 'block') activity.add({ ...place, key: `refused:${e.agentId}:${e.taskId || e.conversationId}:${Math.floor(e.at / HOUR_MS)}`, kind: 'security.refused', text: `The guard refused ${e.tool || 'a request'}: ${e.reason}` })
     })
+    tasks.on('events', events => { for (const e of events) if (e.kind === 'claimed') void this.proveWorker(e.task_id).catch(() => {}) })
   }
   stop() { this.stopped = true }
 
-  /** Tasks on hold that Main Hermes created in one of our workforce chats. Any other task stays on hold. */
+  async stopByUser(deviceId: string | null): Promise<void> {
+    this.wasHealthy = false // stopped below, once
+    await this.monitor.pause(deviceId)
+    this.activity.add({ key: `workforce:stopped:${this.monitor.state.stoppedAt}`, kind: 'workforce.stopped', text: 'You stopped the workforce' })
+    await this.stopAll('Stopped by you', true)
+  }
+  /** Work that outlived the stop would get its permissions back, so nothing may run or wait to run at this point. */
+  async resume(): Promise<void> {
+    const at = this.monitor.state.stoppedAt
+    if (at !== null) {
+      await this.stopping // it looked at the work earlier
+      await this.stopAll('Stopped by you', true)
+      if ((await this.active(true)).length) throw new AppError('still_running', 409, 'Some work could not be ended yet. Try again in a moment.')
+    }
+    await this.monitor.resume()
+    if (at !== null) this.activity.add({ key: `workforce:resumed:${at}`, kind: 'workforce.resumed', text: 'You resumed the workforce' })
+  }
+
+  /** Tasks the user approved that are still on hold, because this app or the guard stopped in between. */
   async releaseWaiting(): Promise<void> {
-    for (const card of await this.tasks.cards(['triage'])) {
-      const { task, links } = await this.tasks.raw(card.id)
-      if (!task?.session_id || !this.monitor.isWorkforceChat(task.session_id) || !TEAM.specialists.includes(task.assignee)) continue
+    for (const task of await this.tasks.approvedOnHold()) {
       if (!(await this.monitor.check()).healthy) return
-      this.monitor.authorise({ id: task.id, title: task.title, body: task.body ?? '', assigneeId: task.assignee })
-      await this.tasks.release(task.id, links.parents.length > 0)
+      await this.tasks.release(task)
     }
   }
 
@@ -53,12 +77,15 @@ export class Workforce {
     }
   }
 
+  /** The user's stop also takes back what was approved and has not begun, or resuming would start it. */
+  private async active(notBegun: boolean) { return [...await this.tasks.cards(ACTIVE), ...notBegun ? await this.tasks.notBegun() : []].filter(c => TEAM.specialists.includes(c.assignee ?? '')) }
+
   /** Each part is stopped even when another cannot be. Nothing starts again until the user starts it. */
-  private async stopAll(): Promise<void> {
-    await Promise.allSettled([
-      this.tasks.cards(ACTIVE).then(cards => Promise.allSettled(cards.filter(c => TEAM.specialists.includes(c.assignee ?? '')).map(c => this.tasks.stopTask(c.id, 'Stopped: the guard cannot be relied on right now')))),
+  private stopAll(reason: string, notBegun = false): Promise<void> {
+    return this.stopping ??= Promise.allSettled([
+      this.active(notBegun).then(cards => Promise.allSettled(cards.map(c => this.tasks.stopTask(c.id, reason)))),
       this.groups.stopAll(),
-      ...this.monitor.records.chats().map(c => this.chats.interrupt(c.agentId, c.id)),
-    ])
+      this.chats.stopAll(),
+    ]).then(() => { this.stopping = undefined })
   }
 }

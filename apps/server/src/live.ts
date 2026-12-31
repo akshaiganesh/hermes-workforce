@@ -9,7 +9,9 @@ const MAX_BACKLOG_BYTES = 4 * 1024 * 1024
 const MAX_WATCHED = 20
 const PING_MS = 25_000
 
-interface Browser { ws: WebSocket; deviceId: string; watching: Set<string>; alive: boolean }
+/** `open` is false until the browser has the first full state: events before it would have nothing to add to. */
+interface Watch { open: boolean }
+interface Browser { ws: WebSocket; deviceId: string; watching: Map<string, Watch>; alive: boolean }
 
 export class Live {
   private readonly browsers = new Set<Browser>()
@@ -22,11 +24,11 @@ export class Live {
   }
 
   add(ws: WebSocket, deviceId: string, first: ServerEvent) {
-    const browser: Browser = { ws, deviceId, watching: new Set(), alive: true }
+    const browser: Browser = { ws, deviceId, watching: new Map(), alive: true }
     this.browsers.add(browser)
     ws.on('pong', () => { browser.alive = true })
     ws.on('error', () => {})
-    ws.on('close', () => { this.browsers.delete(browser); for (const id of browser.watching) this.count(id, -1) })
+    ws.on('close', () => { this.browsers.delete(browser); for (const id of browser.watching.keys()) this.count(id, -1); browser.watching.clear() })
     ws.on('message', data => void this.receive(browser, String(data)))
     this.send(browser, first)
   }
@@ -46,20 +48,26 @@ export class Live {
     if (!Check(ClientEvent, message)) return this.send(browser, { type: 'error', code: 'invalid_request', message: 'Unknown message.' })
     const { agentId, conversationId: id } = message
     if (message.type === 'unwatch') { if (browser.watching.delete(id)) this.count(id, -1); return }
+    let watch = browser.watching.get(id)
     try {
-      if (browser.watching.size >= MAX_WATCHED && !browser.watching.has(id)) throw new AppError('too_many_watched', 429, 'Too many conversations open at once.')
+      if (!watch) {
+        if (browser.watching.size >= MAX_WATCHED) throw new AppError('too_many_watched', 429, 'Too many conversations open at once.')
+        // Noted before opening, which takes a moment: the browser may leave again meanwhile.
+        browser.watching.set(id, watch = { open: false }); this.count(id, 1)
+      }
       const c = await this.conversations.follow(agentId, id)
-      if (browser.ws.readyState !== browser.ws.OPEN) return
+      if (browser.watching.get(id) !== watch) return
       // State and subscription happen in the same step, so no event falls between them.
-      if (!browser.watching.has(id)) { browser.watching.add(id); this.count(id, 1) }
+      watch.open = true
       this.send(browser, { type: 'conversation.state', state: this.conversations.describe(c) })
     } catch (error) {
+      if (watch && !watch.open && browser.watching.get(id) === watch) { browser.watching.delete(id); this.count(id, -1) }
       const known = error instanceof AppError ? error : new AppError('hermes_error', 502, 'Hermes could not open this conversation.')
       this.send(browser, { type: 'error', code: known.code, message: known.message, conversationId: id })
     }
   }
 
-  private toWatchers(id: string, event: ServerEvent) { for (const b of this.browsers) if (b.watching.has(id)) this.send(b, event) }
+  private toWatchers(id: string, event: ServerEvent) { for (const b of this.browsers) if (b.watching.get(id)?.open) this.send(b, event) }
 
   private send(browser: Browser, event: ServerEvent) {
     if (browser.ws.readyState !== browser.ws.OPEN) return

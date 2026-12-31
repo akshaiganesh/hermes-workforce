@@ -14,20 +14,32 @@ CREATE TABLE IF NOT EXISTS runs(run TEXT PRIMARY KEY, task TEXT, agent TEXT, pid
 CREATE TABLE IF NOT EXISTS handoffs(task TEXT PRIMARY KEY, digest TEXT, at REAL);
 CREATE TABLE IF NOT EXISTS pages(run TEXT, url TEXT, body TEXT);
 CREATE TABLE IF NOT EXISTS problems(run TEXT, what TEXT);
+CREATE TABLE IF NOT EXISTS notes(task TEXT PRIMARY KEY, why TEXT);
+CREATE TABLE IF NOT EXISTS rooms(session TEXT PRIMARY KEY);
+CREATE TABLE IF NOT EXISTS asks(ref TEXT PRIMARY KEY, at REAL, session TEXT, call TEXT, agent TEXT, tool TEXT, args TEXT, reason TEXT, choice TEXT, ok INTEGER);
+CREATE TABLE IF NOT EXISTS outcomes(id INTEGER PRIMARY KEY AUTOINCREMENT, at REAL, session TEXT, command TEXT, choice TEXT);
+CREATE TABLE IF NOT EXISTS received(task TEXT, run TEXT, source TEXT, entry INTEGER, text TEXT);
+CREATE INDEX IF NOT EXISTS received_task ON received(task);
 CREATE TABLE IF NOT EXISTS taint(session TEXT PRIMARY KEY, why TEXT);
 CREATE TABLE IF NOT EXISTS audit(id INTEGER PRIMARY KEY AUTOINCREMENT, at REAL, agent TEXT, surface TEXT, session TEXT, task TEXT, run TEXT, tool TEXT, decision TEXT, reason TEXT);
 CREATE INDEX IF NOT EXISTS audit_run ON audit(run, decision);
 """
+KEEP = {"audit": "at", "asks": "at", "outcomes": "at"}
 
 
 class Store:
     """One connection per thread: Hermes calls hooks from several."""
-    def __init__(self, path):
-        self.path, self._local, self._all = path, threading.local(), []
-        path.parent.mkdir(mode=0o700, exist_ok=True)
-        c = self.db; path.chmod(0o600)
+    def __init__(self, path, schema=SCHEMA):
+        self.path, self.schema, self._local, self._all = path, schema, threading.local(), []
+        try: self._prepare()
+        except (OSError, sqlite3.Error): pass # Hermes drops a plugin that fails to load, and with it every check. Each use fails instead, which refuses.
+    def _prepare(self):
+        self.path.parent.mkdir(mode=0o700, exist_ok=True)
+        c = self.db; self.path.chmod(0o600)
+        if self.schema is not SCHEMA: return
         old = time.time() - 30 * 86_400
-        c.execute("DELETE FROM audit WHERE at < ?", (old,)); c.execute("DELETE FROM pages WHERE run IN (SELECT run FROM runs WHERE started < ?)", (old,))
+        for table, column in KEEP.items(): c.execute(f"DELETE FROM {table} WHERE {column} < ?", (old,))
+        c.execute("DELETE FROM pages WHERE run IN (SELECT run FROM runs WHERE started < ?)", (old,))
 
     @property
     def db(self):
@@ -36,7 +48,7 @@ class Store:
         except FileNotFoundError: file = None
         if c is None or file != self._local.file: # first use in this thread, or the file was deleted or replaced
             c = sqlite3.connect(self.path, timeout=5, isolation_level=None, check_same_thread=False); self._all.append(c)
-            c.execute("PRAGMA journal_mode=WAL"); c.executescript(SCHEMA)
+            c.execute("PRAGMA journal_mode=WAL"); c.executescript(self.schema)
             self._local.c, self._local.file = c, os.stat(self.path).st_ino # only once it works, so a damaged file is tried again
         return c
     def close(self):

@@ -17,6 +17,8 @@ export class ScriptedModel {
   group: (seen: Seen) => Reply | Promise<Reply> = s => ({ text: `${s.agent || 'agent'} agrees.` })
   /** The answer to anything that no script covers. */
   otherwise: (seen: Seen) => Reply | Promise<Reply> = () => ({ text: 'ok' })
+  /** What a board worker does when its task names no script. `results[0]` is the task. */
+  task: (seen: Seen) => Reply | Promise<Reply> = () => ({ tool: 'kanban_block', args: { reason: 'no script' } })
   /** Milliseconds between two words, so that an answer visibly arrives. */
   pace = 0
   url = ''
@@ -28,7 +30,7 @@ export class ScriptedModel {
     this.url = `http://127.0.0.1:${(this.server.address() as AddressInfo).port}`
     return this
   }
-  close() { this.server.closeAllConnections(); this.server.close() }
+  close(): void { this.server.closeAllConnections(); this.server.close() }
   /** Requests of real turns: not titles, approval reviews and the like. */
   turns(filter: (s: Seen) => boolean = () => true) { return this.seen.filter(s => !/You name chat sessions|exactly one word: APPROVE/.test(s.system + s.prompt) && filter(s)) }
   /** Results of the furthest point a script reached. */
@@ -50,7 +52,7 @@ export class ScriptedModel {
     this.seen.push(seen)
     const steps = script ? this.scripts[script] : undefined, n = turn.filter(m => m.role === 'assistant' && (m.tool_calls?.length || (Array.isArray(m.content) && m.content.some((p: any) => p.type === 'tool_use')))).length - (board ? 1 : 0)
     const step: Step = board && !results.length ? { tool: 'kanban_show', args: {} }
-      : steps ? steps[n] ?? { text: `END ${script}` } : board ? { tool: 'kanban_block', args: { reason: 'no script' } } : /group|room/i.test(prompt) && !tools.length ? () => this.group(seen) : () => this.otherwise(seen)
+      : steps ? steps[n] ?? { text: `END ${script}` } : board ? () => this.task(seen) : /group|room/i.test(prompt) && !tools.length ? () => this.group(seen) : () => this.otherwise(seen)
     const reply = typeof step === 'function' ? await step(seen) : step
     if ('fail' in reply) { res.statusCode = reply.fail; res.setHeader('content-type', 'application/json'); return res.end('{"error":{"message":"refused on purpose","type":"invalid_request_error"}}') }
     if ('calls' in reply) return this.sendOpenAi(res, !!j.stream, '', ...reply.calls.map((c, i) => ({ id: `call_${this.seen.length}_${i}`, name: c.tool, args: JSON.stringify(c.args) })))

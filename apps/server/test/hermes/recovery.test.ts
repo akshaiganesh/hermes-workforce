@@ -44,3 +44,12 @@ test('a dropped link to Hermes loses no text', async () => {
   await live.turnEnd(c)
   expect(live.text(c)).toBe(Array.from({ length: 40 }, (_, i) => `word${i} `).join(''))
 })
+
+test('a reply cut off by a Hermes crash is reported as lost and never repeated; the chat takes nothing more, and a new one works', async () => {
+  const c = (await app.client.post(base, { requestId: id(), title: 'Cut off' })).id, state = () => app.client.get(`${base}/${c}`)
+  await live.watch('default', c); await app.client.post(`${base}/${c}/messages`, { requestId: id(), text: '[[slow 400]]' }); await until(() => live.text(c).includes('word5'))
+  await hermes.stopGateway('SIGKILL'); const from = live.events.length; await hermes.startGateway(); await until(() => live.events.slice(from).some(e => e.type === 'conversation.state' && e.state.id === c && e.state.lost.length === 1), 25_000)
+  expect(await state()).toMatchObject({ running: false, lost: [{ text: '[[slow 400]]' }] }); await expect(app.client.post(`${base}/${c}/messages`, { requestId: id(), text: 'after' })).rejects.toMatchObject({ status: 409 })
+  expect((await app.client.get(`${base}/${c}/messages`)).messages.map((m: any) => m.text)).toEqual(['[[slow 400]]'])
+  const next = (await app.client.post(base, { requestId: id() })).id; await live.watch('default', next); await app.client.post(`${base}/${next}/messages`, { requestId: id(), text: 'again' }); expect(await live.turnEnd(next)).toMatchObject({ outcome: 'completed' })
+}, 60_000)

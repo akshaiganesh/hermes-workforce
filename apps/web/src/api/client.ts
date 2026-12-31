@@ -1,5 +1,8 @@
 /** Every call to the backend. Sign-in is a cookie that scripts cannot read, so nothing here ever handles a token. */
-import type { Device, ErrorBody } from '@workforce/protocol'
+import type {
+  Activity, ActivityType, Agent, Attachment, AuditItem, Conversation, ConversationState, Decision, Device, ErrorBody, Goal, GoalDetail, Group, GroupMessage, GroupState,
+  Memory, MemoryPlace, MemoryProposal, MessagePage, SecurityState, Task, TaskDetail,
+} from '@workforce/protocol'
 
 export class ApiError extends Error {
   override readonly name = 'ApiError'
@@ -9,6 +12,15 @@ export class ApiError extends Error {
 
 export interface Me { deviceId: string; hermes: 'connected' | 'disconnected'; hermesTested: boolean }
 export type Api = ReturnType<typeof createApi>
+/** `before` or `older` of the last answer, to load the next page. */
+type Page = { limit?: number; before?: string | number | null }
+
+/** One segment of an address. Ids come from Hermes and may hold any character. */
+const at = encodeURIComponent
+function query(values: Record<string, string | number | boolean | null | undefined>): string {
+  const all = Object.entries(values).filter(([, v]) => v !== undefined && v !== null && v !== '' && v !== false).map(([k, v]) => `${k}=${at(String(v))}`)
+  return all.length ? `?${all.join('&')}` : ''
+}
 
 const unreachable = () => new ApiError('unreachable', 0, 'The backend is not reachable. Check that it is running.')
 
@@ -18,7 +30,8 @@ export function createApi({ base = '', readTimeoutMs = 15_000, changeTimeoutMs =
     const signal = AbortSignal.timeout(method === 'GET' ? readTimeoutMs : changeTimeoutMs)
     let response: Response, data: unknown
     try {
-      response = await fetch(base + path, { method, signal, ...(body !== undefined && { headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }) })
+      const file = body instanceof Blob
+      response = await fetch(base + path, { method, signal, ...(body !== undefined && { headers: { 'content-type': file ? 'application/octet-stream' : 'application/json' }, body: file ? body : JSON.stringify(body) }) })
       // Only the backend speaks JSON. Anything else is a proxy answering in its place.
       if (!response.headers.get('content-type')?.includes('json')) throw unreachable()
       data = await response.json()
@@ -36,9 +49,72 @@ export function createApi({ base = '', readTimeoutMs = 15_000, changeTimeoutMs =
     /** The answer also holds a token, meant for other kinds of client. It is dropped here. */
     pair: async (code: string, name: string) => { await call('POST', '/api/pair', { code, name }) },
     devices: async () => (await call<{ devices: Device[] }>('GET', '/api/devices')).devices,
-    removeDevice: async (id: string) => { await call('DELETE', `/api/devices/${encodeURIComponent(id)}`) },
+    removeDevice: async (id: string) => { await call('DELETE', `/api/devices/${at(id)}`) },
+
+    agents: async () => (await call<{ agents: Agent[] }>('GET', '/api/agents')).agents,
+
+    chats: (agentId: string, o: Page & { search?: string; archived?: boolean } = {}) => call<{ conversations: Conversation[]; older: string | null }>('GET', `${chats(agentId)}${query({ ...o })}`),
+    createChat: (agentId: string, body: Once & { title?: string }) => call<ConversationState>('POST', chats(agentId), body),
+    updateChat: (agentId: string, id: string, body: Once & { title?: string; archived?: boolean }) => call<Ok>('PATCH', `${chats(agentId)}/${at(id)}`, body),
+    messages: (agentId: string, id: string, o: Page = {}) => call<MessagePage>('GET', `${chats(agentId)}/${at(id)}/messages${query({ ...o })}`),
+    send: (agentId: string, id: string, body: Once & { text: string; attachmentIds: string[] }) => call<Ok>('POST', `${chats(agentId)}/${at(id)}/messages`, body),
+    interrupt: (agentId: string, id: string) => call<{ interrupted: boolean }>('POST', `${chats(agentId)}/${at(id)}/interrupt`),
+    attach: (agentId: string, id: string, file: File) => call<Attachment>('POST', `${chats(agentId)}/${at(id)}/attachments${query({ name: file.name })}`, file),
+
+    decisions: async () => (await call<{ decisions: Decision[] }>('GET', '/api/decisions')).decisions,
+    decisionHistory: (o: Page = {}) => call<{ decisions: Decision[]; before: number | null }>('GET', `/api/decisions/history${query({ ...o })}`),
+    /** The fingerprint of what was shown goes with every answer. */
+    decide: (decision: Decision, answer: { choice: string } | { answer: string }) => call<Ok>('POST', `/api/decisions/${at(decision.id)}`, { digest: decision.digest, ...answer }),
+
+    groups: (o: { limit?: number; offset?: number } = {}) => call<{ groups: Group[]; nextOffset: number | null }>('GET', `/api/groups${query(o)}`),
+    createGroup: (body: Once & { name: string; purpose: string; agentIds: string[] }) => call<Group>('POST', '/api/groups', body),
+    group: (id: string) => call<GroupState>('GET', group(id)),
+    updateGroup: (id: string, body: Once & { name?: string; purpose?: string; agentIds?: string[] }) => call<Ok>('PATCH', group(id), body),
+    disbandGroup: (id: string, { requestId }: Once) => call<Ok>('DELETE', `${group(id)}${query({ requestId })}`),
+    groupMessages: (id: string, o: Page & { topicId?: string } = {}) => call<{ messages: GroupMessage[]; older: number | null }>('GET', `${group(id)}/messages${query({ ...o })}`),
+    sendToGroup: (id: string, body: Once & { text: string; topicId?: string }) => call<{ topicId: string }>('POST', `${group(id)}/messages`, body),
+    conclude: (id: string, topicId: string, body: Once) => call<Ok>('POST', `${group(id)}/topics/${at(topicId)}/conclude`, body),
+    groupAction: (id: string, action: 'continue' | 'drop' | 'stop') => call<Ok>('POST', `${group(id)}/${action}`),
+
+    tasks: async (o: { limit?: number; archived?: boolean } = {}) => (await call<{ tasks: Task[] }>('GET', `/api/tasks${query(o)}`)).tasks,
+    createTask: (body: Once & { title: string; body?: string; assigneeId?: string; parentIds?: string[] }) => call<Task>('POST', '/api/tasks', body),
+    task: (id: string) => call<TaskDetail>('GET', task(id)),
+    editTask: (id: string, body: { digest: string; title?: string; body?: string; assigneeId?: string }) => call<Task>('PATCH', task(id), body),
+    startTask: (id: string, digest: string) => call<Task>('POST', `${task(id)}/start`, { digest }),
+    stopTask: (id: string) => call<Task>('POST', `${task(id)}/stop`, {}),
+    archiveTask: (id: string) => call<Task>('POST', `${task(id)}/archive`),
+    comment: (id: string, body: Once & { text: string }) => call<Ok>('POST', `${task(id)}/comments`, body),
+    outcome: (id: string, name: string, text: string) => call<Ok>('POST', `${task(id)}/outcomes`, { name, text }),
+
+    goals: (o: Page = {}) => call<{ goals: Goal[]; before: number | null }>('GET', `/api/goals${query({ ...o })}`),
+    createGoal: (body: Once & { text: string; groupId?: string }) => call<GoalDetail>('POST', '/api/goals', body),
+    goal: (id: string) => call<GoalDetail>('GET', `/api/goals/${at(id)}`),
+    approvePlan: (id: string, digest: string) => call<GoalDetail>('POST', `/api/goals/${at(id)}/approve`, { digest }),
+
+    memoryPlaces: async () => (await call<{ places: MemoryPlace[] }>('GET', '/api/memories')).places,
+    memories: (owner: string, o: Page & { search?: string; kind?: string } = {}) => call<{ memories: Memory[]; before: number | null }>('GET', `/api/memories/${at(owner)}${query({ ...o })}`),
+    shareMemory: (body: Once & { kind: 'fact' | 'rule'; title: string; text: string; source?: string }) => call<Memory>('POST', '/api/memories/shared', body),
+    editMemory: (m: Memory, change: { title?: string; text: string }) => call<Ok>('PATCH', memory(m), change),
+    removeMemory: (m: Memory) => call<Ok>('DELETE', memory(m)),
+    confirmMemory: (m: Memory) => call<Ok>('POST', `${memory(m)}/confirm`),
+    proposals: async () => (await call<{ proposals: MemoryProposal[] }>('GET', '/api/memory-proposals')).proposals,
+    decideProposals: (proposals: MemoryProposal[], accept: boolean) => call<{ done: number; failed: { id: string; message: string }[] }>('POST', '/api/memory-proposals', { accept, items: proposals.map(({ id, digest }) => ({ id, digest })) }),
+
+    security: () => call<SecurityState>('GET', '/api/security'),
+    audit: (o: Page & { decision?: string; taskId?: string } = {}) => call<{ items: AuditItem[]; before: number | null }>('GET', `/api/security/audit${query({ ...o })}`),
+    stopWorkforce: () => call<SecurityState>('POST', '/api/workforce/stop'),
+    resumeWorkforce: () => call<SecurityState>('POST', '/api/workforce/resume'),
+
+    activity: (o: Page & { agentId?: string; type?: ActivityType } = {}) => call<{ items: Activity[]; before: number | null }>('GET', `/api/activity${query({ ...o })}`),
   }
 }
+
+interface Ok { ok: boolean }
+interface Once { requestId: string }
+const chats = (agentId: string) => `/api/agents/${at(agentId)}/conversations`
+const group = (id: string) => `/api/groups/${at(id)}`
+const task = (id: string) => `/api/tasks/${at(id)}`
+const memory = (m: Memory) => `/api/memories/${at(m.owner)}/${at(m.id)}`
 
 export const api = createApi()
 export const isNotPaired = (error: unknown) => error instanceof ApiError && error.code === 'not_paired'

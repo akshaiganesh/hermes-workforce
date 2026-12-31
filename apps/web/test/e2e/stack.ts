@@ -67,7 +67,10 @@ export class Stack {
     const api = `http://127.0.0.1:${this.apiPort}`
     const paired = await fetch(`${api}/api/pair`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ code: await this.pairingCode(), name }) })
     const { token } = await paired.json() as { token: string }
-    return async (method: string, path: string) => (await fetch(api + path, { method, headers: { authorization: `Bearer ${token}` } })).json()
+    return async (method: string, path: string, body?: object) => {
+      const answer = await fetch(api + path, { method, headers: { authorization: `Bearer ${token}`, ...(body && { 'content-type': 'application/json' }) }, ...(body && { body: JSON.stringify(body) }) }), text = await answer.text()
+      return text ? JSON.parse(text) : null
+    }
   }
 
   async stop() {
