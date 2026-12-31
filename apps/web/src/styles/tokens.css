@@ -1,0 +1,21 @@
+/* Every colour and size used in the app. Phase 2C changes the look here. */
+:root {
+  color-scheme: light dark;
+  --background: light-dark(#ffffff, #161718);
+  --surface: light-dark(#f6f6f7, #1d1e20);
+  --selected: light-dark(#e7e8ea, #2c2e31);
+  --line: light-dark(#dcdde0, #34363a);
+  --line-strong: light-dark(#85888f, #7b7f87);
+  --text: light-dark(#17181a, #ececee);
+  --text-quiet: light-dark(#5b5e65, #a5a8af);
+  --focus: light-dark(#1f5fd0, #8ab4ff);
+  --good: light-dark(#1d8a4b, #4cc27e);
+  --warning: light-dark(#b26a00, #f0b13f);
+  --warning-surface: light-dark(#fdf0d5, #3a2f17);
+  --bad: light-dark(#b3261e, #ff9a92);
+  --bad-surface: light-dark(#fde7e5, #44211f);
+
+  --space-1: 4px; --space-2: 8px; --space-3: 12px; --space-4: 16px; --space-5: 24px; --space-6: 40px;
+  --radius: 6px;
+  --small: 13px;
+}

@@ -1,0 +1,35 @@
+{
+  "name": "@workforce/server",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "tsx watch src/main.ts",
+    "start": "tsx src/main.ts",
+    "pair": "tsx src/cli/pair.ts",
+    "openapi": "tsx src/cli/openapi.ts",
+    "typecheck": "tsc --noEmit -p .",
+    "test": "vitest run",
+    "test:unit": "vitest run --project unit",
+    "test:hermes": "vitest run --project hermes"
+  },
+  "dependencies": {
+    "@workforce/hermes-client": "*",
+    "@workforce/protocol": "*",
+    "@fastify/swagger": "^9.10.0",
+    "@fastify/type-provider-typebox": "^6.3.1",
+    "@fastify/websocket": "^11.3.8",
+    "better-sqlite3": "^13.2.0",
+    "fastify": "^5.12.10",
+    "tsx": "^4.23.18",
+    "typebox": "^1.4.13",
+    "ws": "^8.23.4"
+  },
+  "devDependencies": {
+    "@types/better-sqlite3": "^9.6.0",
+    "@types/node": "^22.20.8",
+    "@types/ws": "^8.18.2",
+    "typescript": "^7.1.2",
+    "vitest": "^5.1.2"
+  }
+}

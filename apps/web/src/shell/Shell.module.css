@@ -1,0 +1,30 @@
+.shell { display: flex; height: 100dvh; }
+.column { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.main { flex: 1; min-height: 0; overflow-y: auto; padding: var(--space-5); outline-offset: -2px; }
+
+.nav { width: 200px; flex: none; display: flex; flex-direction: column; justify-content: space-between; padding: var(--space-3); border-right: 1px solid var(--line); background: var(--surface); }
+.nav ul { list-style: none; margin: 0; padding: 0; }
+.nav a { display: block; padding: var(--space-2) var(--space-3); border-radius: var(--radius); color: var(--text-quiet); text-decoration: none; }
+.nav a:hover { color: var(--text); }
+.nav a[aria-current] { color: var(--text); background: var(--selected); }
+
+.connection { margin: 0; padding: var(--space-2) var(--space-3); font-size: var(--small); color: var(--text-quiet); }
+.connection::before { content: ''; display: inline-block; width: 8px; height: 8px; margin-right: var(--space-2); border-radius: 50%; background: var(--warning); }
+.connection[data-good='true']::before { background: var(--good); }
+
+.banner { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); padding: var(--space-2) var(--space-5); background: var(--warning-surface); border-bottom: 1px solid var(--line); }
+
+.skip { position: absolute; top: var(--space-2); left: var(--space-2); z-index: 1; padding: var(--space-2) var(--space-3); background: var(--background); transform: translateY(-200%); }
+.skip:focus { transform: none; }
+
+@media (max-width: 640px) {
+  .shell { flex-direction: column-reverse; }
+  .column { min-height: 0; }
+  .main { padding: var(--space-4); }
+  .nav { width: auto; padding: 0 0 env(safe-area-inset-bottom); border-right: 0; border-top: 1px solid var(--line); }
+  .nav ul { display: flex; }
+  .nav li { flex: 1; min-width: 0; }
+  .nav a { min-height: 48px; display: grid; place-items: center; padding: 0; border-radius: 0; font-size: 12px; }
+  .connection { display: none; } /* the banner reports every problem */
+  .banner { padding-inline: var(--space-4); }
+}

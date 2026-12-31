@@ -1,0 +1,24 @@
+{
+  "name": "hermes-workforce",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=22" },
+  "workspaces": ["packages/*", "apps/*"],
+  "scripts": {
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "test": "npm test -w @workforce/server",
+    "test:unit": "npm run test:unit -w @workforce/server",
+    "test:hermes": "npm run test:hermes -w @workforce/server",
+    "predev": "node scripts/check-node.mjs",
+    "dev": "npm run dev -w @workforce/server",
+    "prestart": "node scripts/check-node.mjs",
+    "start": "npm run start -w @workforce/server",
+    "prepair": "node scripts/check-node.mjs",
+    "pair": "npm run pair -w @workforce/server",
+    "openapi": "npm run openapi -w @workforce/server",
+    "dev:api": "WORKFORCE_ORIGINS=http://localhost:8791,http://127.0.0.1:8791 npm start",
+    "dev:web": "npm run dev -w @workforce/web",
+    "build:web": "npm run build -w @workforce/web",
+    "test:web": "npm test -w @workforce/web"
+  }
+}

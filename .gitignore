@@ -1,0 +1,57 @@
+# Installed and built
+node_modules/
+dist/
+*.tsbuildinfo
+.vite/
+
+# Secrets
+.env
+.env.*
+!.env.example
+.envrc
+.npmrc
+.netrc
+*.pem
+*.key
+*.p12
+*.pfx
+id_rsa*
+id_ed25519*
+credentials.json
+auth.json
+service-account*.json
+
+# App data: paired devices, activity, uploads
+data/
+*.db
+*.db-*
+*.sqlite
+*.sqlite-*
+*.sqlite3
+*.sqlite3-*
+
+# Hermes configuration, in case it is ever copied here
+.hermes/
+
+# Logs, dumps and test output (screenshots and traces can show private chats)
+logs/
+*.log
+core
+core.[0-9]*
+*.heapsnapshot
+coverage/
+test-results/
+playwright-report/
+*.har
+
+# Backups and local tools
+*.bak
+*.backup
+*.swp
+*~
+.DS_Store
+.vscode/
+.idea/
+.serena/
+.claude/settings.local.json
+CLAUDE.local.md

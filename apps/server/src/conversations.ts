@@ -1,0 +1,337 @@
+/** Direct conversations. Hermes stores them; this follows the ones in use so that streaming, decisions and recovery work.
+ *  Nothing here must survive a restart: every field is rebuilt from Hermes. */
+import { EventEmitter } from 'node:events'
+import type { Conversation, ConversationEvent, ConversationState, LiveTurn, MessagePage } from '@workforce/protocol'
+import type { ActivityLog } from './activity.ts'
+import type { Agents } from './agents.ts'
+import type { Decisions } from './decisions.ts'
+import { AppError } from './errors.ts'
+import type { HermesConnection, HermesEvent } from './hermes/connection.ts'
+import { ms, TextPosition, toDecision, toEvent, toMessage } from './translate.ts'
+
+interface Followed {
+  agentId: string; id: string
+  epoch: string; seq: number; generation: number; revision: number; subscription: string
+  running: boolean; live: LiveTurn | null; text: TextPosition; queued: { requestId: string; text: string }[]
+  decisions: Map<string, string> // Hermes prompt id → our decision id
+  usedAt: number
+  /** Set while (re)opening; events that arrive meanwhile wait in `held`. */
+  opening: Promise<void> | null; held: HermesEvent[]
+}
+interface Events {
+  event: [Followed, ConversationEvent]
+  /** Something may have been missed: viewers must replace what they show. */
+  reset: [Followed]
+  changed: [agentId: string]
+}
+
+const CLIENT = { name: 'hermes-workforce' }
+const IDLE_MS = 10 * 60_000
+/** Conversations started by a person at a local screen. Telegram and scheduled runs are left alone. */
+const LOCAL_SOURCES = new Set(['gui', 'local'])
+
+const reasonOf = (error: unknown) => (error as { data?: { reason?: string } }).data?.reason
+const notFound = () => new AppError('conversation_not_found', 404, 'That conversation does not exist.')
+
+export class Conversations extends EventEmitter<Events> {
+  private readonly followed = new Map<string, Followed>()
+  /** How many browsers have each conversation open. */
+  readonly viewers = new Map<string, number>()
+  private timers: NodeJS.Timeout[] = []
+
+  constructor(private readonly hermes: HermesConnection, private readonly agents: Agents, private readonly decisions: Decisions, private readonly activity: ActivityLog) {
+    super()
+    hermes.on('event', event => this.receive(event))
+    hermes.on('state', state => { if (state === 'connected') void this.recover() })
+  }
+
+  start() {
+    this.timers = [setInterval(() => void this.findRunning().catch(() => {}), 30_000), setInterval(() => void this.releaseIdle(), 60_000)]
+    for (const timer of this.timers) timer.unref()
+  }
+  stop() { this.timers.forEach(clearInterval) }
+
+  // ---- API ----------------------------------------------------------------------------------------------------------
+
+  /** Open and closed conversations come from two Hermes lists; the first page joins them. */
+  async list(agentId: string, { limit, before, search }: { limit: number; before?: string; search?: string }): Promise<{ conversations: Conversation[]; older: string | null }> {
+    await this.agents.require(agentId)
+    const paging = before ? { cursor: before } : {}
+    const [open, stored] = await Promise.all([
+      before ? { sessions: [] } : this.hermes.request<any>('session.list', { profile: agentId, scope: 'live', limit: 200 }),
+      this.hermes.request<any>('session.list', { profile: agentId, scope: 'stored', picker: true, limit, ...(search ? { query: search } : {}), ...paging }),
+    ])
+    const rows = new Map<string, any>()
+    for (const row of stored.sessions) rows.set(row.session_id, row)
+    for (const row of open.sessions) if (!search || row.title.toLowerCase().includes(search.toLowerCase())) rows.set(row.session_id, { ...rows.get(row.session_id), ...row })
+    const conversations = [...rows.values()].map((r): Conversation => ({
+      id: r.session_id, agentId, title: r.title || '', preview: r.last_reply || r.preview || '', running: !!r.running, messageCount: r.message_count ?? 0,
+      updatedAt: ms(r.last_active_at ?? r.started_at), source: r.source ?? '',
+    }))
+    conversations.sort((a, b) => Number(b.running) - Number(a.running) || (b.updatedAt ?? 0) - (a.updatedAt ?? 0))
+    return { conversations, older: stored.next_cursor ?? null }
+  }
+
+  async create(agentId: string, requestId: string, title?: string): Promise<ConversationState> {
+    await this.agents.require(agentId)
+    // Never pass the title here: Hermes would return an existing conversation that has it instead of a new one.
+    const { session_id: id } = await this.hermes.request<any>('session.create', { profile: agentId, source: 'gui', client: CLIENT, request_id: requestId }, 45_000)
+    if (title) await this.rename(agentId, id, requestId, title)
+    this.emit('changed', agentId)
+    return this.state(agentId, id)
+  }
+
+  async state(agentId: string, id: string): Promise<ConversationState> { return this.describe(await this.follow(agentId, id)) }
+
+  describe(c: Followed): ConversationState {
+    const mine = new Set(c.decisions.values())
+    return { id: c.id, agentId: c.agentId, running: c.running, live: c.live && { ...c.live, tools: [...c.live.tools] }, queued: c.queued, decisions: this.decisions.list().filter(d => mine.has(d.id)) }
+  }
+
+  async messages(agentId: string, id: string, { limit, before }: { limit: number; before?: string }): Promise<MessagePage> {
+    await this.agents.require(agentId)
+    const page = await this.hermes.request<any>('session.transcript', { profile: agentId, session_id: id, order: 'latest', limit, ...(before ? { cursor: before } : {}) }).catch(this.explain)
+    return { messages: page.rows.flatMap((row: any, i: number) => toMessage(row, `${before ?? 'latest'}:${i}`) ?? []), older: page.next_cursor }
+  }
+
+  /** `requestId` makes this exactly-once: Hermes answers a repeat with the original admission. */
+  async send(agentId: string, id: string, message: { requestId: string; text: string; images: { path: string; mime: string }[] }): Promise<void> {
+    await this.act(agentId, id, () => this.hermes.request('prompt.submit', {
+      profile: agentId, session_id: id, text: message.text, input_id: message.requestId, ...(message.images.length ? { attachments: message.images } : {}),
+    }))
+  }
+
+  async interrupt(agentId: string, id: string): Promise<boolean> {
+    return this.act(agentId, id, async c => {
+      if (!c.running) return false
+      await this.hermes.request('session.interrupt', { profile: agentId, session_id: id, execution_generation: c.generation })
+      return true
+    })
+  }
+
+  async update(agentId: string, id: string, requestId: string, change: { title?: string; archived?: boolean }): Promise<void> {
+    if (change.title !== undefined) await this.rename(agentId, id, requestId, change.title)
+    if (change.archived !== undefined) await this.mutate(agentId, id, `${requestId}-archive`, 'archive', { archived: change.archived })
+    this.emit('changed', agentId)
+  }
+
+  private mutate(agentId: string, id: string, requestId: string, operation: string, payload: object): Promise<void> {
+    return this.act(agentId, id, async () => {
+      const { revision } = await this.hermes.request<any>('session.resume', { profile: agentId, session_id: id, omit_messages: true })
+      await this.hermes.request('session.mutate', { profile: agentId, session_id: id, request_id: requestId, expected_revision: revision, operation, payload })
+    })
+  }
+
+  /** Titles are unique per agent in Hermes, and a new claim can take one away from an empty conversation. So find a free one first. */
+  private async rename(agentId: string, id: string, requestId: string, wanted: string): Promise<void> {
+    const { conversations } = await this.list(agentId, { limit: 200, search: wanted })
+    const taken = new Map(conversations.map(c => [c.title.toLowerCase(), c.id]))
+    for (let n = 1; n <= 200; n++) {
+      const title = n === 1 ? wanted : `${wanted} (${n})`
+      const holder = taken.get(title.toLowerCase())
+      if (holder === id) return
+      if (holder !== undefined) continue
+      try { return await this.mutate(agentId, id, `${requestId}-title-${n}`, 'rename', { title }) } catch (error) {
+        if (!/title/i.test(`${reasonOf(error)} ${(error as Error).message}`)) throw error // held by an archived conversation: try the next
+      }
+    }
+    throw new AppError('title_taken', 409, 'That title is already used many times. Choose another.')
+  }
+
+  attach<T>(agentId: string, id: string, method: string, params: object): Promise<T> {
+    return this.act(agentId, id, () => this.hermes.request<T>(method, { profile: agentId, session_id: id, ...params }, 60_000))
+  }
+
+  // ---- Following ------------------------------------------------------------------------------------------------------
+
+  async follow(agentId: string, id: string): Promise<Followed> {
+    let c = this.followed.get(id)
+    if (c && c.agentId !== agentId) throw notFound()
+    if (!c) {
+      await this.agents.require(agentId)
+      c = this.followed.get(id) ?? { agentId, id, epoch: '', seq: 0, generation: 0, revision: 0, subscription: '', running: false, live: null, text: new TextPosition(), queued: [], decisions: new Map(), usedAt: 0, opening: null, held: [] }
+      this.followed.set(id, c)
+      if (!c.opening) this.reopen(c)
+    }
+    c.usedAt = Date.now()
+    try { await c.opening } catch (error) { return this.explain(error) }
+    return c
+  }
+
+  /** Hermes requires each connection to open a conversation before using it, and refuses out-of-date turn numbers.
+   *  Both are fixed by opening it again, so try that once. */
+  private async act<T>(agentId: string, id: string, work: (c: Followed) => Promise<T>): Promise<T> {
+    const c = await this.follow(agentId, id)
+    try {
+      return await work(c)
+    } catch (error) {
+      if (!['resume_required', 'stale_generation', 'stale_revision', 'revision_conflict'].includes(reasonOf(error) ?? '')) return this.explain(error)
+      await this.reopen(c)
+      return work(c).catch(this.explain)
+    }
+  }
+
+  private readonly explain = (error: unknown): never => {
+    const reason = reasonOf(error)
+    if (reason === 'session_not_found' || reason === 'not_found' || reason === 'unknown_session') throw notFound()
+    throw error
+  }
+
+  private reopen(c: Followed): Promise<void> {
+    return c.opening ??= this.open(c).then(
+      () => { c.opening = null; for (const event of c.held.splice(0)) this.advance(c, event) },
+      error => { c.opening = null; c.held = []; this.followed.delete(c.id); throw error })
+  }
+
+  private async open(c: Followed): Promise<void> {
+    const ref = { profile: c.agentId, session_id: c.id }
+    const snapshot = await this.hermes.request<any>('session.resume', { ...ref, omit_messages: true })
+    const known = c.epoch === snapshot.replay_epoch
+    let missed = false
+    // Replay what was missed. For a reply that began before we were here, replay from the start to recover its text.
+    if (known ? snapshot.last_sequence > c.seq : snapshot.running) {
+      const replay = await this.replay(ref, snapshot.replay_epoch, known ? c.seq : 0)
+      missed = known && !replay
+      if (!known || missed) { this.clear(c); c.seq = 0 }
+      // Text already covered by the snapshot rebuilds our state quietly; anything newer is news.
+      for (const event of replay ?? []) this.apply(c, event, (known && !missed) || event.seq! > snapshot.last_sequence)
+    } else if (!known) c.seq = 0
+    c.epoch = snapshot.replay_epoch
+    c.subscription = snapshot.subscription_id
+    // Hermes kept working while we replayed, so the replay can be newer than the snapshot. Then it is the better source.
+    if (c.seq <= snapshot.last_sequence) {
+      c.seq = snapshot.last_sequence
+      c.generation = snapshot.execution_generation
+      c.revision = snapshot.revision
+      c.running = snapshot.running
+      if (!c.running) c.live = null
+      else c.live ??= { startedAt: ms(snapshot.turn_started_at), text: '', tools: [] }
+      this.setQueue(c, snapshot.pending)
+      const waiting = new Set<string>(snapshot.prompts.map((p: any) => p.prompt_id))
+      for (const prompt of c.decisions.keys()) if (!waiting.has(prompt)) this.settle(c, prompt)
+    }
+    if (c.running) for (const prompt of snapshot.prompts) this.ask(c, prompt)
+    if (!known || missed) this.emit('reset', c)
+  }
+
+  /** The missed events, or null when Hermes no longer has them. */
+  private async replay(ref: object, epoch: string, after: number): Promise<HermesEvent[] | null> {
+    const events: HermesEvent[] = []
+    for (let page = 0; page < 50; page++) {
+      const r = await this.hermes.request<any>('session.events.since', { ...ref, replay_epoch: epoch, last_sequence: after })
+      if (r.snapshot_required) return null
+      events.push(...r.events)
+      if (!r.more || !r.events.length) return events
+      after = r.events.at(-1).seq
+    }
+    return null
+  }
+
+  private receive(event: HermesEvent) {
+    const c = event.session_id && this.followed.get(event.session_id)
+    if (!c) return
+    if (c.opening) c.held.push(event)
+    else this.advance(c, event)
+  }
+
+  private advance(c: Followed, event: HermesEvent) {
+    if (event.replay_epoch !== undefined && event.seq !== undefined) {
+      if (event.replay_epoch === c.epoch && event.seq <= c.seq) return
+      if (event.replay_epoch !== c.epoch || event.seq > c.seq + 1) { this.reopen(c).catch(() => {}); return }
+    }
+    this.apply(c, event, true)
+  }
+
+  private apply(c: Followed, event: HermesEvent, announce: boolean) {
+    if (event.seq !== undefined) c.seq = event.seq
+    if (event.execution_generation != null) c.generation = event.execution_generation
+    const p = event.payload ?? {}
+    if (event.type === 'session.info') {
+      if (typeof p.revision === 'number') c.revision = p.revision
+      if (Array.isArray(p.pending)) this.setQueue(c, p.pending)
+    }
+    if (p.prompt_id && /^(approval|clarify)\./.test(event.type)) {
+      if (event.type.endsWith('.request')) { if (announce) this.ask(c, p) }
+      else this.settle(c, p.prompt_id)
+    }
+    const change = toEvent(event)
+    if (!change) return
+    if (change.kind === 'turn.started') { c.running = true; c.live = { startedAt: Date.now(), text: '', tools: [] }; c.text = new TextPosition() }
+    if (change.kind === 'text') {
+      change.text = c.text.take(p)
+      if (!change.text) return
+      if (c.live) c.live.text += change.text
+    }
+    if (change.kind === 'tool.started') c.live?.tools.push(change.tool)
+    if (change.kind === 'turn.finished') { this.clear(c); c.usedAt = Date.now() }
+    if (!announce) return
+    this.record(c, event, change)
+    this.emit('event', c, change)
+    if (change.kind === 'turn.started' || change.kind === 'turn.finished') this.emit('changed', c.agentId)
+  }
+
+  private clear(c: Followed) {
+    c.running = false; c.live = null
+    for (const prompt of [...c.decisions.keys()]) this.settle(c, prompt)
+  }
+
+  private setQueue(c: Followed, pending: any[]) {
+    c.queued = pending.filter(p => p.status === 'queued' && p.display_kind !== 'hidden').map(p => ({ requestId: p.input_id, text: p.text }))
+  }
+
+  private ask(c: Followed, prompt: any) {
+    const decision = toDecision(prompt, { agentId: c.agentId, conversationId: c.id })
+    c.decisions.set(prompt.prompt_id, decision.id)
+    const ref = { profile: c.agentId, session_id: c.id, prompt_id: prompt.prompt_id, execution_generation: prompt.execution_generation }
+    this.decisions.add(decision, async ({ choice, answer }) => {
+      try {
+        const { status } = decision.kind === 'approval'
+          ? await this.hermes.request<any>('approval.respond', { ...ref, choice })
+          : await this.hermes.request<any>('clarify.respond', { ...ref, answer })
+        return status === 'resolved'
+      } catch (error) {
+        if (/prompt|generation/.test(reasonOf(error) ?? '')) return false
+        throw error
+      }
+    })
+  }
+
+  private settle(c: Followed, prompt: string) {
+    const id = c.decisions.get(prompt)
+    c.decisions.delete(prompt)
+    if (id) this.decisions.settle(id)
+  }
+
+  private record(c: Followed, event: HermesEvent, change: ConversationEvent) {
+    const text = change.kind === 'turn.started' ? `Started on: ${change.text}`
+      : change.kind === 'tool.started' ? `Used ${change.tool.name}: ${change.tool.summary}`
+      : change.kind === 'delegation.started' ? `Delegated: ${change.goal}`
+      : change.kind === 'delegation.finished' ? `Helper finished (${change.status}): ${change.summary}`
+      : change.kind === 'turn.finished' ? { completed: 'Finished', interrupted: 'Stopped', failed: 'Failed' }[change.outcome] + (change.text ? `: ${change.text.slice(0, 200)}` : '')
+      : null
+    if (text) this.activity.add({ key: `session:${event.replay_epoch}:${event.seq}`, kind: change.kind, text, agentId: c.agentId, conversationId: c.id })
+  }
+
+  // ---- Upkeep -----------------------------------------------------------------------------------------------------------
+
+  private async recover() {
+    for (const c of [...this.followed.values()]) await this.reopen(c).catch(() => {})
+    await this.findRunning().catch(() => {})
+  }
+
+  /** Follow replies already running, so their approvals show up even if nobody has the conversation open. */
+  private async findRunning() {
+    for (const agent of await this.agents.list()) {
+      const { sessions } = await this.hermes.request<any>('session.list', { profile: agent.id, scope: 'live', limit: 200 })
+      for (const s of sessions) if (s.running && LOCAL_SOURCES.has(s.source) && !this.followed.has(s.session_id)) await this.follow(agent.id, s.session_id).catch(() => {})
+    }
+  }
+
+  private async releaseIdle() {
+    for (const c of [...this.followed.values()]) {
+      if (c.running || c.opening || this.viewers.get(c.id) || Date.now() - c.usedAt < IDLE_MS) continue
+      this.followed.delete(c.id)
+      await this.hermes.request('session.detach', { profile: c.agentId, session_id: c.id, subscription_id: c.subscription }).catch(() => {})
+    }
+  }
+}
