@@ -12,6 +12,7 @@
     "test": "vitest run --project unit --project hermes",
     "test:unit": "vitest run --project unit",
     "test:hermes": "vitest run --project hermes",
+    "test:proofs": "vitest run --project proofs",
     "test:guard": "python3 -B -m unittest discover -s ../../guard/tests && vitest run --project guard"
   },
   "dependencies": {

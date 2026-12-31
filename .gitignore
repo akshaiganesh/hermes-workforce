@@ -38,6 +38,13 @@ data/
 *.sqlite3-*
 *.dump
 
+# Private planning documents
+/docs/PHASE-2B-OPTION-A-PLAN.md
+/docs/PHASE-2B-PLAN.md
+/docs/PHASE-2B0-REPORT.md
+/docs/PHASE-2B1-DESIGN.md
+/docs/PHASE-2B1-REPORT.md
+
 # Personal Hermes files, in case they are ever copied here. The templates in guard/settings/ stay tracked
 .hermes/
 config.yaml

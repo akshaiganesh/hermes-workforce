@@ -1,7 +1,7 @@
 /** Decides whether the guard can be relied on right now. Workforce work is refused unless a fresh check passes.
  *
  *  Limit: Main Hermes has a terminal running as the same user as this app, so an agent that studies this code could forge
- *  every answer. This notices accidents, careless changes and ordinary tampering. See docs/PHASE-2B1-DESIGN.md. */
+ *  every answer. This notices accidents, careless changes and ordinary tampering. See docs/SYSTEM-DESIGN.md. */
 import { createHash, randomUUID } from 'node:crypto'
 import { EventEmitter } from 'node:events'
 import type { SecurityProblem, SecurityState } from '@workforce/protocol'

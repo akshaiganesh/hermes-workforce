@@ -9,8 +9,15 @@ A private, chat-first app for a team of Hermes agents. Hermes does all the orche
 ```bash
 npm test             # everything (about a minute)
 npm run test:unit    # no Hermes needed
+npm run test:proofs  # what this app relies on inside Hermes; run it after every Hermes update (2 minutes)
 npm run test:hermes  # real Hermes gateways, each in a sandbox with a fake model: free, and separate from your own Hermes
 ```
+
+## Try it without your own Hermes
+```bash
+npm run lab   # the app with a throwaway Hermes, the whole team and a scripted model. Free. Ctrl+C deletes it
+```
+It opens at http://localhost:8891, beside your own app. It refuses to start if it would touch your real Hermes, data or ports.
 
 ## Web app
 Three terminals, in this folder:

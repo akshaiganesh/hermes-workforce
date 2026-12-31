@@ -7,27 +7,39 @@ import { createServer } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { promisify } from 'node:util'
-import { startFakeModel, type FakeModel } from '../../../server/test/support/fake-model.ts'
+import { startFakeModel } from '../../../server/test/support/fake-model.ts'
 import { HermesSandbox } from '../../../server/test/support/sandbox.ts'
+import { ScriptedModel } from '../../../server/test/support/scripted-model.ts'
+import { requireSeparate } from '../../../server/test/support/separate.ts'
+import { installTeam } from '../../../server/test/support/team.ts'
 
 const WEB = join(import.meta.dirname, '../..')
 const SERVER = join(WEB, '../server')
 const VITE = join(WEB, '../../node_modules/vite/bin/vite.js')
+
+export interface StackOptions {
+  /** `preview` serves the production build; `dev` is what `npm run dev:web` starts. */
+  mode?: 'preview' | 'dev'
+  /** The whole team with the guard, answering from this scripted model. Heavy: one at a time. */
+  team?: ScriptedModel
+  ports?: { web: number; api: number }
+}
 
 export class Stack {
   private api?: ChildProcess
   private web?: ChildProcess
   private readonly dataDir = mkdtempSync(join(tmpdir(), 'wf-web-'))
 
-  private constructor(readonly url: string, private readonly apiPort: number, private readonly model: FakeModel, readonly hermes: HermesSandbox) {}
+  private constructor(readonly url: string, private readonly apiPort: number, private readonly model: { close(): unknown }, readonly hermes: HermesSandbox) {}
 
-  /** `preview` serves the production build; `dev` is what `npm run dev:web` starts. */
-  static async start(mode: 'preview' | 'dev' = 'preview', agents: string[] = []): Promise<Stack> {
-    const model = await startFakeModel()
-    const hermes = new HermesSandbox({ modelUrl: model.url, agents })
-    const [webPort, apiPort] = [await freePort(), await freePort()]
+  static async start({ mode = 'preview', team, ports }: StackOptions = {}): Promise<Stack> {
+    const { web: webPort, api: apiPort } = ports ?? { web: await freePort(), api: await freePort() }
+    const model = await (team?.start() ?? startFakeModel())
+    const hermes = new HermesSandbox({ modelUrl: model.url })
     const stack = new Stack(`http://localhost:${webPort}`, apiPort, model, hermes)
     try {
+      requireSeparate({ hermesHome: hermes.hermesHome, hermesBin: hermes.bin, dataDir: stack.dataDir, ports: [webPort, apiPort] })
+      if (team) installTeam(hermes, model.url)
       await hermes.start()
       await stack.startApi()
       // Several stacks serve the same finished build at once; Vite allows one server per project unless told otherwise.

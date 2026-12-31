@@ -9,6 +9,7 @@
     "test": "npm test -w @workforce/server",
     "test:unit": "npm run test:unit -w @workforce/server",
     "test:hermes": "npm run test:hermes -w @workforce/server",
+    "test:proofs": "npm run test:proofs -w @workforce/server",
     "test:guard": "npm run test:guard -w @workforce/server",
     "predev": "node scripts/check-node.mjs",
     "dev": "npm run dev -w @workforce/server",
@@ -20,6 +21,8 @@
     "dev:api": "WORKFORCE_ORIGINS=http://localhost:8791,http://127.0.0.1:8791 npm start",
     "dev:web": "npm run dev -w @workforce/web",
     "build:web": "npm run build -w @workforce/web",
+    "prelab": "node scripts/check-node.mjs",
+    "lab": "npm run lab -w @workforce/web",
     "test:web": "npm test -w @workforce/web"
   }
 }

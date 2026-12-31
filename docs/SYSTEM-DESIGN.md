@@ -41,7 +41,9 @@ Guard (a plugin inside Hermes) ── refuses workforce work without it, limits 
 | `src/security/monitor.ts` | Decides "healthy". Every workforce action asks it first |
 | `src/security/workforce.ts` | Releases tasks Main Hermes planned; stops work when health is lost |
 
-The backend still never decides what work exists or who does it. Details and limits: [PHASE-2B1-DESIGN.md](PHASE-2B1-DESIGN.md).
+The backend still never decides what work exists or who does it.
+
+**Limits.** Main Hermes runs as the same Linux user and could remove the guard. That is noticed and stops workforce work, but it cannot be made impossible. A website can still mislead an agent; the guard limits what a misled agent can do. This is not full isolation.
 
 ## Critical flow: sending a message
 1. The client creates one `requestId` and keeps it for every retry.
@@ -56,9 +58,12 @@ React, Vite and TypeScript. The browser uses one address; in development Vite se
 |---|---|
 | Backend data | TanStack Query (`api/`) |
 | The live link | `live/connection.ts`, which knows nothing about React |
+| The conversation on screen | `live/conversation.ts`. The backend's full state replaces it, events only add to it |
 | Where the user is | The address |
 
-The link retries after 1, 2, 4 … 30 seconds. Whenever it opens, or Hermes returns, everything on screen loads again, because events may have been missed. A browser cannot see why a WebSocket was refused, so the app asks `/api/me` whether it is still paired.
+The link retries after 1, 2, 4 … 30 seconds. Whenever it opens, or Hermes returns, everything on screen loads again, because events may have been missed. A browser cannot see why a WebSocket was refused, so the app asks `/api/me` whether it is still paired. After the device slept, the link is replaced even if it looks alive.
+
+Text from agents is untrusted (`ui/Markdown.tsx`): HTML is shown as text, pictures become links that load nothing, and only full web and mail addresses can be clicked.
 
 ## Failure plan
 | What fails | What the user sees | How it recovers |
