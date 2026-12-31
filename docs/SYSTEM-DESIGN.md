@@ -22,10 +22,26 @@ Hermes gateway ── agents, conversations, groups, task board, approvals
 | Data | Owner |
 |---|---|
 | Conversations, groups, tasks, approvals, agents | Hermes |
-| Paired devices (hashes only), timeline (90 days), retry keys (24 h), upload records, feed positions | SQLite |
+| Paired devices (hashes only), approved tasks, workforce chats, security audit (90 days), timeline (90 days), retry keys (24 h), upload records, feed positions | SQLite |
 | Running text, open decisions, who is watching | Memory, rebuilt from Hermes after a restart |
 
-Nothing in memory is the only copy, so two backends can run side by side (tested).
+Nothing in memory is the only copy, so two backends can run side by side (tested). They must share one data folder: approvals from a backend with another folder are treated as forged.
+
+## Workforce safety
+```
+Backend ── checks files, settings and the running guard every 5 s ──▶ writes a 20-second permission
+Guard (a plugin inside Hermes) ── refuses workforce work without it, limits tools, checks every hand-off
+```
+| Part | Job |
+|---|---|
+| `guard/workforce-guard` | Runs inside Hermes. Limits what a fooled agent can do |
+| `guard/settings` | The exact Hermes settings it needs. The tests use these files |
+| `src/security/files.ts` | Compares the installed guard with this project's copy |
+| `src/security/records.ts` | The database shared with the guard; this app's own copy of approvals and the audit |
+| `src/security/monitor.ts` | Decides "healthy". Every workforce action asks it first |
+| `src/security/workforce.ts` | Releases tasks Main Hermes planned; stops work when health is lost |
+
+The backend still never decides what work exists or who does it. Details and limits: [PHASE-2B1-DESIGN.md](PHASE-2B1-DESIGN.md).
 
 ## Critical flow: sending a message
 1. The client creates one `requestId` and keeps it for every retry.
@@ -51,6 +67,8 @@ The link retries after 1, 2, 4 … 30 seconds. Whenever it opens, or Hermes retu
 | Hermes is slow | `hermes_timeout` after 20 s | Retry with the same `requestId` |
 | Backend restarts | The browser reconnects | Running replies and open approvals are read back from Hermes |
 | Phone loses signal | Reconnects | Full state on `watch` |
+| The guard is missing, changed, outdated or silent | "Paused", with the reason | Running specialists, groups and workforce chats are stopped. You start them again after the cause is fixed |
+| Backend stops | Workforce work ends within 20 seconds | The guard's permission runs out by itself |
 | Browser cannot keep up | Connection closed (1013) | Reconnects to current state |
 
 ## Not building yet

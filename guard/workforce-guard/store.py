@@ -1,0 +1,52 @@
+"""The records the guard and the Workforce backend share: one small SQLite file in Hermes's home.
+The backend writes lease, chats and tasks. The guard writes the rest."""
+import os, sqlite3, threading, time
+
+LEASE_SECONDS = 20
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS meta(id INTEGER PRIMARY KEY CHECK(id=1), uid TEXT);
+INSERT OR IGNORE INTO meta VALUES(1, lower(hex(randomblob(16))));
+CREATE TABLE IF NOT EXISTS lease(id INTEGER PRIMARY KEY CHECK(id=1), expires REAL, code TEXT);
+CREATE TABLE IF NOT EXISTS chats(session TEXT PRIMARY KEY);
+CREATE TABLE IF NOT EXISTS tasks(id TEXT PRIMARY KEY, fingerprint TEXT);
+CREATE TABLE IF NOT EXISTS created(task TEXT PRIMARY KEY, session TEXT);
+CREATE TABLE IF NOT EXISTS runs(run TEXT PRIMARY KEY, task TEXT, agent TEXT, pid INTEGER, code TEXT, started REAL, ended REAL, cpu_s REAL, rss_mb REAL);
+CREATE TABLE IF NOT EXISTS handoffs(task TEXT PRIMARY KEY, digest TEXT, at REAL);
+CREATE TABLE IF NOT EXISTS pages(run TEXT, url TEXT, body TEXT);
+CREATE TABLE IF NOT EXISTS problems(run TEXT, what TEXT);
+CREATE TABLE IF NOT EXISTS taint(session TEXT PRIMARY KEY, why TEXT);
+CREATE TABLE IF NOT EXISTS audit(id INTEGER PRIMARY KEY AUTOINCREMENT, at REAL, agent TEXT, surface TEXT, session TEXT, task TEXT, run TEXT, tool TEXT, decision TEXT, reason TEXT);
+CREATE INDEX IF NOT EXISTS audit_run ON audit(run, decision);
+"""
+
+
+class Store:
+    """One connection per thread: Hermes calls hooks from several."""
+    def __init__(self, path):
+        self.path, self._local, self._all = path, threading.local(), []
+        path.parent.mkdir(mode=0o700, exist_ok=True)
+        c = self.db; path.chmod(0o600)
+        old = time.time() - 30 * 86_400
+        c.execute("DELETE FROM audit WHERE at < ?", (old,)); c.execute("DELETE FROM pages WHERE run IN (SELECT run FROM runs WHERE started < ?)", (old,))
+
+    @property
+    def db(self):
+        c = getattr(self._local, "c", None)
+        try: file = os.stat(self.path).st_ino
+        except FileNotFoundError: file = None
+        if c is None or file != self._local.file: # first use in this thread, or the file was deleted or replaced
+            c = sqlite3.connect(self.path, timeout=5, isolation_level=None, check_same_thread=False); self._all.append(c)
+            c.execute("PRAGMA journal_mode=WAL"); c.executescript(SCHEMA)
+            self._local.c, self._local.file = c, os.stat(self.path).st_ino # only once it works, so a damaged file is tried again
+        return c
+    def close(self):
+        for c in self._all: c.close()
+        self._all.clear(); self._local = threading.local()
+
+    def one(self, sql, *args): return self.db.execute(sql, args).fetchone()
+    def run(self, sql, *args): self.db.execute(sql, args)
+    def lease_problem(self, code):
+        row = self.one("SELECT expires, code FROM lease"); now = time.time()
+        if not row or row[0] < now: return "the Workforce backend is not confirming that the guard is healthy"
+        if row[0] > now + 6 * LEASE_SECONDS: return "the backend's confirmation is not valid"
+        if row[1] != code: return "this guard is not the version the backend expects; Hermes must be restarted"

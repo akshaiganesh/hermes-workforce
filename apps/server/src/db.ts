@@ -19,6 +19,15 @@ const MIGRATIONS = [`
     id TEXT PRIMARY KEY, agent_id TEXT NOT NULL, conversation_id TEXT NOT NULL, kind TEXT NOT NULL, name TEXT NOT NULL,
     mime TEXT NOT NULL, size INTEGER NOT NULL, ref TEXT NOT NULL, created_at INTEGER NOT NULL);
   CREATE TABLE cursors (feed TEXT PRIMARY KEY, position INTEGER NOT NULL);
+`, `
+  CREATE TABLE workforce_chats (id TEXT PRIMARY KEY, agent_id TEXT NOT NULL, created_at INTEGER NOT NULL, closed_at INTEGER);
+  CREATE TABLE workforce_tasks (id TEXT PRIMARY KEY, fingerprint TEXT NOT NULL, at INTEGER NOT NULL);
+  CREATE TABLE guard_records (id INTEGER PRIMARY KEY CHECK (id = 1), uid TEXT NOT NULL, audit_id INTEGER NOT NULL);
+  CREATE TABLE security_log (
+    id INTEGER PRIMARY KEY AUTOINCREMENT, source_key TEXT NOT NULL UNIQUE, at INTEGER NOT NULL, agent_id TEXT, surface TEXT,
+    conversation_id TEXT, task_id TEXT, tool TEXT NOT NULL, decision TEXT NOT NULL, reason TEXT NOT NULL);
+  CREATE INDEX security_log_decision ON security_log (decision, id);
+  CREATE INDEX security_log_at ON security_log (at);
 `]
 
 export function openDatabase(path: string): Db {

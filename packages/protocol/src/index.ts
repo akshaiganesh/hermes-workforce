@@ -49,6 +49,7 @@ export type LiveTurn = Static<typeof LiveTurn>
 export const ConversationState = Type.Object({
   id: Text, agentId: Text, running: Type.Boolean(), live: Nullable(LiveTurn), decisions: Type.Array(Decision),
   queued: Type.Array(Type.Object({ requestId: Text, text: Text })),
+  workforce: Type.Boolean({ description: 'A workforce chat: safe tools only, without saved memory.' }),
 })
 export type ConversationState = Static<typeof ConversationState>
 
@@ -76,10 +77,10 @@ export const Task = Type.Object({
 })
 export type Task = Static<typeof Task>
 export const TaskDetail = Type.Object({
-  ...Task.properties, result: Nullable(Text), parentIds: Type.Array(Text), childIds: Type.Array(Text),
+  ...Task.properties, result: Nullable(Text), resultChecked: Nullable(Type.Boolean({ description: 'False: the guard did not accept this finished task\'s result, so do not rely on it. Null: not finished, or finished seconds ago.' })), parentIds: Type.Array(Text), childIds: Type.Array(Text),
   comments: Type.Array(Type.Object({ author: Text, text: Text, at: Nullable(Time) })),
   events: Type.Array(Type.Object({ id: Type.Number(), kind: Text, at: Nullable(Time) })),
-  runs: Type.Array(Type.Object({ id: Type.Number(), agentId: Nullable(Text), status: Text, outcome: Nullable(Text), error: Nullable(Text), startedAt: Nullable(Time), endedAt: Nullable(Time) })),
+  runs: Type.Array(Type.Object({ id: Type.Number(), agentId: Nullable(Text), status: Text, outcome: Nullable(Text), error: Nullable(Text), startedAt: Nullable(Time), endedAt: Nullable(Time), cpuSeconds: Nullable(Type.Number()), memoryMb: Nullable(Type.Number()) })),
 })
 export type TaskDetail = Static<typeof TaskDetail>
 
@@ -88,6 +89,17 @@ export const Activity = Type.Object({
   agentId: Nullable(Text), conversationId: Nullable(Text), groupId: Nullable(Text), taskId: Nullable(Text),
 })
 export type Activity = Static<typeof Activity>
+
+export const SecurityProblem = Type.Object({ code: Text, message: Text, agentId: Nullable(Text) })
+export type SecurityProblem = Static<typeof SecurityProblem>
+/** Workforce work is refused unless `healthy`. Ordinary chats are not affected. */
+export const SecurityState = Type.Object({ healthy: Type.Boolean(), checkedAt: Nullable(Time), problems: Type.Array(SecurityProblem) })
+export type SecurityState = Static<typeof SecurityState>
+export const AuditDecision = Type.Union([Type.Literal('allow'), Type.Literal('block'), Type.Literal('approve'), Type.Literal('incident')], { description: 'approve: the user was asked. incident: something about the guard itself.' })
+export const AuditItem = Type.Object({
+  id: Type.Number(), at: Time, agentId: Nullable(Text), surface: Nullable(Text), conversationId: Nullable(Text), taskId: Nullable(Text), tool: Text, decision: AuditDecision, reason: Text,
+})
+export type AuditItem = Static<typeof AuditItem>
 
 export const Device = Type.Object({ id: Text, name: Text, createdAt: Time, lastSeenAt: Time, current: Type.Boolean() })
 export type Device = Static<typeof Device>
@@ -120,6 +132,7 @@ export type ServerEvent =
   | { type: 'groups.changed'; groupIds: string[] }
   | { type: 'tasks.changed'; taskIds: string[] }
   | { type: 'activity'; item: Activity }
+  | { type: 'security'; state: SecurityState }
   | { type: 'error'; code: string; message: string; conversationId?: string }
 
 /** Browser → server, over the WebSocket. */

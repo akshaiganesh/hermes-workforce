@@ -9,6 +9,7 @@ import { AppError } from './errors.ts'
 import { Cursors } from './cursors.ts'
 import type { HermesConnection } from './hermes/connection.ts'
 import { Latest } from './latest.ts'
+import type { Security } from './security/monitor.ts'
 import { ms, toDecision } from './translate.ts'
 
 const THREAD = 'main'
@@ -34,7 +35,7 @@ export class Groups extends EventEmitter<{ changed: [string[]] }> {
   private readonly polls = new Map<string, NodeJS.Timeout>()
   private readonly open = new Map<string, Set<string>>() // group → decision ids
 
-  constructor(private readonly hermes: HermesConnection, private readonly agents: Agents, private readonly decisions: Decisions, private readonly activity: ActivityLog, db: Db) {
+  constructor(private readonly hermes: HermesConnection, private readonly agents: Agents, private readonly decisions: Decisions, private readonly activity: ActivityLog, db: Db, private readonly security: Security) {
     super()
     this.cursors = new Cursors(db)
     hermes.on('event', e => { if (e.type === 'groups.changed') for (const id of e.payload?.room_ids ?? []) this.touched(id) })
@@ -48,7 +49,9 @@ export class Groups extends EventEmitter<{ changed: [string[]] }> {
   }
 
   async create(requestId: string, name: string, agentIds: string[]): Promise<Group> {
+    await this.security.require()
     await this.agents.require(...agentIds)
+    this.security.requireAgents(agentIds)
     const members = agentIds.map(id => ({ member_id: id, profile: id, handle: id, display_name: id }))
     // The group id comes from the request id, so a retry finds the same group.
     return toGroup((await this.call('groups.create', { room_id: `wf-${requestId}`, name, members })).room)
@@ -80,9 +83,19 @@ export class Groups extends EventEmitter<{ changed: [string[]] }> {
   }
 
   async send(id: string, requestId: string, text: string): Promise<void> {
+    await this.security.require()
+    this.security.requireAgents(toGroup((await this.call('groups.state', { room_id: id })).room).agentIds)
     await this.call('groups.send', { room_id: id, event_id: requestId, payload: { thread_id: THREAD, text } })
   }
   async stopWork(id: string): Promise<void> { await this.call('groups.stop', { room_id: id }) }
+  /** Stops every group that is working. One that cannot be stopped does not keep the others going. */
+  async stopAll(): Promise<void> {
+    for (let offset: number | null = 0; offset !== null;) {
+      const page: { groups: Group[]; nextOffset: number | null } = await this.list({ limit: 50, offset })
+      await Promise.allSettled(page.groups.map(async g => { if ((await this.call('groups.state', { room_id: g.id })).driver_status?.working) await this.stopWork(g.id) }))
+      offset = page.nextOffset
+    }
+  }
 
   private async call(method: string, params: object): Promise<any> {
     try { return await this.hermes.request(method, params as any) } catch (error) {
@@ -127,6 +140,7 @@ export class Groups extends EventEmitter<{ changed: [string[]] }> {
       const decision = toDecision(a.approval, { agentId: a.member_id, groupId, taskId: a.task_id })
       now.add(decision.id)
       this.decisions.add(decision, async ({ choice }) => {
+        if (choice !== 'deny') await this.security.require()
         const { result } = await this.call('groups.approve', { room_id: groupId, member_id: a.member_id, task_id: a.task_id, execution_generation: a.execution_generation, request_id: a.request_id, choice })
         return result?.status === 'resolved'
       })

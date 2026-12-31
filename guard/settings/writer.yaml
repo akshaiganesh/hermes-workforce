@@ -1,0 +1,20 @@
+# The whole config.yaml of the writer agent, apart from the model.
+toolsets: [todo]
+platform_toolsets:
+  cli: [todo]
+plugins:
+  enabled: [workforce-guard]
+agent:
+  max_turns: 30
+memory:
+  memory_enabled: false
+  user_profile_enabled: false
+approvals:
+  mode: manual
+  tools:
+    kanban_create: deny
+    delegate_task: deny
+    kanban_comment: deny
+    kanban_link: deny
+    kanban_attach_url: deny
+    kanban_request_review: deny

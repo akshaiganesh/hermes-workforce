@@ -9,9 +9,10 @@
     "pair": "tsx src/cli/pair.ts",
     "openapi": "tsx src/cli/openapi.ts",
     "typecheck": "tsc --noEmit -p .",
-    "test": "vitest run",
+    "test": "vitest run --project unit --project hermes",
     "test:unit": "vitest run --project unit",
-    "test:hermes": "vitest run --project hermes"
+    "test:hermes": "vitest run --project hermes",
+    "test:guard": "python3 -B -m unittest discover -s ../../guard/tests && vitest run --project guard"
   },
   "dependencies": {
     "@workforce/hermes-client": "*",

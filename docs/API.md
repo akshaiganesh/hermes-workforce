@@ -33,9 +33,19 @@ curl -s "$URL/api/agents/default/conversations/$CHAT/messages?limit=20" -H "$A"
 curl -s -X POST $URL/api/agents/default/conversations/$CHAT/interrupt -H "$A"
 curl -s $URL/api/decisions -H "$A"
 curl -s $URL/api/decisions/DECISION_ID -H "$A" -H "$J" -d '{"choice":"once"}'
-curl -s $URL/api/tasks -H "$A" -H "$J" -d "{\"requestId\":\"$(uuidgen)\",\"title\":\"Find three cafes\",\"assigneeId\":\"default\"}"
+curl -s $URL/api/tasks -H "$A" -H "$J" -d "{\"requestId\":\"$(uuidgen)\",\"title\":\"Find three cafes\",\"assigneeId\":\"scout\"}"
+curl -s $URL/api/security -H "$A"
+curl -s "$URL/api/security/audit?decision=block&limit=20" -H "$A"
 ```
 Sending a message or assigning a task runs a real agent and uses the model allowance.
+
+## Workforce safety
+Groups, tasks and workforce chats work only while the guard inside Hermes is proven healthy. The backend checks this itself before each of these actions. Otherwise they return `guard_unhealthy`, and `GET /api/security` says why. Reading, stopping and denying always work. Ordinary chats are not affected.
+
+- **Workforce chat:** add `"workforce":true` when creating a chat with `default`. Main Hermes then has planning tools only and none of your saved memory.
+- **Tasks** can be given only to `scout`, `qualifier` and `writer`.
+- **`resultChecked`** on a task is `false` when the guard did not accept its result. Do not rely on that result.
+- **Until the guard is installed in your Hermes, all of these are refused.** That is intended.
 
 ## `requestId`
 One per user action, reused on every retry. A repeat returns the first result. Never create a new one for a retry.
@@ -51,6 +61,7 @@ Connect to `/api/events`, then send `{"type":"watch","agentId":"…","conversati
 | `conversations.changed`, `groups.changed`, `tasks.changed` | Reload that list |
 | `activity` | Add to the timeline |
 | `status` | Show whether Hermes is connected |
+| `security` | Show whether the workforce can run, and why not |
 
 Types are in [packages/protocol](../packages/protocol/src/index.ts). Close codes: 4401 device removed, 1013 too slow, 1001 server stopping.
 
@@ -63,4 +74,7 @@ Always `{"error":{"code":"…","message":"…"}}`.
 | `hermes_unavailable` 503 | Hermes is down; the backend is reconnecting |
 | `hermes_timeout` 504 | Outcome unknown; retry with the same `requestId` |
 | `decision_closed` 410 | Already answered or expired |
+| `guard_unhealthy` 503 | The workforce is paused; the message says why |
+| `agent_not_guarded` 409 | That agent is not covered by the guard, so it cannot take part |
+| `chat_closed` 409 | The guard's records were reset; start a new workforce chat |
 | `hermes_refused` | Hermes said no; the message says why |

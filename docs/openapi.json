@@ -486,6 +486,10 @@
                     "type": "string",
                     "minLength": 1,
                     "maxLength": 200
+                  },
+                  "workforce": {
+                    "type": "boolean",
+                    "description": "A chat where Main Hermes plans and hands out work: safe tools only, without saved memory. Needs a healthy guard."
                   }
                 }
               }
@@ -517,7 +521,8 @@
                     "running",
                     "live",
                     "decisions",
-                    "queued"
+                    "queued",
+                    "workforce"
                   ],
                   "properties": {
                     "id": {
@@ -671,6 +676,10 @@
                           }
                         }
                       }
+                    },
+                    "workforce": {
+                      "type": "boolean",
+                      "description": "A workforce chat: safe tools only, without saved memory."
                     }
                   }
                 }
@@ -721,7 +730,8 @@
                     "running",
                     "live",
                     "decisions",
-                    "queued"
+                    "queued",
+                    "workforce"
                   ],
                   "properties": {
                     "id": {
@@ -875,6 +885,10 @@
                           }
                         }
                       }
+                    },
+                    "workforce": {
+                      "type": "boolean",
+                      "description": "A workforce chat: safe tools only, without saved memory."
                     }
                   }
                 }
@@ -2330,6 +2344,7 @@
                     "startedAt",
                     "completedAt",
                     "result",
+                    "resultChecked",
                     "parentIds",
                     "childIds",
                     "comments",
@@ -2375,6 +2390,11 @@
                     },
                     "result": {
                       "type": "string",
+                      "nullable": true
+                    },
+                    "resultChecked": {
+                      "type": "boolean",
+                      "description": "False: the guard did not accept this finished task's result, so do not rely on it. Null: not finished, or finished seconds ago.",
                       "nullable": true
                     },
                     "parentIds": {
@@ -2446,7 +2466,9 @@
                           "outcome",
                           "error",
                           "startedAt",
-                          "endedAt"
+                          "endedAt",
+                          "cpuSeconds",
+                          "memoryMb"
                         ],
                         "properties": {
                           "id": {
@@ -2472,6 +2494,14 @@
                             "nullable": true
                           },
                           "endedAt": {
+                            "type": "number",
+                            "nullable": true
+                          },
+                          "cpuSeconds": {
+                            "type": "number",
+                            "nullable": true
+                          },
+                          "memoryMb": {
                             "type": "number",
                             "nullable": true
                           }
@@ -2830,6 +2860,224 @@
                   "properties": {
                     "ok": {
                       "type": "boolean"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/security": {
+      "get": {
+        "summary": "Is the guard healthy, and if not, why",
+        "tags": [
+          "Security"
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "healthy",
+                    "checkedAt",
+                    "problems"
+                  ],
+                  "properties": {
+                    "healthy": {
+                      "type": "boolean"
+                    },
+                    "checkedAt": {
+                      "type": "number",
+                      "nullable": true
+                    },
+                    "problems": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "code",
+                          "message",
+                          "agentId"
+                        ],
+                        "properties": {
+                          "code": {
+                            "type": "string"
+                          },
+                          "message": {
+                            "type": "string"
+                          },
+                          "agentId": {
+                            "type": "string",
+                            "nullable": true
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/security/audit": {
+      "get": {
+        "summary": "What the guard allowed, refused or asked about, newest first",
+        "tags": [
+          "Security"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 200,
+              "default": 50
+            },
+            "in": "query",
+            "name": "limit",
+            "required": true
+          },
+          {
+            "schema": {
+              "type": "integer"
+            },
+            "in": "query",
+            "name": "before",
+            "required": false
+          },
+          {
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "enum": [
+                    "allow"
+                  ]
+                },
+                {
+                  "type": "string",
+                  "enum": [
+                    "block"
+                  ]
+                },
+                {
+                  "type": "string",
+                  "enum": [
+                    "approve"
+                  ]
+                },
+                {
+                  "type": "string",
+                  "enum": [
+                    "incident"
+                  ]
+                }
+              ]
+            },
+            "in": "query",
+            "name": "decision",
+            "required": false,
+            "description": "approve: the user was asked. incident: something about the guard itself."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "items",
+                    "before"
+                  ],
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "id",
+                          "at",
+                          "agentId",
+                          "surface",
+                          "conversationId",
+                          "taskId",
+                          "tool",
+                          "decision",
+                          "reason"
+                        ],
+                        "properties": {
+                          "id": {
+                            "type": "number"
+                          },
+                          "at": {
+                            "type": "number"
+                          },
+                          "agentId": {
+                            "type": "string",
+                            "nullable": true
+                          },
+                          "surface": {
+                            "type": "string",
+                            "nullable": true
+                          },
+                          "conversationId": {
+                            "type": "string",
+                            "nullable": true
+                          },
+                          "taskId": {
+                            "type": "string",
+                            "nullable": true
+                          },
+                          "tool": {
+                            "type": "string"
+                          },
+                          "decision": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "allow"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "block"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "approve"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "incident"
+                                ]
+                              }
+                            ],
+                            "description": "approve: the user was asked. incident: something about the guard itself."
+                          },
+                          "reason": {
+                            "type": "string"
+                          }
+                        }
+                      }
+                    },
+                    "before": {
+                      "type": "number",
+                      "nullable": true
                     }
                   }
                 }

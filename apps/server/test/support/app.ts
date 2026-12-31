@@ -2,12 +2,16 @@
 import WebSocket from 'ws'
 import type { ServerEvent } from '@workforce/protocol'
 import { buildServer, type WorkforceServer } from '../../src/server.ts'
+import type { Security } from '../../src/security/monitor.ts'
 import { until } from './until.ts'
+
+/** For tests of chats, groups and tasks themselves, on a Hermes without the guard. The security tests use the real monitor. */
+const NO_GUARD: Security = { require: async () => {}, requireAgents: () => {}, isWorkforceChat: () => false, requireChat: async () => {}, addChat: () => {}, authorise: () => {}, accepted: () => false, run: () => undefined }
 
 export interface TestApp { server: WorkforceServer; url: string; client: ApiClient; stop(): Promise<void> }
 
-export async function startApp(options: { bin?: string; dataDir?: string; token?: string } = {}): Promise<TestApp> {
-  const server = await buildServer({ host: '127.0.0.1', port: 0, dataDir: options.dataDir ?? ':memory:', hermesBin: options.bin ?? '/bin/false', origins: ['https://workforce.test'], logLevel: 'silent' })
+export async function startApp(options: { bin?: string; dataDir?: string; token?: string; guarded?: boolean } = {}): Promise<TestApp> {
+  const server = await buildServer({ host: '127.0.0.1', port: 0, dataDir: options.dataDir ?? ':memory:', hermesBin: options.bin ?? '/bin/false', origins: ['https://workforce.test'], logLevel: 'silent' }, options.guarded ? {} : { security: NO_GUARD })
   const url = await server.listen()
   const client = new ApiClient(url, options.token)
   if (!options.token) client.token = (await client.post('/api/pair', { code: server.auth.createCode(), name: 'Test' })).token

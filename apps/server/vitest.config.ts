@@ -6,6 +6,8 @@ export default defineConfig({
       { test: { name: 'unit', include: ['test/unit/**/*.test.ts'], maxWorkers: 6 } },
       // Each file runs a real Hermes gateway in its own sandbox; files run side by side.
       { test: { name: 'hermes', include: ['test/hermes/**/*.test.ts'], testTimeout: 30_000, hookTimeout: 90_000, maxWorkers: 6 } },
+      // The final guard with the real backend. One Hermes at a time: these are heavy. Not part of `npm test`; run with `npm run test:guard`.
+      { test: { name: 'guard', include: ['test/guard/**/*.test.ts'], testTimeout: 90_000, hookTimeout: 90_000, fileParallelism: false } },
     ],
   },
 })

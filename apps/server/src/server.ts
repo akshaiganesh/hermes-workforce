@@ -21,6 +21,8 @@ import { TESTED_HERMES } from './hermes/version.ts'
 import { Live } from './live.ts'
 import { Once } from './once.ts'
 import { redact } from './redact.ts'
+import { SecurityMonitor, type Security } from './security/monitor.ts'
+import { Workforce } from './security/workforce.ts'
 import { Tasks } from './tasks.ts'
 
 const COOKIE = 'workforce_device'
@@ -30,16 +32,19 @@ declare module 'fastify' { interface FastifyRequest { deviceId: string } interfa
 
 export type WorkforceServer = Awaited<ReturnType<typeof buildServer>>
 
-export async function buildServer(config: Config) {
+/** `options` is for tests only: main.ts never passes it, so the checks cannot be configured away. */
+export async function buildServer(config: Config, options: { security?: Security } = {}) {
   const memory = config.dataDir === ':memory:'
   if (!memory) mkdirSync(config.dataDir, { recursive: true, mode: 0o700 })
   const db = openDatabase(memory ? ':memory:' : join(config.dataDir, 'workforce.db'))
   const auth = new Auth(db), activity = new ActivityLog(db), once = new Once(db)
   const hermes = new HermesConnection({ bin: config.hermesBin })
   const agents = new Agents(hermes), decisions = new Decisions(activity)
-  const conversations = new Conversations(hermes, agents, decisions, activity)
-  const groups = new Groups(hermes, agents, decisions, activity, db)
-  const tasks = new Tasks(hermes, agents, activity, db)
+  const monitor = new SecurityMonitor(hermes, db), security = options.security ?? monitor
+  const conversations = new Conversations(hermes, agents, decisions, activity, security)
+  const groups = new Groups(hermes, agents, decisions, activity, db, security)
+  const tasks = new Tasks(hermes, agents, activity, db, security)
+  const workforce = options.security ? undefined : new Workforce(monitor, tasks, groups, conversations)
   const attachments = new Attachments(db, conversations)
   const live = new Live(conversations, id => !!db.prepare('SELECT 1 FROM devices WHERE id = ?').get(id))
 
@@ -57,6 +62,7 @@ export async function buildServer(config: Config) {
   decisions.on('settled', id => live.broadcast({ type: 'decision.settled', id }))
   groups.on('changed', groupIds => live.broadcast({ type: 'groups.changed', groupIds }))
   tasks.on('changed', taskIds => live.broadcast({ type: 'tasks.changed', taskIds }))
+  monitor.on('changed', state => { app.log.info({ healthy: state.healthy, problems: state.problems.map(p => p.code) }, 'Guard'); live.broadcast({ type: 'security', state }) })
   activity.on('added', item => live.broadcast({ type: 'activity', item }))
 
   // ---- Who may call -------------------------------------------------------------------------------------------------------
@@ -154,8 +160,8 @@ export async function buildServer(config: Config) {
       querystring: T.Object({ limit: Limit(50, 200), before: T.Optional(T.String()), search: T.Optional(T.String({ maxLength: 200 })) }),
       response: { 200: T.Object({ conversations: T.Array(P.Conversation), older: T.Union([T.String(), T.Null()]) }) } } },
       request => conversations.list(request.params.agentId, request.query))
-    api.post(chats, { schema: { ...describe('Conversations', 'Start a conversation'), params: AgentRef, body: T.Object({ requestId: P.RequestId, title: T.Optional(Title) }), response: { 200: P.ConversationState } } },
-      request => conversations.create(request.params.agentId, request.body.requestId, request.body.title))
+    api.post(chats, { schema: { ...describe('Conversations', 'Start a conversation'), params: AgentRef, body: T.Object({ requestId: P.RequestId, title: T.Optional(Title), workforce: T.Optional(T.Boolean({ description: 'A chat where Main Hermes plans and hands out work: safe tools only, without saved memory. Needs a healthy guard.' })) }), response: { 200: P.ConversationState } } },
+      request => conversations.create(request.params.agentId, request.body.requestId, request.body.title, request.body.workforce))
     api.get(`${chats}/:id`, { schema: { ...describe('Conversations', 'Current state: running reply, queue and open decisions'), params: ConversationRef, response: { 200: P.ConversationState } } },
       request => conversations.state(request.params.agentId, request.params.id))
     api.patch(`${chats}/:id`, { schema: { ...describe('Conversations', 'Rename or archive'), params: ConversationRef,
@@ -215,27 +221,32 @@ export async function buildServer(config: Config) {
     api.post('/api/tasks/:id/comments', { schema: { ...describe('Tasks', 'Comment on a task'), params: ItemRef, body: T.Object({ requestId: P.RequestId, text: Body }), response: { 200: Ok } } },
       request => once.run(request.deviceId, request.body.requestId, [request.params.id, request.body.text], async () => { await tasks.comment(request.params.id, request.body.text); return ok }))
 
+    api.get('/api/security', { schema: { ...describe('Security', 'Is the guard healthy, and if not, why'), response: { 200: P.SecurityState } } }, () => monitor.state)
+    api.get('/api/security/audit', { schema: { ...describe('Security', 'What the guard allowed, refused or asked about, newest first'), querystring: T.Object({ limit: Limit(50, 200), before: T.Optional(T.Integer()), decision: T.Optional(P.AuditDecision) }),
+      response: { 200: T.Object({ items: T.Array(P.AuditItem), before: T.Union([T.Number(), T.Null()]) }) } } }, request => monitor.audit(request.query))
+
     api.get('/api/activity', { schema: { ...describe('Activity', 'Timeline, newest first'), querystring: T.Object({ limit: Limit(50, 200), before: T.Optional(T.Integer()), agentId: T.Optional(Ref) }),
       response: { 200: T.Object({ items: T.Array(P.Activity), before: T.Union([T.Number(), T.Null()]) }) } } }, request => activity.page(request.query))
 
     api.get('/api/events', { websocket: true, schema: { hide: true } }, (socket, request) => live.add(socket, request.deviceId, { type: 'status', hermes: status() }))
   })
 
-  const pruning = setInterval(() => activity.prune(), 86_400_000).unref()
+  const pruning = setInterval(() => { activity.prune(); monitor.records.prune() }, 86_400_000).unref()
   return {
-    app, auth, hermes,
+    app, auth, hermes, monitor,
     async listen(): Promise<string> {
       activity.prune()
       const url = await app.listen({ host: config.host, port: config.port })
       if (!config.port) allowSelf(Number(new URL(url).port))
       hermes.start(); conversations.start()
+      if (!options.security) monitor.start()
       return url
     },
     /** Finish current requests, then let go of everything. Replies keep running in Hermes. */
     async close() {
       clearInterval(pruning); live.close()
       await app.close()
-      conversations.stop(); groups.stop(); tasks.stop(); hermes.stop()
+      workforce?.stop(); monitor.stop(); conversations.stop(); groups.stop(); tasks.stop(); hermes.stop()
       db.close()
     },
   }

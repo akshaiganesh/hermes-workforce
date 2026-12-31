@@ -1,0 +1,8 @@
+# ADDED to Main Hermes's existing config.yaml. Nothing already there is removed.
+# `plugins.enabled` is a list: the guard is added to the names you already have.
+plugins:
+  enabled: [workforce-guard]
+kanban:
+  dispatch_profiles: [scout, qualifier, writer]
+  auto_decompose: false
+  max_in_progress: 1

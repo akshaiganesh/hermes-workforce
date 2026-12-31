@@ -1,0 +1,1 @@
+{"name": "workforce-guard", "label": "Workforce guard", "description": "Health answer for the Workforce backend", "icon": "Shield", "version": "1.0.0", "tab": {"path": "/workforce-guard", "hidden": true}, "entry": "none.js", "api": "plugin_api.py"}

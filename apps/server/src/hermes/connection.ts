@@ -23,6 +23,10 @@ export class HermesConnection extends EventEmitter<Events> {
   connected = false
   /** The gateway's build, for the version check. */
   codeSha: string | undefined
+  /** Main Hermes's home folder, as Hermes reports it. */
+  home: string | undefined
+  /** Changes every time the gateway starts. */
+  instanceId: string | undefined
   private stopped = true
   private helper: TicketHelper | undefined
   private socket: WebSocket | undefined
@@ -124,7 +128,7 @@ export class HermesConnection extends EventEmitter<Events> {
       socket.on('close', () => this.lost(helper))
       socket.on('message', data => { const text = wireFrameText(data); if (text !== null) this.channel.handleFrame(text) })
       socket.on('open', () => this.channel.attach({ send: text => socket.send(text) }))
-      this.codeSha = endpoint.code_sha
+      this.codeSha = endpoint.code_sha; this.home = endpoint.profile_id; this.instanceId = endpoint.instance_id
     } catch {
       this.lost(helper)
     }

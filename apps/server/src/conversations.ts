@@ -7,6 +7,8 @@ import type { Agents } from './agents.ts'
 import type { Decisions } from './decisions.ts'
 import { AppError } from './errors.ts'
 import type { HermesConnection, HermesEvent } from './hermes/connection.ts'
+import { TEAM } from './security/files.ts'
+import type { Security } from './security/monitor.ts'
 import { ms, TextPosition, toDecision, toEvent, toMessage } from './translate.ts'
 
 interface Followed {
@@ -26,6 +28,8 @@ interface Events {
 }
 
 const CLIENT = { name: 'hermes-workforce' }
+/** What Main Hermes may use in a workforce chat. `ignore_rules` leaves out saved memory, personality and project files. */
+const WORKFORCE = { toolsets: ['kanban', 'todo', 'clarify'], ignore_rules: true }
 const IDLE_MS = 10 * 60_000
 /** Conversations started by a person at a local screen. Telegram and scheduled runs are left alone. */
 const LOCAL_SOURCES = new Set(['gui', 'local'])
@@ -39,7 +43,7 @@ export class Conversations extends EventEmitter<Events> {
   readonly viewers = new Map<string, number>()
   private timers: NodeJS.Timeout[] = []
 
-  constructor(private readonly hermes: HermesConnection, private readonly agents: Agents, private readonly decisions: Decisions, private readonly activity: ActivityLog) {
+  constructor(private readonly hermes: HermesConnection, private readonly agents: Agents, private readonly decisions: Decisions, private readonly activity: ActivityLog, private readonly security: Security) {
     super()
     hermes.on('event', event => this.receive(event))
     hermes.on('state', state => { if (state === 'connected') void this.recover() })
@@ -72,10 +76,13 @@ export class Conversations extends EventEmitter<Events> {
     return { conversations, older: stored.next_cursor ?? null }
   }
 
-  async create(agentId: string, requestId: string, title?: string): Promise<ConversationState> {
+  async create(agentId: string, requestId: string, title?: string, workforce = false): Promise<ConversationState> {
     await this.agents.require(agentId)
+    if (workforce && agentId !== TEAM.main) throw new AppError('invalid_request', 400, 'Only Main Hermes leads workforce chats.')
+    if (workforce) await this.security.require()
     // Never pass the title here: Hermes would return an existing conversation that has it instead of a new one.
-    const { session_id: id } = await this.hermes.request<any>('session.create', { profile: agentId, source: 'gui', client: CLIENT, request_id: requestId }, 45_000)
+    const { session_id: id } = await this.hermes.request<any>('session.create', { profile: agentId, source: 'gui', client: CLIENT, request_id: requestId, ...(workforce ? WORKFORCE : {}) }, 45_000)
+    if (workforce) this.security.addChat(agentId, id)
     if (title) await this.rename(agentId, id, requestId, title)
     this.emit('changed', agentId)
     return this.state(agentId, id)
@@ -85,7 +92,7 @@ export class Conversations extends EventEmitter<Events> {
 
   describe(c: Followed): ConversationState {
     const mine = new Set(c.decisions.values())
-    return { id: c.id, agentId: c.agentId, running: c.running, live: c.live && { ...c.live, tools: [...c.live.tools] }, queued: c.queued, decisions: this.decisions.list().filter(d => mine.has(d.id)) }
+    return { id: c.id, agentId: c.agentId, workforce: this.security.isWorkforceChat(c.id), running: c.running, live: c.live && { ...c.live, tools: [...c.live.tools] }, queued: c.queued, decisions: this.decisions.list().filter(d => mine.has(d.id)) }
   }
 
   async messages(agentId: string, id: string, { limit, before }: { limit: number; before?: string }): Promise<MessagePage> {
@@ -96,6 +103,7 @@ export class Conversations extends EventEmitter<Events> {
 
   /** `requestId` makes this exactly-once: Hermes answers a repeat with the original admission. */
   async send(agentId: string, id: string, message: { requestId: string; text: string; images: { path: string; mime: string }[] }): Promise<void> {
+    await this.security.requireChat(id)
     await this.act(agentId, id, () => this.hermes.request('prompt.submit', {
       profile: agentId, session_id: id, text: message.text, input_id: message.requestId, ...(message.images.length ? { attachments: message.images } : {}),
     }))
@@ -284,6 +292,7 @@ export class Conversations extends EventEmitter<Events> {
     c.decisions.set(prompt.prompt_id, decision.id)
     const ref = { profile: c.agentId, session_id: c.id, prompt_id: prompt.prompt_id, execution_generation: prompt.execution_generation }
     this.decisions.add(decision, async ({ choice, answer }) => {
+      if (choice !== 'deny') await this.security.requireChat(c.id)
       try {
         const { status } = decision.kind === 'approval'
           ? await this.hermes.request<any>('approval.respond', { ...ref, choice })

@@ -1,0 +1,137 @@
+/** Decides whether the guard can be relied on right now. Workforce work is refused unless a fresh check passes.
+ *
+ *  Limit: Main Hermes has a terminal running as the same user as this app, so an agent that studies this code could forge
+ *  every answer. This notices accidents, careless changes and ordinary tampering. See docs/PHASE-2B1-DESIGN.md. */
+import { createHash, randomUUID } from 'node:crypto'
+import { EventEmitter } from 'node:events'
+import type { SecurityProblem, SecurityState } from '@workforce/protocol'
+import type { Db } from '../db.ts'
+import { AppError } from '../errors.ts'
+import type { HermesConnection } from '../hermes/connection.ts'
+import { TESTED_HERMES } from '../hermes/version.ts'
+import { AGENTS, GUARD, GUARD_FOLDER, gatewayStarted, guardDigest, guardOf, lastTouched, signature, TEAM } from './files.ts'
+import { Records } from './records.ts'
+
+/** What groups, tasks and chats need from the security layer. */
+export interface Security {
+  /** Throws unless a check made just now passes. */
+  require(): Promise<void>
+  /** Throws when one of these agents is not covered by the guard. */
+  requireAgents(ids: string[], kind?: 'team' | 'specialists'): void
+  isWorkforceChat(id: string): boolean
+  /** Before anything is sent to a chat or approved in it. Ordinary chats always pass. */
+  requireChat(id: string): Promise<void>
+  addChat(agentId: string, id: string): void
+  authorise(task: { id: string; title: string; body: string; assigneeId: string | null }): void
+  accepted(taskId: string): boolean
+  run(id: number): { cpuSeconds: number | null; memoryMb: number | null } | undefined
+}
+
+export const fingerprint = (title: string, body: string, assignee: string | null) => createHash('sha256').update([title, body, assignee ?? ''].join('\0')).digest('hex')
+const say = (code: string, message: string, agentId: string | null = null): SecurityProblem => ({ code, message, agentId })
+
+export class SecurityMonitor extends EventEmitter<{ changed: [SecurityState] }> implements Security {
+  state: SecurityState = { healthy: false, checkedAt: null, problems: [say('not_checked', 'The guard has not been checked yet.')] }
+  readonly records: Records
+  readonly shipped = guardDigest(GUARD_FOLDER)
+  private running: Promise<SecurityState> | undefined
+  private timers: NodeJS.Timeout[] = []
+  private seen = ''
+  private stopped = false
+  /** A worker ran without the guard. Holds until Hermes restarts. */
+  private unguarded: { instance: string | undefined; problem: SecurityProblem } | undefined
+  private readonly o: { everyMs: number; watchMs: number; answerMs: number }
+
+  constructor(private readonly hermes: HermesConnection, db: Db, options: { everyMs?: number; watchMs?: number; answerMs?: number } = {}) {
+    super()
+    this.o = { everyMs: 5000, watchMs: 1000, answerMs: 5000, ...options }
+    this.records = new Records(db)
+    hermes.on('state', () => void this.check())
+  }
+  start() {
+    void this.check()
+    this.timers = [setInterval(() => void this.check(), this.o.everyMs), setInterval(() => { if (this.hermes.home && signature(this.hermes.home) !== this.seen) void this.check() }, this.o.watchMs)]
+    for (const t of this.timers) t.unref()
+  }
+  /** Ends the lease at once, so the guard stops workforce work while this app is not running. */
+  stop() { this.stopped = true; this.state = { healthy: false, checkedAt: Date.now(), problems: [say('stopped', 'This app is stopping.')] }; this.timers.forEach(clearInterval); this.timers = []; this.records.revoke(); this.records.close() }
+
+  /** Callers during a check share it. */
+  check(): Promise<SecurityState> { return this.stopped ? Promise.resolve(this.state) : this.running ??= this.runCheck().finally(() => { this.running = undefined }) }
+
+  private async runCheck(): Promise<SecurityState> {
+    const problems = await this.problems().catch(error => [say('check_failed', `The check itself failed (${(error as Error).message}).`)])
+    if (this.stopped) return this.state // the databases are closed
+    if (!problems.length) {
+      try { this.records.renew(this.shipped!) } catch (error) { problems.push(say('records_missing', `The guard's records cannot be written (${(error as Error).message}).`)) }
+    }
+    if (problems.length) this.records.revoke()
+    const before = this.state, same = before.checkedAt !== null && JSON.stringify(before.problems) === JSON.stringify(problems)
+    this.state = { healthy: !problems.length, checkedAt: Date.now(), problems }
+    if (!same) {
+      if (before.healthy) this.records.incident(`The workforce was paused: ${problems[0]?.message}`)
+      this.emit('changed', this.state)
+    }
+    return this.state
+  }
+
+  private async problems(): Promise<SecurityProblem[]> {
+    const { home } = this.hermes
+    if (!this.hermes.connected || !home) return [say('hermes_disconnected', 'Hermes is not connected.')]
+    if (!this.shipped) return [say('guard_missing', "This app's own copy of the guard cannot be read.")]
+    const found: SecurityProblem[] = []
+    this.seen = signature(home)
+    if (this.hermes.codeSha !== TESTED_HERMES) found.push(say('hermes_untested', 'Hermes was updated after the guard was tested with it.'))
+    const started = gatewayStarted(home)
+    for (const agent of AGENTS) {
+      const folder = guardOf(home, agent), digest = guardDigest(folder)
+      if (digest === null) found.push(say('guard_missing', 'The guard is not installed.', agent))
+      else if (digest !== this.shipped) found.push(say('guard_changed', "The guard's files are not the ones this app ships.", agent))
+      else if (started === null || lastTouched(folder) > started) found.push(say('restart_needed', 'The guard was changed or moved after Hermes started. Restart Hermes.', agent))
+    }
+    found.push(...await this.ask())
+    const records = this.records.open(home)
+    if (records) found.push(say('records_missing', records))
+    if (this.unguarded && this.unguarded.instance === this.hermes.instanceId) found.push(this.unguarded.problem)
+    return found
+  }
+
+  /** Asks the running guard, with a number it cannot have answered before. */
+  private async ask(): Promise<SecurityProblem[]> {
+    const nonce = randomUUID(); let timer: NodeJS.Timeout | undefined
+    try {
+      const answer = await Promise.race([this.hermes.http<any>('GET', `/api/plugins/${GUARD}/health?nonce=${nonce}`), new Promise((_, reject) => { timer = setTimeout(() => reject(new Error('no answer in time')), this.o.answerMs) })])
+      if (answer?.nonce !== nonce) return [say('guard_not_answering', 'The guard gave an answer that does not belong to the question.')]
+      if (answer.code !== this.shipped) return [say('guard_outdated', 'Hermes is running different guard code. Restart Hermes.')]
+      return AGENTS.flatMap(agent => { const list = answer.agents?.[agent]; return Array.isArray(list) ? list.map((p: unknown) => say('unsafe_settings', String(p), agent)) : [say('unsafe_settings', 'The guard did not report on this agent.', agent)] })
+    } catch (error) { return [say('guard_not_answering', `The guard is not answering inside Hermes (${(error as Error).message}).`)] } finally { clearTimeout(timer) }
+  }
+
+  async require(): Promise<void> {
+    const state = await this.check() // never an earlier answer: the guard may have stopped since
+    if (!state.healthy) throw new AppError('guard_unhealthy', 503, `The workforce is paused for safety. ${state.problems[0]!.agentId ? state.problems[0]!.agentId + ': ' : ''}${state.problems[0]!.message}`)
+  }
+  requireAgents(ids: string[], kind: 'team' | 'specialists' = 'team') {
+    const other = ids.find(id => !(kind === 'team' ? AGENTS : TEAM.specialists).includes(id))
+    if (other !== undefined) throw new AppError('agent_not_guarded', 409, `"${other}" cannot take part: only ${(kind === 'team' ? AGENTS : TEAM.specialists).join(', ')} are covered by the guard here.`)
+  }
+  isWorkforceChat(id: string) { return this.records.isChat(id) }
+  async requireChat(id: string) {
+    const chat = this.records.chat(id)
+    if (chat === 'closed') throw new AppError('chat_closed', 409, "This workforce chat was closed because the guard's records were reset. Start a new one.")
+    if (chat) await this.require()
+  }
+  addChat(agentId: string, id: string) { this.records.addChat(agentId, id) }
+  authorise(task: { id: string; title: string; body: string; assigneeId: string | null }) { this.records.authorise(task.id, fingerprint(task.title, task.body, task.assigneeId)) }
+  accepted(taskId: string) { return this.records.accepted(taskId) }
+  run(id: number) { return this.records.run(id) }
+  audit(page: { limit: number; before?: number; decision?: string }) { return this.records.audit(page) }
+
+  async workerUnguarded(agentId: string, taskId: string) {
+    const problem = say('worker_unguarded', 'A worker started without the guard. Restart Hermes after checking why.', agentId)
+    this.unguarded = { instance: this.hermes.instanceId, problem }
+    this.records.incident(problem.message, { agentId, taskId })
+    await this.running // a check under way may have missed this
+    return this.check()
+  }
+}

@@ -1,0 +1,5 @@
+name: testweb
+version: 1.0.0
+description: "Serves local test pages; throwaway tests only"
+kind: backend
+provides_web_providers: [testweb]

@@ -7,6 +7,7 @@ dist/
 # Secrets
 .env
 .env.*
+*.env
 !.env.example
 .envrc
 .npmrc
@@ -15,11 +16,17 @@ dist/
 *.key
 *.p12
 *.pfx
+*.jks
+*.keystore
 id_rsa*
 id_ed25519*
 credentials.json
 auth.json
 service-account*.json
+client_secret*.json
+token.json
+tokens.json
+/secrets/
 
 # App data: paired devices, activity, uploads
 data/
@@ -29,19 +36,33 @@ data/
 *.sqlite-*
 *.sqlite3
 *.sqlite3-*
+*.dump
 
-# Hermes configuration, in case it is ever copied here
+# Personal Hermes files, in case they are ever copied here. The templates in guard/settings/ stay tracked
 .hermes/
+config.yaml
+SOUL.md
+MEMORY.md
+USER.md
+memories/
+guard/settings/*.local.yaml
+hermes-sbx-*/
+*.sock
+*.pid
 
 # Logs, dumps and test output (screenshots and traces can show private chats)
 logs/
 *.log
 core
+!core/
 core.[0-9]*
 *.heapsnapshot
 coverage/
 test-results/
 playwright-report/
+blob-report/
+.playwright-mcp/
+trace.zip
 *.har
 
 # Backups and local tools
@@ -55,3 +76,11 @@ playwright-report/
 .serena/
 .claude/settings.local.json
 CLAUDE.local.md
+
+# Python
+__pycache__/
+*.py[co]
+.pytest_cache/
+.venv/
+venv/
+.coverage
