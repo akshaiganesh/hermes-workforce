@@ -11,7 +11,7 @@ import type { Agents } from './agents.ts'
 import type { Db } from './db.ts'
 import { AppError } from './errors.ts'
 import type { HermesConnection } from './hermes/connection.ts'
-import { AGENTS, homeOf, TEAM } from './security/files.ts'
+import { homeOf, TEAM } from './security/files.ts'
 import type { Security } from './security/monitor.ts'
 import { ms } from './translate.ts'
 
@@ -29,6 +29,9 @@ interface Entry { id: number; owner: string; kind: Memory['kind']; title: string
 const entryId = (e: Entry) => `k:${e.id}-${sha(e.title, e.text, e.state).slice(0, 10)}`
 const toMemory = (e: Entry): Memory => ({ id: entryId(e), owner: e.owner, kind: e.kind, title: e.title, text: e.text, source: e.source, taskId: e.task || null, author: e.author, at: ms(e.at), checkedAt: ms(e.checked), old: Date.now() - e.checked * 1000 > OLD_MS })
 const proposalDigest = (e: Entry) => sha(e.kind, e.title, e.text, e.source, e.replaces, e.author)
+
+/** An agent's own entries and what it has proposed to the team. */
+const OF_AGENT = "(owner = ? OR owner = ? AND state = 'proposed' AND author = ?)"
 
 export class Memories extends EventEmitter<{ changed: [] }> {
   private shared: { db: Db; inode: number } | undefined
@@ -160,7 +163,7 @@ export class Memories extends EventEmitter<{ changed: [] }> {
 
   // ---- Hermes's notes ----
 
-  private async owners(): Promise<string[]> { const known = new Set((await this.agents.list()).map(a => a.id)); return AGENTS.filter(a => known.has(a)) }
+  private async owners(): Promise<string[]> { const known = new Set((await this.agents.list()).map(a => a.id)); return [TEAM.main, ...this.security.members().map(m => m.id)].filter(a => known.has(a)) }
   private async require(owner: string) { if (owner !== SHARED && !(await this.owners()).includes(owner)) throw missing() }
 
   private async notes(agent: string): Promise<Memory[]> {
@@ -193,6 +196,9 @@ export class Memories extends EventEmitter<{ changed: [] }> {
   // ---- The knowledge file ----
 
   /** The guard creates it. Without the guard there is none, and nothing is created here. */
+  /** Everything an agent's history holds, and removing it when the agent is deleted. What the team already shares stays. */
+  history(owner: string): unknown[] { return this.file()?.prepare(`SELECT * FROM entries WHERE ${OF_AGENT} ORDER BY id`).all(owner, SHARED, owner) ?? [] }
+  forget(owner: string) { if (owner !== SHARED) this.file()?.prepare(`DELETE FROM entries WHERE ${OF_AGENT}`).run(owner, SHARED, owner); this.emit('changed') }
   private file(): Db | undefined {
     const path = this.hermes.home && join(this.hermes.home, 'workforce/knowledge.db')
     if (!path || !existsSync(path)) { this.shared?.db.close(); this.shared = undefined; return undefined }

@@ -3,6 +3,7 @@
 plugins:
   enabled: [workforce-guard]
 kanban:
+  # Who the board may start. Agents of the team only, never Main Hermes. The app adds and removes agents here as you make, switch off or delete them.
   dispatch_profiles: [scout, qualifier, writer]
   auto_decompose: false
   max_in_progress: 1

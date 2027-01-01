@@ -11,6 +11,9 @@ export class Agents {
   private cached: { at: number; agents: Profile[] } | undefined
   constructor(private readonly hermes: HermesConnection) { hermes.on('state', () => { this.cached = undefined }) }
 
+  /** After an agent was made, changed or deleted. */
+  forget() { this.cached = undefined }
+
   async list(): Promise<Profile[]> {
     if (this.cached && Date.now() - this.cached.at < FRESH_MS) return this.cached.agents
     const { profiles } = await this.hermes.request<{ profiles: any[] }>('profiles.list', { include_sessions: false })

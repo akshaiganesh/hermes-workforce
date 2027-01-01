@@ -8,7 +8,7 @@ import { Page, Row } from '../../ui/Page.tsx'
 import { Pages } from '../../ui/Pages.tsx'
 
 const TYPES: { value: ActivityType | ''; name: string }[] = [
-  { value: '', name: 'Everything' }, { value: 'chats', name: 'Chats' }, { value: 'tasks', name: 'Tasks' }, { value: 'groups', name: 'Groups' }, { value: 'approvals', name: 'Approvals' }, { value: 'memory', name: 'Memory' }, { value: 'security', name: 'Security' }, { value: 'devices', name: 'Devices' },
+  { value: '', name: 'Everything' }, { value: 'chats', name: 'Chats' }, { value: 'tasks', name: 'Tasks' }, { value: 'groups', name: 'Groups' }, { value: 'agents', name: 'Agents' }, { value: 'approvals', name: 'Approvals' }, { value: 'memory', name: 'Memory' }, { value: 'security', name: 'Security' }, { value: 'devices', name: 'Devices' },
 ]
 
 export function ActivityPage() {

@@ -1,4 +1,5 @@
 .button { min-height: 36px; padding: 0 var(--space-3); border: 1px solid var(--line); border-radius: var(--radius); background: var(--background); color: var(--text); font: inherit; white-space: nowrap; cursor: pointer; }
+.link { display: inline-flex; align-items: center; text-decoration: none; }
 .button:disabled { opacity: 0.6; cursor: default; }
 .plain:hover:not(:disabled) { background: var(--selected); }
 .primary { background: var(--text); border-color: var(--text); color: var(--background); }

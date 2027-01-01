@@ -1,0 +1,35 @@
+# Security
+
+What protects you, where it is enforced, and what it cannot do.
+
+## The idea
+Main Hermes is your own assistant and keeps every tool. Specialists read websites, so they can be fooled. They get very little, and a fooled specialist can do very little.
+
+## Where rules are enforced
+The **guard** is a plugin inside Hermes. It checks each tool call just before it runs, in the same process. The web app and the backend cannot loosen it, and nothing depends on the model obeying its instructions.
+
+| Attack | What stops it |
+|---|---|
+| A website tells Scout to run a command | Scout has no terminal. The guard refuses any tool outside its list |
+| A specialist makes tasks, starts agents or publishes knowledge | Refused, whoever asked |
+| More tools written into an agent's settings file | The guard does not read permissions from there. The health check notices and stops workforce work |
+| The list of permissions is changed in the database | The app compares it with its own copy and puts it back. The rights of the first three are part of the guard's code |
+| An agent's folder is copied under another name | Not on the list, so it can do nothing |
+| A specialist pretends to be another agent | Identity comes from the folder Hermes runs it from, not from what it says |
+| A planted "remember this" | New notes wait for you. After reading team results, Main Hermes also asks before it saves |
+| Your personal memory reaches a specialist, and from there a website | Whole entries are taken out of each of their requests. A plan that repeats your memory says so |
+| A result with made-up companies | A lead counts only if the task opened the page and the words are on it |
+| A group whose members cannot be read, or with an agent of another computer | Treated as a group with specialists: no tools |
+| The guard is missing, changed, outdated or silent | The app stops giving its permission, which runs out after 20 seconds. Workforce work stops |
+| A changed plan after your approval | Approval covers the exact text. A change needs a new one |
+
+## What it cannot do
+- **Main Hermes is not fenced in.** It runs as your Linux user and could remove the guard. That is noticed and stops workforce work, but it cannot be prevented.
+- **Main Hermes reads the team's results next to a terminal** in the chat of a goal. They are marked as untrusted. That is a request to the model, not a wall. Keep Hermes's approval of dangerous commands switched on, and read what you approve.
+- A reworded personal fact is not recognised. Read the plan before you approve it.
+- A website can still make a specialist's answer wrong.
+- Agents are not separate computers. They share one Hermes, one Linux user and one model login.
+- If Hermes's plugin system fails as a whole, the guard is gone with it. The app notices within seconds and stops workforce work.
+
+## The app itself
+It listens on this computer only. Each device is paired with a one-time code. Requests from other websites are refused. Everything agents write is shown as plain text; pictures are not loaded.

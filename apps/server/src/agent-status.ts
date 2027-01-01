@@ -7,8 +7,9 @@ import type { Conversations } from './conversations.ts'
 import type { Decisions } from './decisions.ts'
 import type { Groups } from './groups.ts'
 import type { HermesConnection } from './hermes/connection.ts'
-import { AGENTS, TEAM } from './security/files.ts'
+import { TEAM } from './security/files.ts'
 import type { Security } from './security/monitor.ts'
+import type { Member } from './security/records.ts'
 import type { Tasks } from './tasks.ts'
 
 const SETTLE_MS = 250
@@ -29,21 +30,24 @@ export class AgentStatus extends EventEmitter<{ changed: [Agent[]] }> {
   soon() {
     this.timer ??= setTimeout(() => {
       this.timer = undefined
-      const before = this.told
-      void this.list().then(agents => { if (this.told !== before) this.emit('changed', agents) }, () => {})
+      void this.list().then(agents => {
+        const now = JSON.stringify(agents.map(a => ({ ...a, lastActiveAt: null })))
+        if (now !== this.told) { this.told = now; this.emit('changed', agents) }
+      }, () => {})
     }, SETTLE_MS).unref()
   }
 
   /** While Hermes is away: the agents it had, all offline. */
   async list(): Promise<Agent[]> {
     if (this.hermes.connected || !this.last) this.last = await this.agents.list()
-    const rows = this.hermes.connected ? await this.tasks.rows().catch(() => []) : [], active = this.activity.lastActive()
-    const agents = this.last.map((p): Agent => ({ ...p, role: this.security.guarded() || p.id === TEAM.main ? TEAM.roles[p.id] ?? null : null, lastActiveAt: active.get(p.id) ?? null, ...this.now(p.id, rows) }))
-    this.told = JSON.stringify(agents.map(a => ({ ...a, lastActiveAt: null })))
-    return agents
+    const rows = this.hermes.connected ? await this.tasks.rows().catch(() => []) : [], active = this.activity.lastActive(), members = new Map(this.security.members().map(m => [m.id, m]))
+    return this.last.map((p): Agent => {
+      const member = members.get(p.id)
+      return { ...p, kind: p.id === TEAM.main ? 'main' : member ? member.builtIn ? 'built_in' : 'custom' : 'outside', enabled: member?.active ?? true, role: p.id === TEAM.main ? TEAM.roles[p.id]! : member?.role ?? null, lastActiveAt: active.get(p.id) ?? null, ...this.now(p.id, rows, member) }
+    })
   }
 
-  private now(id: string, rows: any[]): Pick<Agent, 'status' | 'statusReason' | 'activity'> {
+  private now(id: string, rows: any[], member?: Member): Pick<Agent, 'status' | 'statusReason' | 'activity'> {
     const at = (text: string, place: { conversationId?: string | null; groupId?: string | null; taskId?: string | null } = {}) => ({ text, conversationId: null, groupId: null, taskId: null, ...place })
     if (!this.hermes.connected) return { status: 'offline', statusReason: 'Hermes is not connected. This affects every agent.', activity: null }
     const busy = (activity: Agent['activity']) => ({ status: 'busy' as const, statusReason: activity!.text, activity }), waiting = (activity: Agent['activity']) => ({ status: 'waiting' as const, statusReason: activity!.text, activity })
@@ -58,7 +62,8 @@ export class AgentStatus extends EventEmitter<{ changed: [Agent[]] }> {
     if (plan) return waiting(at('A plan waits for your approval', { conversationId: plan.session_id }))
     if (stuck) return waiting(at(`Task needs you: ${stuck.title}`, { taskId: stuck.id }))
     const { healthy, problems, installed } = this.guard()
-    if (AGENTS.includes(id) && !healthy && (installed || id !== TEAM.main)) return { status: 'chat_only', statusReason: problems[0]?.message ?? 'The workforce has not been checked yet.', activity: null }
+    if (member && !member.active) return { status: 'disabled', statusReason: 'You switched it off. It gets no work and answers nowhere.', activity: null }
+    if ((member || id === TEAM.main) && !healthy && (installed || id !== TEAM.main)) return { status: 'chat_only', statusReason: problems[0]?.message ?? 'The workforce has not been checked yet.', activity: null }
     return { status: 'available', statusReason: 'Ready', activity: null }
   }
 }

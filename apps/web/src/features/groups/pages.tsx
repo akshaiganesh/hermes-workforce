@@ -38,7 +38,7 @@ export function GroupsPage() {
 
 /** Create or change. Only Main Hermes and the specialists can take part. */
 function Settings({ group, onClose }: { group?: GroupState; onClose: () => void }) {
-  const go = useNavigate(), team = useAgents().data?.filter(a => a.role !== null) ?? []
+  const go = useNavigate(), team = useAgents().data?.filter(a => a.role !== null && (a.enabled || group?.agentIds.includes(a.id))) ?? []
   const [name, setName] = useState(group?.name ?? ''), [purpose, setPurpose] = useState(group?.purpose ?? ''), [members, setMembers] = useState<string[]>(group?.agentIds ?? [])
   const save = useAction(async (g: { name: string; purpose: string; agentIds: string[] }, requestId) => {
     if (!group) return void go(groupAt((await api.createGroup({ requestId, ...g })).id))

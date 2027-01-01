@@ -42,9 +42,9 @@ Sending a message or assigning a task runs a real agent and uses the model allow
 ## Workforce safety
 Groups, tasks and workforce chats work only while the guard inside Hermes is proven healthy. The backend checks this itself before each of these actions. Otherwise they return `guard_unhealthy`, and `GET /api/security` says why. Reading, stopping and denying always work. Ordinary chats are not affected.
 
-- **Chats with Main Hermes** belong to the workforce by themselves when a guard is installed. It then has its usual identity and memory, but only planning and memory tools.
+- **Chats with Main Hermes** are ordinary ones with all its tools. `"workforce": true` when creating one makes it the chat of a goal: it keeps all its tools and can also plan tasks for the team.
 - **Goals:** `POST /api/goals` gives Main Hermes a goal. The tasks it plans wait until `POST /api/goals/:id/approve`. `POST /api/tasks` starts at once, because you wrote the text yourself.
-- **Tasks** can be given only to `scout`, `qualifier` and `writer`.
+- **Tasks** can be given only to agents of the team that are switched on.
 - **`resultChecked`** on a task is `false` when the guard did not accept its result. Do not rely on that result.
 - **Until the guard is installed in your Hermes, all of these are refused.** That is intended.
 
@@ -58,6 +58,9 @@ An approval, a plan, a memory proposal and a task (to start or edit it) each car
 
 ## `requestId`
 One per user action, reused on every retry. A repeat returns the first result. Never create a new one for a retry.
+
+## Agents
+`GET /api/agents/options` says what an agent can be given and which models there are. `POST /api/agents` makes one, `GET /api/agents/:id/setup` shows its settings and permissions, `PATCH` changes them (send the `digest` from the setup), `POST /api/agents/:id/enabled` switches it, `DELETE` removes it and keeps a copy. A field that is not in the form is refused, not ignored. More in [Agents](AGENTS.md).
 
 ## Live events
 Connect to `/api/events`, then send `{"type":"watch","agentId":"…","conversationId":"…"}`.
@@ -87,6 +90,10 @@ Always `{"error":{"code":"…","message":"…"}}`.
 | `decision_changed`, `plan_changed`, `memory_changed`, `task_changed` 409 | Not what you were shown. Load it again |
 | `plan_not_approved` 409 | This task is part of a plan. Approve the plan |
 | `guard_unhealthy` 503 | The workforce is paused; the message says why |
+| `agent_exists`, `agent_changed`, `agent_busy`, `agent_has_tasks`, `agent_in_group` 409 | The agent cannot be made, changed or deleted now; the message says what to do |
+| `permissions_fixed`, `not_deletable`, `not_editable` 409 | Main Hermes and the first three specialists are protected |
+| `model_login_private` 409 | The login of this model is written in Main Hermes's own settings. It is not copied into other agents |
+| `hermes_failed` 502 | A command of Hermes failed; the message says which step |
 | `agent_not_guarded` 409 | That agent is not covered by the guard, so it cannot take part |
 | `chat_cut_off` 409 | Hermes stopped in the middle of an answer there; start a new chat |
 | `still_running` 409 | Work could not be ended yet, so nothing was resumed. Try again |

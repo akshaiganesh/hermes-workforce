@@ -104,6 +104,35 @@ test('approvals this app did not give are removed from the shared records and re
   const reasons = monitor.audit({ limit: 50, decision: 'incident' }).items.map(i => i.reason); expect(reasons).toHaveLength(3); expect(reasons.join()).toContain('t_forged')
 })
 
+// ---- The team: three agents that are always there, and those the user makes ----
+
+const ANALYST = { id: 'analyst', web: false, todo: true, memory: true, result: 'findings', active: true, role: 'checks prices' } as const
+const join_ = (more: object = {}) => { home.add('analyst'); hermes.agents.push('analyst'); monitor.setMember({ ...ANALYST, ...more }) }
+test('an agent the user made is covered by the same check, without a restart', async () => {
+  await monitor.check(); join_(); expect(await monitor.check()).toMatchObject({ healthy: true, problems: [] }); expect(monitor.members().map(m => [m.id, m.builtIn, m.active])).toEqual([['scout', true, true], ['qualifier', true, true], ['writer', true, true], ['analyst', false, true]])
+  expect(guardDb().prepare("SELECT * FROM team WHERE id = 'analyst'").get()).toEqual({ id: 'analyst', web: 0, todo: 1, memory: 1, result: 'findings', active: 1, role: 'checks prices' }); expect(() => monitor.requireAgents(['default', 'analyst'])).not.toThrow(); expect(() => monitor.requireAgents(['analyst'], 'specialists')).not.toThrow()
+  hermes.agents.pop(); expect(await codes()).toContain('unsafe_settings')
+})
+test('its guard may not change after it was made', async () => {
+  await monitor.check(); join_(); const f = join(home.guard('analyst'), 'rules.py'), old = readFileSync(f); writeFileSync(f, 'evil'); expect(await codes()).toContain('guard_changed'); writeFileSync(f, old); expect(await codes()).toContain('restart_needed'); home.restart(); expect(await codes()).toEqual([])
+})
+test('a Hermes process that loaded other guard code for an agent is noticed', async () => {
+  const load = (at: number, code: string) => guardDb().prepare("INSERT OR REPLACE INTO loads VALUES(1, 'scout', ?, ?)").run(code, at); hermes.answer = n => ({ nonce: n, code: SHIPPED, pid: 1, started: 100, agents: Object.fromEntries(hermes.agents.map(a => [a, []])) })
+  load(200, 'other'); expect(await codes()).toContain('guard_outdated'); load(200, SHIPPED); expect(await codes()).toEqual([]); load(50, 'other'); expect(await codes()).toEqual([])
+})
+test('permissions written into the shared list by anything else are put back and reported', async () => {
+  await monitor.check(); join_(); await monitor.check(); const team = () => guardDb().prepare('SELECT id, web, active FROM team ORDER BY id').all()
+  guardDb().prepare("UPDATE team SET web = 1 WHERE id = 'analyst'").run(); guardDb().prepare("INSERT INTO team VALUES('evil', 1, 1, 1, 'leads', 1, '')").run(); await monitor.check(); expect(team()).toEqual([{ id: 'analyst', web: 0, active: 1 }])
+  guardDb().prepare('DELETE FROM team').run(); await monitor.check(); expect(team()).toEqual([{ id: 'analyst', web: 0, active: 1 }])
+  const reasons = monitor.audit({ limit: 50, decision: 'incident' }).items.map(i => i.reason).join(); expect(reasons).toContain('analyst'); expect(reasons).toContain('evil')
+  for (const d of opened.splice(0)) d.close(); home.database(); await monitor.check(); expect(team()).toEqual([{ id: 'analyst', web: 0, active: 1 }])
+})
+test('an agent that is switched off gets no work and joins no group; the first three can only be switched, not changed', async () => {
+  await monitor.check(); join_({ active: false }); expect(() => monitor.requireAgents(['analyst'], 'specialists')).toThrow(/switched off/); expect(() => monitor.requireAgents(['default', 'analyst'])).toThrow(/switched off/)
+  monitor.setMember({ ...ANALYST, id: 'writer', web: true, result: 'leads', active: false }); expect(monitor.members().find(m => m.id === 'writer')).toMatchObject({ web: false, result: 'drafts', active: false }); expect(() => monitor.requireAgents(['writer'], 'specialists')).toThrow(/switched off/)
+  monitor.dropMember('analyst'); expect(monitor.members().map(m => m.id)).toEqual(['scout', 'qualifier', 'writer']); expect(guardDb().prepare("SELECT 1 FROM team WHERE id = 'analyst'").get()).toBeUndefined()
+})
+
 // ---- The gates in front of groups, tasks and chats ----
 
 const services = () => {
@@ -147,15 +176,21 @@ test('tasks: refused while the guard is unwell; otherwise authorised before an a
   for (const go of [() => tasks.create('request-4', { title: 'x' }), () => tasks.edit('t_1', { title: 'y' }), () => tasks.startTask('t_1', 'any'), () => tasks.comment('t_1', 'hi')]) await expect(go()).rejects.toMatchObject({ code: 'guard_unhealthy' })
   expect(hermes.calls.filter(c => !c.method.startsWith('GET') && c.method.includes('kanban'))).toEqual([]); await tasks.stopTask('t_1'); expect(hermes.called('PATCH')).toHaveLength(1)
 })
-test('every chat of Main Hermes is a workforce chat with safe tools and its own memory, and refused while the guard is unwell; specialists keep ordinary chats', async () => {
-  const { chats } = services(); hermes.replies['session.create'] = () => ({ session_id: 'c1' }); hermes.replies['session.resume'] = () => ({ prompts: [], pending: [], replay_epoch: 'e', last_sequence: 0, running: false }); hermes.replies['session.list'] = () => ({ sessions: [] })
-  expect(await chats.create('default', 'request-1')).toMatchObject({ workforce: true, readOnly: null }); const sent = hermes.called('session.create')[0]!.params; expect(sent.toolsets).toEqual(['kanban', 'todo', 'clarify', 'memory', 'workforce']); expect(sent).not.toHaveProperty('ignore_rules')
-  broken(); await expect(chats.send('default', 'c1', { requestId: 'request-3', text: 'x', images: [] })).rejects.toMatchObject({ code: 'guard_unhealthy' }); await expect(chats.create('default', 'request-4')).rejects.toMatchObject({ code: 'guard_unhealthy' })
+test('a chat for the team has all the tools of any other chat and those of the team, and is refused while the guard is unwell; specialists keep ordinary chats', async () => {
+  const { chats } = services(); hermes.replies['toolsets.list'] = () => ({ toolsets: [{ name: 'terminal', enabled: true }, { name: 'web', enabled: true }, { name: 'rl', enabled: false }, { name: 'memory', enabled: true }] })
+  hermes.replies['session.create'] = () => ({ session_id: 'c1' }); hermes.replies['session.resume'] = () => ({ prompts: [], pending: [], replay_epoch: 'e', last_sequence: 0, running: false }); hermes.replies['session.list'] = () => ({ sessions: [] })
+  expect(await chats.create('default', 'request-1', { workforce: true })).toMatchObject({ workforce: true, readOnly: null }); const sent = hermes.called('session.create')[0]!.params; expect(sent.toolsets).toEqual(['terminal', 'web', 'memory', 'kanban', 'workforce']); expect(sent).not.toHaveProperty('ignore_rules')
+  broken(); await expect(chats.send('default', 'c1', { requestId: 'request-3', text: 'x', images: [] })).rejects.toMatchObject({ code: 'guard_unhealthy' }); await expect(chats.create('default', 'request-4', { workforce: true })).rejects.toMatchObject({ code: 'guard_unhealthy' })
   hermes.replies['session.create'] = () => ({ session_id: 'c2' }); await chats.create('scout', 'request-5'); await chats.send('scout', 'c2', { requestId: 'request-6', text: 'x', images: [] }); expect(hermes.called('session.create').at(-1)!.params).not.toHaveProperty('toolsets'); expect(hermes.called('session.create').at(-1)!.params).toMatchObject({ cwd: join(home.path, 'profiles/scout'), cwd_explicit: true }); expect(hermes.called('prompt.submit')).toHaveLength(1)
 })
-test("Main Hermes's chats from Telegram or the terminal can be read here but not written to, because it has all its tools there", async () => {
-  const { chats } = services(); hermes.replies['session.resume'] = () => ({ prompts: [], pending: [], replay_epoch: 'e', last_sequence: 0, running: false }); hermes.replies['session.list'] = () => ({ sessions: [] }); await monitor.check()
-  expect((await chats.state('default', 'tg')).readOnly).toContain('outside the app'); await expect(chats.send('default', 'tg', { requestId: 'request-1', text: 'x', images: [] })).rejects.toMatchObject({ code: 'chat_elsewhere', status: 409 }); expect(hermes.called('prompt.submit')).toEqual([])
+test('an ordinary chat with Main Hermes keeps all its tools, with a healthy guard or without, and one from Telegram can be continued here', async () => {
+  const { chats } = services(); hermes.replies['session.create'] = () => ({ session_id: 'c1' }); hermes.replies['session.resume'] = () => ({ prompts: [], pending: [], replay_epoch: 'e', last_sequence: 0, running: false }); hermes.replies['session.list'] = () => ({ sessions: [] }); await monitor.check()
+  expect(await chats.create('default', 'request-1')).toMatchObject({ workforce: false, readOnly: null }); const sent = hermes.called('session.create')[0]!.params; expect(sent).not.toHaveProperty('toolsets'); expect(sent).not.toHaveProperty('cwd'); expect(monitor.chat('c1')).toBeUndefined()
+  expect((await chats.state('default', 'tg')).readOnly).toBeNull(); await chats.send('default', 'tg', { requestId: 'request-2', text: 'x', images: [] })
+  broken(); await chats.send('default', 'c1', { requestId: 'request-3', text: 'x', images: [] }); expect(hermes.called('prompt.submit')).toHaveLength(2)
+})
+test('only Main Hermes can have a chat for the team', async () => {
+  const { chats } = services(); await monitor.check(); await expect(chats.create('scout', 'request-1', { workforce: true })).rejects.toMatchObject({ code: 'not_the_leader', status: 400 }); expect(hermes.called('session.create')).toEqual([])
 })
 test('a Hermes that never had the guard: chats keep their normal tools', async () => {
   const bare = new FakeHermes('/nowhere'); bare.replies['profiles.list'] = () => ({ profiles: [{ name: 'default' }] }); bare.replies['session.create'] = () => ({ session_id: 'c1' }); bare.replies['session.resume'] = () => ({ prompts: [], pending: [], replay_epoch: 'e', last_sequence: 0, running: false })

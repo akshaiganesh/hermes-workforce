@@ -27,6 +27,7 @@ import { redact } from './redact.ts'
 import { SecurityMonitor, type Security } from './security/monitor.ts'
 import { Workforce } from './security/workforce.ts'
 import { Tasks } from './tasks.ts'
+import { hermesCommand, Team, type Run } from './team.ts'
 
 const COOKIE = 'workforce_device'
 const COOKIE_LIFE_S = 180 * 86_400
@@ -36,7 +37,7 @@ declare module 'fastify' { interface FastifyRequest { deviceId: string } interfa
 export type WorkforceServer = Awaited<ReturnType<typeof buildServer>>
 
 /** `options` is for tests only: main.ts never passes it, so the checks cannot be configured away. */
-export async function buildServer(config: Config, options: { security?: Security; hermes?: HermesConnection } = {}) {
+export async function buildServer(config: Config, options: { security?: Security; hermes?: HermesConnection; run?: Run } = {}) {
   const temporary = config.dataDir === ':memory:'
   if (!temporary) mkdirSync(config.dataDir, { recursive: true, mode: 0o700 })
   const db = openDatabase(temporary ? ':memory:' : join(config.dataDir, 'workforce.db'))
@@ -51,11 +52,13 @@ export async function buildServer(config: Config, options: { security?: Security
   const goals = new Goals(conversations, tasks, security), memories = new Memories(hermes, agents, activity, security)
   const agentStatus = new AgentStatus(hermes, agents, conversations, groups, tasks, decisions, activity, security, () => monitor.state)
   tasks.outcomeOf = (task, draft) => memories.outcomeOf(task, draft)
+  const team = new Team(hermes, agents, tasks, conversations, groups, memories, activity, monitor, options.run ?? hermesCommand(config.hermesBin))
   const attachments = new Attachments(db, conversations)
   const live = new Live(conversations, id => !!db.prepare('SELECT 1 FROM devices WHERE id = ?').get(id))
 
   const app = Fastify({
     bodyLimit: 1024 * 1024, forceCloseConnections: true, requestTimeout: 120_000,
+    ajv: { customOptions: { removeAdditional: false } }, // a field that is not allowed is refused, not dropped in silence
     logger: { level: config.logLevel, redact: ['req.headers.authorization', 'req.headers.cookie', 'res.headers["set-cookie"]'],
       // The path only: a query can hold search words.
       serializers: { req: (r: FastifyRequest) => ({ method: r.method, path: r.url.split('?')[0] }), err: (e: Error) => ({ type: e.name, message: redact(e.message), stack: redact(e.stack ?? '') }) as any } },
@@ -167,13 +170,25 @@ export async function buildServer(config: Config, options: { security?: Security
 
     api.get('/api/agents', { schema: { ...describe('Agents', 'Agents Hermes serves'), response: { 200: T.Object({ agents: T.Array(P.Agent) }) } } }, async () => ({ agents: await agentStatus.list() }))
 
+    const AgentId = T.Object({ id: Ref }), changed = <R>(result: R) => { agentStatus.soon(); return result }
+    api.get('/api/agents/options', { schema: { ...describe('Agents', 'What a new agent can be given'), response: { 200: P.AgentOptions } } }, () => team.options())
+    api.post('/api/agents', { schema: { ...describe('Agents', 'Create a specialist. It gets exactly what is chosen here, and never a terminal, files or the right to give out work'),
+      body: T.Object({ ...P.AgentInput.properties, requestId: P.RequestId }, { additionalProperties: false }), response: { 200: P.AgentSetup } } },
+      async request => { const { requestId, ...input } = request.body; return changed(await once.run(request.deviceId, requestId, ['agent', input], () => team.create(input))) })
+    api.get('/api/agents/:id/setup', { schema: { ...describe('Agents', 'How an agent is set up, and what it may do'), params: AgentId, response: { 200: P.AgentSetup } } }, request => team.setup(request.params.id))
+    api.patch('/api/agents/:id', { schema: { ...describe('Agents', 'Change an agent of the team, as it was shown'), params: AgentId, body: T.Object({ ...P.AgentChange.properties, digest: T.String() }, { additionalProperties: false }), response: { 200: P.AgentSetup } } },
+      async request => { const { digest, ...change } = request.body; return changed(await team.change(request.params.id, digest, change)) })
+    api.post('/api/agents/:id/enabled', { schema: { ...describe('Agents', 'Switch an agent on or off. Off: the guard refuses it everything, and its running work ends'), params: AgentId, body: T.Object({ enabled: T.Boolean() }), response: { 200: P.AgentSetup } } },
+      async request => changed(await team.setEnabled(request.params.id, request.body.enabled)))
+    api.delete('/api/agents/:id', { schema: { ...describe('Agents', 'Delete an agent that was made here. A copy is kept on this computer'), params: AgentId, response: { 200: Ok } } }, async request => { await team.remove(request.params.id); return changed(ok) })
+
     const chats = '/api/agents/:agentId/conversations'
     api.get(chats, { schema: { ...describe('Conversations', 'List conversations, most recent first'), params: AgentRef,
       querystring: T.Object({ limit: Limit(50, 200), before: T.Optional(T.String()), search: T.Optional(T.String({ maxLength: 200 })), archived: T.Optional(T.Boolean()) }),
       response: { 200: T.Object({ conversations: T.Array(P.Conversation), older: T.Union([T.String(), T.Null()]) }) } } },
       request => conversations.list(request.params.agentId, request.query))
-    api.post(chats, { schema: { ...describe('Conversations', 'Start a conversation. With Main Hermes it always has workforce permissions, and needs a healthy guard'), params: AgentRef, body: T.Object({ requestId: P.RequestId, title: T.Optional(Title) }), response: { 200: P.ConversationState } } },
-      request => conversations.create(request.params.agentId, request.body.requestId, { title: request.body.title }))
+    api.post(chats, { schema: { ...describe('Conversations', 'Start a conversation. With `workforce`, Main Hermes can give work to the team there: that needs a healthy guard. It keeps all its own tools either way'), params: AgentRef, body: T.Object({ requestId: P.RequestId, title: T.Optional(Title), workforce: T.Optional(T.Boolean()) }), response: { 200: P.ConversationState } } },
+      request => conversations.create(request.params.agentId, request.body.requestId, { title: request.body.title, workforce: request.body.workforce }))
     api.get(`${chats}/:id`, { schema: { ...describe('Conversations', 'Current state: running reply, queue and open decisions'), params: ConversationRef, response: { 200: P.ConversationState } } },
       request => conversations.state(request.params.agentId, request.params.id))
     api.patch(`${chats}/:id`, { schema: { ...describe('Conversations', 'Rename or archive'), params: ConversationRef,

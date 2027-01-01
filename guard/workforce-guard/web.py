@@ -1,11 +1,11 @@
-"""Scout's only way to the web. Its settings name this provider and turn the others off, so without the guard Scout has no web tools."""
+"""The only way to the web for an agent of the team. Its settings name this provider and turn the others off, so without the guard it has no web tools."""
 import asyncio, inspect
 from agent.web_search_provider import WebSearchProvider
 
 
 
 class Free:
-    """Hermes's free services, called directly: its own switch for them is off for Scout, so that nothing works without the guard.
+    """Hermes's free services, called directly: its own switch for them is off for the team, so that nothing works without the guard.
     If the first service is busy, the next free one is tried."""
     def search(self, query, limit):
         from plugins.web.keyless_mcp import search_with_failover

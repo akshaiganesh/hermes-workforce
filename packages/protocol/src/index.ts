@@ -13,11 +13,12 @@ const OneOf = <T extends string>(...values: T[]) => Type.Union(values.map(v => T
 /** Where something happens. */
 const Place = { conversationId: Nullable(Text), groupId: Nullable(Text), taskId: Nullable(Text) }
 
-export const AgentState = OneOf('available', 'busy', 'waiting', 'chat_only', 'offline')
+export const AgentState = OneOf('available', 'busy', 'waiting', 'chat_only', 'offline', 'disabled')
 export type AgentState = Static<typeof AgentState>
 export const Agent = Type.Object({
   id: Text, name: Text, description: Text, model: Nullable(Text), isDefault: Type.Boolean(),
   role: Nullable(Type.String({ description: 'What it does in the workforce. Null: not part of it.' })),
+  kind: OneOf('main', 'built_in', 'custom', 'outside'), enabled: Type.Boolean({ description: 'False: switched off. It gets no work and answers nowhere.' }),
   status: AgentState,
   statusReason: Type.String({ description: 'Why it has this status, in words.' }),
   activity: Nullable(Type.Object({ text: Text, ...Place })),
@@ -25,10 +26,37 @@ export const Agent = Type.Object({
 })
 export type Agent = Static<typeof Agent>
 
+/** What the user chooses about an agent of the team. Nothing else can be given: no terminal, no files, no tasks for others. */
+const Choice = {
+  name: Type.String({ minLength: 1, maxLength: 64 }), role: Type.String({ minLength: 1, maxLength: 300, description: 'What it does, in a sentence. Main Hermes reads it when it hands out work.' }),
+  instructions: Type.String({ minLength: 1, maxLength: 20_000, description: 'How it should work. The rules of the team are added to it.' }),
+  model: Type.Union([Type.Null(), Type.String({ maxLength: 200 })], { description: 'Null: the model Main Hermes uses now.' }), // null first, or the server reads it as an empty text
+  web: Type.Boolean({ description: 'Search and read websites, through the guard.' }), todo: Type.Boolean({ description: 'Plan with a to-do list.' }), memory: Type.Boolean({ description: 'Keep notes of its own. Each one waits for approval.' }),
+  result: OneOf('leads', 'decisions', 'drafts', 'findings'), maxSteps: Type.Integer({ minimum: 5, maximum: 30 }),
+}
+export const AgentInput = Type.Object({ ...Choice, enabled: Type.Boolean() }, { additionalProperties: false })
+export type AgentInput = Static<typeof AgentInput>
+export const AgentChange = Type.Partial(Type.Object(Choice), { additionalProperties: false })
+export type AgentChange = Static<typeof AgentChange>
+/** How an agent is set up now. Null where this app does not look: Main Hermes and agents outside the team. */
+export const AgentSetup = Type.Object({
+  id: Text, name: Text, role: Text, kind: OneOf('main', 'built_in', 'custom', 'outside'), enabled: Type.Boolean(), instructions: Nullable(Text), model: Nullable(Text),
+  web: Type.Boolean(), todo: Type.Boolean(), memory: Type.Boolean(), result: Nullable(Choice.result), maxSteps: Nullable(Type.Number()),
+  allowed: Type.Array(Text), never: Type.Array(Text), editable: Type.Boolean(), permissionsFixed: Type.Boolean(), deletable: Type.Boolean(),
+  why: Nullable(Type.String({ description: 'Why something cannot be changed here.' })), problems: Type.Array(Text), digest: Type.String({ description: 'Fingerprint of the setup. Send it with a change.' }),
+})
+export type AgentSetup = Static<typeof AgentSetup>
+export const AgentOptions = Type.Object({
+  models: Type.Array(Text), mainModel: Nullable(Text), canCreate: Type.Boolean(), why: Nullable(Text),
+  permissions: Type.Array(Type.Object({ key: OneOf('web', 'todo', 'memory'), label: Text, detail: Text })), results: Type.Array(Type.Object({ key: Choice.result, label: Text, detail: Text, needsWeb: Type.Boolean() })),
+  always: Type.Array(Text), never: Type.Array(Text),
+})
+export type AgentOptions = Static<typeof AgentOptions>
+
 export const Conversation = Type.Object({
   id: Text, agentId: Text, title: Text, preview: Text, running: Type.Boolean(), messageCount: Type.Number(),
   updatedAt: Nullable(Time), source: Text, archived: Type.Boolean(),
-  workforce: Type.Boolean({ description: 'Main Hermes with workforce permissions: board, memory and knowledge tools only.' }),
+  workforce: Type.Boolean({ description: 'Main Hermes can give work to the team here. It keeps all its own tools.' }),
 })
 export type Conversation = Static<typeof Conversation>
 
@@ -70,7 +98,7 @@ export const ConversationState = Type.Object({
   id: Text, agentId: Text, running: Type.Boolean(), live: Nullable(LiveTurn), decisions: Type.Array(Decision),
   queued: Type.Array(Type.Object({ requestId: Text, text: Text })),
   lost: Type.Array(Type.Object({ requestId: Text, text: Text }), { description: 'Messages Hermes was working on when it stopped. It does not know how far it came, so it repeats nothing, and the chat takes no more messages.' }),
-  workforce: Type.Boolean({ description: 'Main Hermes with workforce permissions: board, memory and knowledge tools only.' }),
+  workforce: Type.Boolean({ description: 'Main Hermes can give work to the team here. It keeps all its own tools.' }),
   readOnly: Nullable(Type.String({ description: 'Why nothing can be sent here, or null.' })),
 })
 export type ConversationState = Static<typeof ConversationState>
@@ -116,6 +144,7 @@ export const TaskResult = Type.Object({
   leads: Type.Array(Type.Object({ name: Text, url: Text, evidence: Text })),
   decisions: Type.Array(Type.Object({ name: Text, verdict: Text, reason: Text })),
   drafts: Type.Array(Type.Object({ name: Text, text: Text, outcome: Nullable(Text) })),
+  findings: Type.Array(Type.Object({ title: Text, text: Text, source: Text })),
 })
 export type TaskResult = Static<typeof TaskResult>
 export const TaskDetail = Type.Object({
@@ -147,7 +176,7 @@ export type GoalDetail = Static<typeof GoalDetail>
 export const SHARED = 'shared'
 export const Memory = Type.Object({
   id: Type.String({ description: 'Changes with the content, so an edit of something outdated is refused.' }), owner: Text,
-  kind: OneOf('note', 'profile', 'fact', 'rule', 'search', 'page', 'lead', 'decision', 'draft', 'outcome'),
+  kind: OneOf('note', 'profile', 'fact', 'rule', 'search', 'page', 'lead', 'decision', 'draft', 'outcome', 'finding'),
   title: Text, text: Text, source: Text, taskId: Nullable(Text), author: Text, at: Nullable(Time), checkedAt: Nullable(Time), old: Type.Boolean({ description: 'Not checked for 30 days.' }),
 })
 export type Memory = Static<typeof Memory>
@@ -159,7 +188,7 @@ export const MemoryProposal = Type.Object({
 })
 export type MemoryProposal = Static<typeof MemoryProposal>
 
-export const ActivityType = OneOf('chats', 'tasks', 'groups', 'approvals', 'memory', 'security', 'devices')
+export const ActivityType = OneOf('chats', 'tasks', 'groups', 'agents', 'approvals', 'memory', 'security', 'devices')
 export type ActivityType = Static<typeof ActivityType>
 export const Activity = Type.Object({
   id: Type.Number(), at: Time, type: ActivityType, kind: Text, text: Text,

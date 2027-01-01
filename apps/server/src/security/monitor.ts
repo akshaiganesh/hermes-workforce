@@ -12,16 +12,18 @@ import type { GuardNotes } from '../decisions.ts'
 import { AppError } from '../errors.ts'
 import type { HermesConnection } from '../hermes/connection.ts'
 import { TESTED_HERMES } from '../hermes/version.ts'
-import { AGENTS, GUARD, GUARD_FOLDER, gatewayStarted, guardDigest, guardOf, lastTouched, signature, TEAM } from './files.ts'
-import { Records, type WorkforceChat } from './records.ts'
+import { GUARD, GUARD_FOLDER, gatewayStarted, guardDigest, guardOf, lastTouched, signature, TEAM } from './files.ts'
+import { Records, type Member, type NewMember, type WorkforceChat } from './records.ts'
 
 /** What groups, tasks and chats need from the security layer. */
 export interface Security extends GuardNotes {
   /** This Hermes has, or once had, the guard. Only then is there a workforce, and only then are Main Hermes's chats here limited. */
   guarded(): boolean
+  /** The specialists: the first three and those the user made, switched off or not. Empty without the guard. */
+  members(): Member[]
   /** Throws unless a check made just now passes. */
   require(): Promise<void>
-  /** Throws when one of these agents is not covered by the guard. */
+  /** Throws when one of these agents is not covered by the guard, or is switched off. */
   requireAgents(ids: string[], kind?: 'team' | 'specialists'): void
   isWorkforceChat(id: string): boolean
   /** Before anything is sent to a chat or approved in it. Ordinary chats always pass. */
@@ -68,7 +70,7 @@ export class SecurityMonitor extends EventEmitter<{ changed: [SecurityState]; lo
   }
   start() {
     void this.check()
-    this.timers = [setInterval(() => void this.check(), this.o.everyMs), setInterval(() => { if (this.hermes.home && signature(this.hermes.home) !== this.seen) void this.check() }, this.o.watchMs)]
+    this.timers = [setInterval(() => void this.check(), this.o.everyMs), setInterval(() => { if (this.hermes.home && signature(this.hermes.home, this.everyone()) !== this.seen) void this.check() }, this.o.watchMs)]
     for (const t of this.timers) t.unref()
   }
   /** Ends the lease at once, so the guard stops workforce work while this app is not running. */
@@ -100,17 +102,17 @@ export class SecurityMonitor extends EventEmitter<{ changed: [SecurityState]; lo
     if (!this.hermes.connected || !home) return [say('hermes_disconnected', 'Hermes is not connected.')]
     if (!this.shipped) return [say('guard_missing', "This app's own copy of the guard cannot be read.")]
     const found: SecurityProblem[] = []
-    this.seen = signature(home)
+    this.seen = signature(home, this.everyone())
     if (this.hermes.codeSha !== TESTED_HERMES) found.push(say('hermes_untested', 'Hermes was updated after the guard was tested with it.'))
     const started = gatewayStarted(home)
-    for (const agent of AGENTS) {
+    const records = this.records.open(home), members = new Map(this.records.team().map(m => [m.id, m])) // first: it puts the shared team list right
+    for (const agent of this.everyone()) {
       const folder = guardOf(home, agent), digest = guardDigest(folder)
       if (digest === null) found.push(say('guard_missing', 'The guard is not installed.', agent))
       else if (digest !== this.shipped) found.push(say('guard_changed', "The guard's files are not the ones this app ships.", agent))
-      else if (started === null || lastTouched(folder) > started) found.push(say('restart_needed', 'The guard was changed or moved after Hermes started. Restart Hermes.', agent))
+      else if (started === null || lastTouched(folder) > Math.max(started, members.get(agent)?.touched ?? 0)) found.push(say('restart_needed', 'The guard was changed or moved after Hermes started. Restart Hermes.', agent))
     }
     found.push(...await this.ask())
-    const records = this.records.open(home)
     if (records) found.push(say('records_missing', records))
     if (this.unguarded && this.unguarded.instance === this.hermes.instanceId) found.push(this.unguarded.problem)
     return found
@@ -123,7 +125,9 @@ export class SecurityMonitor extends EventEmitter<{ changed: [SecurityState]; lo
       const answer = await Promise.race([this.hermes.http<any>('GET', `/api/plugins/${GUARD}/health?nonce=${nonce}`), new Promise((_, reject) => { timer = setTimeout(() => reject(new Error('no answer in time')), this.o.answerMs) })])
       if (answer?.nonce !== nonce) return [say('guard_not_answering', 'The guard gave an answer that does not belong to the question.')]
       if (answer.code !== this.shipped) return [say('guard_outdated', 'Hermes is running different guard code. Restart Hermes.')]
-      return AGENTS.flatMap(agent => { const list = answer.agents?.[agent]; return Array.isArray(list) ? list.map((p: unknown) => say('unsafe_settings', String(p), agent)) : [say('unsafe_settings', 'The guard did not report on this agent.', agent)] })
+      const other = this.records.loadedOther(Number(answer.pid), Number(answer.started), this.shipped!)
+      if (other) return [say('guard_outdated', 'Hermes loaded different guard code for this agent. Restart Hermes.', other)]
+      return this.everyone().flatMap(agent => { const list = answer.agents?.[agent]; return Array.isArray(list) ? list.map((p: unknown) => say('unsafe_settings', String(p), agent)) : [say('unsafe_settings', 'The guard did not report on this agent.', agent)] })
     } catch (error) { return [say('guard_not_answering', `The guard is not answering inside Hermes (${(error as Error).message}).`)] } finally { clearTimeout(timer) }
   }
 
@@ -139,9 +143,17 @@ export class SecurityMonitor extends EventEmitter<{ changed: [SecurityState]; lo
     if (!state.healthy) throw new AppError('guard_unhealthy', 503, `The workforce is paused for safety. ${state.problems[0]!.agentId ? state.problems[0]!.agentId + ': ' : ''}${state.problems[0]!.message}`)
   }
   requireAgents(ids: string[], kind: 'team' | 'specialists' = 'team') {
-    const other = ids.find(id => !(kind === 'team' ? AGENTS : TEAM.specialists).includes(id))
-    if (other !== undefined) throw new AppError('agent_not_guarded', 409, `"${other}" cannot take part: only ${(kind === 'team' ? AGENTS : TEAM.specialists).join(', ')} are covered by the guard here.`)
+    const members = this.records.team(), able = [...kind === 'team' ? [TEAM.main] : [], ...members.map(m => m.id)], other = ids.find(id => !able.includes(id)), off = members.find(m => !m.active && ids.includes(m.id))
+    if (other !== undefined) throw new AppError('agent_not_guarded', 409, `"${other}" cannot take part: only ${able.join(', ')} are covered by the guard here.`)
+    if (off) throw new AppError('agent_disabled', 409, `"${off.id}" is switched off. Switch it on first.`)
   }
+  private everyone() { return [TEAM.main, ...this.records.team().map(m => m.id)] }
+  members() { return this.guarded() ? this.records.team() : [] }
+  /** The time its guard was put in place is kept: a later change counts as tampering until Hermes restarts. */
+  setMember(member: NewMember) { this.records.setMember(member, TEAM.specialists.includes(member.id) || this.records.team().some(m => m.id === member.id) ? null : lastTouched(guardOf(this.hermes.home!, member.id))) }
+  dropMember(id: string) { this.records.dropMember(id) }
+  /** Runs `work` at a moment when no check is reading the files and the list, so that it never sees half of a change. */
+  async between<T>(work: () => T): Promise<T> { while (this.running) await this.running; return work() }
   isWorkforceChat(id: string) { return this.records.isChat(id) }
   async requireChat(id: string) {
     const chat = this.records.chat(id)

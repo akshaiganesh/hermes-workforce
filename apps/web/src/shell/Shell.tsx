@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react'
 import { Outlet, useLocation } from 'react-router'
+import { LinkButton } from '../ui/Button.tsx'
 import { ConnectionBanner } from './Connection.tsx'
 import { Navigation } from './Navigation.tsx'
 import css from './Shell.module.css'
@@ -19,6 +20,7 @@ export function Shell() {
       <a className={css.skip} href="#content" onClick={e => { e.preventDefault(); main.current?.focus() }}>Skip to content</a>
       <Navigation />
       <div className={css.column}>
+        <header className={css.top}><LinkButton kind="primary" to="/agents/new" aria-current={pathname === '/agents/new' ? 'page' : undefined}>New agent</LinkButton></header>
         <ConnectionBanner />
         <main id="content" ref={main} tabIndex={-1} className={css.main}><Outlet /></main>
       </div>

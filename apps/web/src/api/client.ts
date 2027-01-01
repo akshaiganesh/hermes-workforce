@@ -1,6 +1,6 @@
 /** Every call to the backend. Sign-in is a cookie that scripts cannot read, so nothing here ever handles a token. */
 import type {
-  Activity, ActivityType, Agent, Attachment, AuditItem, Conversation, ConversationState, Decision, Device, ErrorBody, Goal, GoalDetail, Group, GroupMessage, GroupState,
+  Activity, ActivityType, Agent, AgentChange, AgentInput, AgentOptions, AgentSetup, Attachment, AuditItem, Conversation, ConversationState, Decision, Device, ErrorBody, Goal, GoalDetail, Group, GroupMessage, GroupState,
   Memory, MemoryPlace, MemoryProposal, MessagePage, SecurityState, Task, TaskDetail,
 } from '@workforce/protocol'
 
@@ -25,9 +25,9 @@ function query(values: Record<string, string | number | boolean | null | undefin
 const unreachable = () => new ApiError('unreachable', 0, 'The backend is not reachable. Check that it is running.')
 
 /** Changes get longer than reads: Hermes may take up to 45 seconds, and giving up early leaves the outcome unknown. */
-export function createApi({ base = '', readTimeoutMs = 15_000, changeTimeoutMs = 60_000 } = {}) {
-  async function call<T>(method: string, path: string, body?: unknown): Promise<T> {
-    const signal = AbortSignal.timeout(method === 'GET' ? readTimeoutMs : changeTimeoutMs)
+export function createApi({ base = '', readTimeoutMs = 15_000, changeTimeoutMs = 60_000, agentTimeoutMs = 240_000 /* several Hermes commands in a row */ } = {}) {
+  async function call<T>(method: string, path: string, body?: unknown, timeoutMs = method === 'GET' ? readTimeoutMs : changeTimeoutMs): Promise<T> {
+    const signal = AbortSignal.timeout(timeoutMs)
     let response: Response, data: unknown
     try {
       const file = body instanceof Blob
@@ -52,9 +52,15 @@ export function createApi({ base = '', readTimeoutMs = 15_000, changeTimeoutMs =
     removeDevice: async (id: string) => { await call('DELETE', `/api/devices/${at(id)}`) },
 
     agents: async () => (await call<{ agents: Agent[] }>('GET', '/api/agents')).agents,
+    agentOptions: () => call<AgentOptions>('GET', '/api/agents/options'),
+    agentSetup: (id: string) => call<AgentSetup>('GET', `${agent(id)}/setup`),
+    createAgent: (body: Once & AgentInput) => call<AgentSetup>('POST', '/api/agents', body, agentTimeoutMs),
+    changeAgent: (id: string, body: AgentChange & { digest: string }) => call<AgentSetup>('PATCH', agent(id), body),
+    enableAgent: (id: string, enabled: boolean) => call<AgentSetup>('POST', `${agent(id)}/enabled`, { enabled }),
+    deleteAgent: (id: string) => call<Ok>('DELETE', agent(id), undefined, agentTimeoutMs),
 
     chats: (agentId: string, o: Page & { search?: string; archived?: boolean } = {}) => call<{ conversations: Conversation[]; older: string | null }>('GET', `${chats(agentId)}${query({ ...o })}`),
-    createChat: (agentId: string, body: Once & { title?: string }) => call<ConversationState>('POST', chats(agentId), body),
+    createChat: (agentId: string, body: Once & { title?: string; workforce?: boolean }) => call<ConversationState>('POST', chats(agentId), body),
     updateChat: (agentId: string, id: string, body: Once & { title?: string; archived?: boolean }) => call<Ok>('PATCH', `${chats(agentId)}/${at(id)}`, body),
     messages: (agentId: string, id: string, o: Page = {}) => call<MessagePage>('GET', `${chats(agentId)}/${at(id)}/messages${query({ ...o })}`),
     send: (agentId: string, id: string, body: Once & { text: string; attachmentIds: string[] }) => call<Ok>('POST', `${chats(agentId)}/${at(id)}/messages`, body),
@@ -111,6 +117,7 @@ export function createApi({ base = '', readTimeoutMs = 15_000, changeTimeoutMs =
 
 interface Ok { ok: boolean }
 interface Once { requestId: string }
+const agent = (id: string) => `/api/agents/${at(id)}`
 const chats = (agentId: string) => `/api/agents/${at(agentId)}/conversations`
 const group = (id: string) => `/api/groups/${at(id)}`
 const task = (id: string) => `/api/tasks/${at(id)}`

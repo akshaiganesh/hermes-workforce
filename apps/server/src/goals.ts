@@ -17,7 +17,7 @@ export class Goals {
   /** `requestId` makes both steps exactly-once in Hermes: the chat and its first message. */
   async create({ requestId, text, groupId }: { requestId: string; text: string; groupId?: string }): Promise<GoalDetail> {
     await this.security.require()
-    const { id } = await this.chats.create(TEAM.main, requestId, { title: text.replace(/\s+/g, ' ').trim().slice(0, 60), goal: text, groupId })
+    const { id } = await this.chats.create(TEAM.main, requestId, { title: text.replace(/\s+/g, ' ').trim().slice(0, 60), goal: text, groupId, workforce: true })
     await this.chats.send(TEAM.main, id, { requestId, text, images: [] })
     return this.get(id)
   }
@@ -42,6 +42,7 @@ export class Goals {
     await this.tasks.fresh()
     const rows = await this.rows(id), waiting = rows.filter(r => this.tasks.waitsForPlan(r.task)), plan = this.plan(rows)
     if (plan && plan.digest !== digest) throw new AppError('plan_changed', 409, 'The plan is not the one you were shown. Look at it again.')
+    this.security.requireAgents(waiting.map(r => r.task.assignee), 'specialists')
     // All are approved before the first one starts. What a crash leaves on hold is started later.
     for (const { task } of waiting) this.security.authorise({ id: task.id, title: task.title, body: task.body ?? '', assigneeId: task.assignee })
     for (const { task } of waiting) await this.tasks.release(task)

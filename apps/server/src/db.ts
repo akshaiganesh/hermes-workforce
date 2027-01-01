@@ -42,6 +42,10 @@ const MIGRATIONS = [`
   UPDATE activity SET type = CASE WHEN kind LIKE 'task.%' THEN 'tasks' WHEN kind LIKE 'group.%' THEN 'groups' WHEN kind LIKE 'approval.%' OR kind LIKE 'question.%' THEN 'approvals' WHEN kind LIKE 'device.%' THEN 'devices' ELSE 'chats' END;
   CREATE INDEX activity_type ON activity (type, id);
   CREATE INDEX security_log_task ON security_log (task_id, id);
+`, `
+  CREATE TABLE team (
+    id TEXT PRIMARY KEY, web INTEGER NOT NULL, todo INTEGER NOT NULL, memory INTEGER NOT NULL, result TEXT NOT NULL, active INTEGER NOT NULL, role TEXT NOT NULL,
+    touched REAL, created_at INTEGER NOT NULL);
 `]
 
 export function openDatabase(path: string): Db {

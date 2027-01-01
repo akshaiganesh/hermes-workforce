@@ -1,6 +1,6 @@
 import { defineConfig } from '@playwright/test'
 
-const TEAM = /(team|lab)\.spec\.ts/
+const TEAM = /(team|lab|agents)\.spec\.ts/
 export default defineConfig({
   testDir: 'test/e2e',
   globalSetup: './test/e2e/build.ts',

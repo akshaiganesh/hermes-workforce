@@ -6,6 +6,7 @@ import Database from 'better-sqlite3'
 import type { AuditItem } from '@workforce/protocol'
 import type { Db } from '../db.ts'
 import { redact } from '../redact.ts'
+import { TEAM, type Permissions } from './files.ts'
 
 const LEASE_S = 20
 const KEEP_MS = 90 * 86_400_000
@@ -14,7 +15,12 @@ const CHAT = 'id, agent_id AS agentId, goal, group_id AS groupId, created_at AS 
 
 /** A chat with Main Hermes, as this app knows it. A goal is one the user or its tasks gave a goal. */
 export interface WorkforceChat { id: string; agentId: string; goal: string | null; groupId: string | null; createdAt: number }
+/** A specialist. The first three keep their permissions; only `active` can change. */
+export interface NewMember extends Permissions { id: string; active: boolean; role: string }
+export interface Member extends NewMember { builtIn: boolean; /** When its guard was put in place, for agents made while Hermes runs. */ touched: number | null }
 type Entry = { key: string; at: number; decision: string; reason?: string; agentId?: string; surface?: string; conversationId?: string; taskId?: string; tool?: string }
+
+const columns = (m: NewMember) => [m.id, Number(m.web), Number(m.todo), Number(m.memory), m.result, Number(m.active), m.role]
 
 export class Records {
   private shared: { db: Db; inode: number } | undefined
@@ -36,6 +42,29 @@ export class Records {
 
   renew(code: string) { this.shared?.db.prepare('INSERT OR REPLACE INTO lease VALUES (1, ?, ?)').run(Date.now() / 1000 + LEASE_S, code) }
   revoke() { try { this.shared?.db.prepare('DELETE FROM lease').run() } catch { /* unreadable: the lease runs out by itself */ } }
+
+  /** This app's own list counts. The guard's copy is put right at every check. */
+  team(): Member[] {
+    const rows = new Map((this.own.prepare('SELECT id, web, todo, memory, result, active, role, touched FROM team ORDER BY created_at, id').all() as any[]).map(r => [r.id as string, { ...r, web: !!r.web, todo: !!r.todo, memory: !!r.memory, active: !!r.active, builtIn: false } as Member]))
+    return [...TEAM.specialists.map((id): Member => ({ id, ...TEAM.permissions[id]!, role: TEAM.roles[id]!, active: rows.get(id)?.active ?? true, builtIn: true, touched: null })), ...[...rows.values()].filter(m => !TEAM.specialists.includes(m.id))]
+  }
+  setMember(m: NewMember, touched: number | null) {
+    this.own.prepare('INSERT INTO team (id, web, todo, memory, result, active, role, touched, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (id) DO UPDATE SET web = excluded.web, todo = excluded.todo, memory = excluded.memory, result = excluded.result, active = excluded.active, role = excluded.role, touched = coalesce(team.touched, excluded.touched)')
+      .run(...columns(m), touched, Date.now())
+    try { this.shareTeam() } catch { /* unreadable: the next check says so, and puts the list right */ }
+  }
+  dropMember(id: string) { this.own.prepare('DELETE FROM team WHERE id = ?').run(id); try { this.shared?.db.prepare('DELETE FROM team WHERE id = ?').run(id) } catch { /* as above */ } }
+  /** Writes this app's list into the guard's records. Returns who stood there differently. */
+  private shareTeam(): string[] {
+    if (!this.shared) return []
+    const { db } = this.shared, line = (r: unknown[]) => JSON.stringify(r), kept = this.own.prepare('SELECT 1 FROM team WHERE id = ?')
+    const want = new Map(this.team().filter(m => !m.builtIn || kept.get(m.id)).map(m => [m.id, columns(m)])), have = new Map((db.prepare('SELECT id, web, todo, memory, result, active, role FROM team').raw().all() as unknown[][]).map(r => [r[0] as string, r]))
+    const wrong = [...new Set([...want.keys(), ...have.keys()])].filter(id => line(want.get(id) ?? []) !== line(have.get(id) ?? []))
+    db.transaction(() => { for (const id of wrong) { db.prepare('DELETE FROM team WHERE id = ?').run(id); const row = want.get(id); if (row) db.prepare('INSERT INTO team (id, web, todo, memory, result, active, role) VALUES (?, ?, ?, ?, ?, ?, ?)').run(...row) } }).immediate()
+    return wrong
+  }
+  /** An agent for which the running Hermes loaded other guard code than `code`. */
+  loadedOther(pid: number, started: number, code: string): string | undefined { return this.read(db => (db.prepare('SELECT agent FROM loads WHERE pid = ? AND at >= ? AND code <> ?').get(pid, started - 5, code) as { agent: string } | undefined)?.agent) }
 
   /** Null: an ordinary chat, which this app does not restrict. */
   chat(id: string): 'open' | 'closed' | null { const row = this.own.prepare('SELECT closed_at AS closedAt FROM workforce_chats WHERE id = ?').get(id) as { closedAt: number | null } | undefined; return row ? row.closedAt === null ? 'open' : 'closed' : null }
@@ -123,6 +152,8 @@ export class Records {
       this.own.prepare('INSERT INTO guard_records VALUES (1, ?, ?) ON CONFLICT (id) DO UPDATE SET uid = excluded.uid, audit_id = excluded.audit_id').run(uid, rows.at(-1)?.id ?? after)
     })()
     this.removeForged()
+    const wrong = this.shareTeam()
+    if (wrong.length && known?.uid === uid) this.incident(`The permissions of ${wrong.join(', ')} were changed by something other than this app. They were put back.`)
   }
   private add(r: Entry) {
     const added = this.own.prepare('INSERT OR IGNORE INTO security_log (source_key, at, agent_id, surface, conversation_id, task_id, tool, decision, reason) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')

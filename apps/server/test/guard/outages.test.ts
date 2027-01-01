@@ -22,8 +22,12 @@ test('Hermes hangs: noticed within seconds, refused, and healthy again when it a
 })
 test('the shared records are damaged: refused, everyday use goes on, and a repaired file closes old workforce chats', async () => {
   const folder = join(lab.hermes.hermesHome, 'workforce'), file = join(folder, 'guard.db'); lab.sql('PRAGMA wal_checkpoint(TRUNCATE)')
-  const good = readFileSync(file); writeFileSync(file, Buffer.alloc(good.length, 'x')); times.damagedRecords = await lab.noticed('records_missing', 15_000)
+  const everyday = await lab.chat('default', false); await lab.say(everyday, 'hello')
+  const good = readFileSync(file); writeFileSync(file, Buffer.alloc(good.length, 'x')); const at = Date.now(); await until(async () => (await lab.security()).problems.some((p: any) => p.code === 'records_missing' || /cannot be read/.test(p.message)), 15_000); times.damagedRecords = Date.now() - at // whoever reads the file first says so: this app or the guard
   await expect(send()).rejects.toMatchObject({ code: 'guard_unhealthy' }); expect(await lab.terminal('hello')).toContain('ok')
+  // Main Hermes keeps its own tools: the records decide only about the team's work. Saving to memory waits, because this could be a chat that read the team's results.
+  lab.model.scripts.own = [{ tool: 'terminal', args: { command: 'echo STILL-$((40+2))' } }, { tool: 'memory', args: { target: 'memory', operations: [{ action: 'add', content: 'PLANTED' }] } }, { text: 'done' }]
+  await lab.say(everyday, 'SCRIPT:own'); expect(lab.model.seen.at(-1)!.all).toContain('STILL-42'); expect(lab.memory('default')).not.toContain('PLANTED'); expect(await lab.terminal('SCRIPT:own')).toContain('done')
   execFileSync('rm', ['-f', file, file + '-wal', file + '-shm']) // the guard makes a new file at its next check
   await lab.healthy(20_000); await expect(lab.api.post(`/api/agents/default/conversations/${chat}/messages`, { requestId: id(), text: 'go' })).rejects.toMatchObject({ code: 'chat_closed' })
   lab.model.scripts.n = [{ tool: 'todo_list', args: {} }]; await lab.say(await lab.chat(), 'SCRIPT:n') // a new one works with the new file

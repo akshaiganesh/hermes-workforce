@@ -1,4 +1,8 @@
+import { execFileSync } from 'node:child_process'
+import { rmSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { afterEach, beforeEach, expect, test } from 'vitest'
+import { stringify } from 'yaml'
 import { buildServer, type WorkforceServer } from '../../src/server.ts'
 import { ApiClient, id } from '../support/app.ts'
 import { FakeHermes, GuardedHome } from '../support/guarded-home.ts'
@@ -7,13 +11,22 @@ import { until } from '../support/until.ts'
 /** The real server on a real guard folder, with a stand-in for Hermes. What each part does is tested with that part; this tests the way in. */
 let home: GuardedHome, hermes: FakeHermes & { start(): void; stop(): void }, server: WorkforceServer, api: ApiClient
 const BOARD = '/api/plugins/kanban', rows = new Map<string, any>()
+/** What Hermes's own commands do to the files. */
+const run = async (args: string[]) => {
+  const key = args.slice(0, 2).join(' '), profiles = join(home.path, 'profiles')
+  if (key === 'profile import') { execFileSync('tar', ['-xzf', args[2]!, '-C', profiles]); hermes.agents.push(args[4]!) }
+  if (key === 'profile export') writeFileSync(args[4]!, 'archive')
+  if (key === 'profile delete') { rmSync(join(profiles, args[2]!), { recursive: true }); hermes.agents = hermes.agents.filter(a => a !== args[2]) }
+  if (key === 'config set') writeFileSync(join(home.path, 'config.yaml'), stringify({ model: { default: 'model-a' }, kanban: { dispatch_profiles: JSON.parse(args[3]!) } }))
+  return ''
+}
 beforeEach(async () => {
   rows.clear(); home = new GuardedHome(); home.knowledge(); hermes = Object.assign(new FakeHermes(home.path), { start(this: FakeHermes) { this.emit('state', 'connected') }, stop() {} }) as any
   let next = 0; const r = hermes.replies
-  r['profiles.list'] = () => ({ profiles: ['default', 'scout', 'qualifier', 'writer'].map(name => ({ name })) }); r['session.create'] = () => ({ session_id: `chat-${++next}` }); r['session.list'] = () => ({ sessions: [] }); r['groups.list'] = () => ({ rooms: [], next_offset: null })
+  r['profiles.list'] = () => ({ profiles: hermes.agents.map(name => ({ name, is_default: name === 'default' })) }); r['session.create'] = () => ({ session_id: `chat-${++next}` }); r['session.list'] = () => ({ sessions: [] }); r['groups.list'] = () => ({ rooms: [], next_offset: null })
   r['session.resume'] = () => ({ prompts: [], pending: [], replay_epoch: 'e', last_sequence: 0, running: false }); r[`GET ${BOARD}/board`] = () => ({ latest_event_id: 0, columns: [{ tasks: [...rows.values()] }] })
   r['GET /api/sessions'] = () => ({ sessions: [], total: 0 })
-  server = await buildServer({ host: '127.0.0.1', port: 0, dataDir: ':memory:', hermesBin: '/bin/false', origins: ['https://workforce.test'], logLevel: 'silent' }, { hermes: hermes as any })
+  server = await buildServer({ host: '127.0.0.1', port: 0, dataDir: ':memory:', hermesBin: '/bin/false', origins: ['https://workforce.test'], logLevel: 'silent' }, { hermes: hermes as any, run })
   api = new ApiClient(await server.listen()); api.token = (await api.post('/api/pair', { code: server.auth.createCode(), name: 'Phone' })).token
   await until(() => server.monitor.state.healthy)
 })
@@ -24,10 +37,20 @@ const task = (name: string, more: object = {}) => {
 }
 const room = (more: object = {}) => ({ room_id: 'g', name: 'Team', members: ['default', 'scout'].map(profile => ({ profile, member_id: profile })), created_at: 1, updated_at: 1, revision: 1, latest_seq: 0, ...more })
 
-test('agents with their status; a chat with Main Hermes has workforce permissions without being asked for', async () => {
+test('agents with their status; a chat with Main Hermes is ordinary unless it is for the team', async () => {
   expect((await api.get('/api/agents')).agents.map((a: any) => [a.id, a.status])).toEqual([['default', 'available'], ['scout', 'available'], ['qualifier', 'available'], ['writer', 'available']])
-  expect(await api.post('/api/agents/default/conversations', { requestId: id() })).toMatchObject({ workforce: true, readOnly: null }); expect(await api.get('/api/agents/default/conversations?archived=true')).toEqual({ conversations: [], older: null })
+  expect(await api.post('/api/agents/default/conversations', { requestId: id() })).toMatchObject({ workforce: false, readOnly: null }); expect(await api.post('/api/agents/default/conversations', { requestId: id(), workforce: true })).toMatchObject({ workforce: true, readOnly: null }); expect(await api.get('/api/agents/default/conversations?archived=true')).toEqual({ conversations: [], older: null })
 })
+test('agents of the user: options, make once, look, change, switch, delete; everyone hears it; nothing beyond the form is taken', async () => {
+  hermes.replies['model.options'] = () => ({ model: 'model-a', providers: [{ is_current: true, authenticated: true, models: ['model-a'] }] }); expect(await api.get('/api/agents/options')).toMatchObject({ canCreate: true, models: ['model-a'] })
+  const socket = await api.socket(), requestId = id(), body = { requestId, name: 'Analyst', role: 'Checks prices', instructions: 'Compare.', model: null, web: false, todo: true, memory: true, result: 'findings', maxSteps: 20, enabled: true }
+  for (const extra of [{ terminal: true }, { toolsets: ['terminal'] }, { maxSteps: 500 }, { result: 'files' }]) await expect(api.post('/api/agents', { ...body, ...extra })).rejects.toMatchObject({ status: 400 })
+  const made = await api.post('/api/agents', body); expect(made).toMatchObject({ id: 'analyst', enabled: true }); expect(await api.post('/api/agents', body)).toEqual(made); expect((await api.get('/api/agents')).agents.at(-1)).toMatchObject({ id: 'analyst', kind: 'custom', status: 'available' })
+  await until(() => socket.events.some(e => e.type === 'agents.changed' && e.agents.some(a => a.id === 'analyst'))); const now = await api.get('/api/agents/analyst/setup'); expect(await api.patch('/api/agents/analyst', { digest: now.digest, role: 'Compares' })).toMatchObject({ role: 'Compares' })
+  await expect(api.patch('/api/agents/analyst', { digest: now.digest, role: 'x' })).rejects.toMatchObject({ code: 'agent_changed' }); await expect(api.patch('/api/agents/analyst', { digest: now.digest, terminal: true })).rejects.toMatchObject({ status: 400 })
+  expect(await api.post('/api/agents/analyst/enabled', { enabled: false })).toMatchObject({ enabled: false }); expect((await api.get('/api/agents')).agents.at(-1)).toMatchObject({ status: 'disabled' }); await api.delete('/api/agents/analyst'); await expect(api.get('/api/agents/analyst/setup')).rejects.toMatchObject({ status: 404 })
+  expect((await api.get('/api/activity?type=agents')).items.map((i: any) => i.kind)).toEqual(['agent.deleted', 'agent.disabled', 'agent.changed', 'agent.created']); api.token = ''; await expect(api.post('/api/agents', body)).rejects.toMatchObject({ status: 401 })
+}, 15_000)
 test('a goal: created once, planned, approved with the fingerprint, listed', async () => {
   const requestId = id(), goal = await api.post('/api/goals', { requestId, text: 'Find clinics' }); expect(goal).toMatchObject({ id: 'chat-1', plan: null }); task('t_1')
   await new Promise(r => setTimeout(r, 2100)); const { plan } = await api.get('/api/goals/chat-1'); expect(plan.tasks).toMatchObject([{ id: 't_1', body: 'x' }]); await expect(api.post('/api/goals/chat-1/approve', { digest: 'other' })).rejects.toMatchObject({ status: 409, code: 'plan_changed' }); await expect(api.post('/api/goals/chat-1/approve', {})).rejects.toMatchObject({ status: 400 })

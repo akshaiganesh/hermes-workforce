@@ -23,6 +23,8 @@ export class GuardedHome {
     execFileSync('python3', ['-B', '-c', 'import sys, pathlib; sys.path.insert(0, sys.argv[1]); from store import Store; Store(pathlib.Path(sys.argv[2])).close()', GUARD_FOLDER, join(this.path, 'workforce/guard.db')])
   }
   knowledge() { execFileSync('python3', ['-B', '-c', 'import sys, pathlib; sys.path.insert(0, sys.argv[1]); import knowledge; from store import Store; Store(pathlib.Path(sys.argv[2]), knowledge.SCHEMA).close()', GUARD_FOLDER, join(this.path, 'workforce/knowledge.db')]) }
+  /** An agent the user made: its folder with the guard, as Hermes publishes it. */
+  add(agent: string) { mkdirSync(this.of(agent), { recursive: true }); this.install(agent); mkdirSync(join(this.guard(agent), '__pycache__'), { recursive: true }); writeFileSync(join(this.of(agent), 'config.yaml'), 'a: 1\n') }
   /** A new gateway makes a new socket file. */
   restart() { rmSync(join(this.path, 'gateway.sock'), { force: true }); writeFileSync(join(this.path, 'gateway.sock'), '') }
   remove() { rmSync(this.path, { recursive: true, force: true }) }
@@ -30,7 +32,9 @@ export class GuardedHome {
 
 export class FakeHermes extends EventEmitter {
   connected = true; codeSha: string | undefined = TESTED_HERMES; instanceId = 'i1'; calls: { method: string; params: any }[] = []
-  answer: (nonce: string) => any = nonce => ({ nonce, code: SHIPPED, pid: 1, started: 0, agents: Object.fromEntries([TEAM.main, ...TEAM.specialists].map(a => [a, []])) })
+  /** Who the pretend guard reports on. */
+  agents: string[] = [TEAM.main, ...TEAM.specialists]
+  answer: (nonce: string) => any = nonce => ({ nonce, code: SHIPPED, pid: 1, started: 0, agents: Object.fromEntries(this.agents.map(a => [a, []])) })
   replies: Record<string, (params: any) => any> = {}
   constructor(readonly home: string) { super() }
   async request(method: string, params: any = {}) { this.calls.push({ method, params }); return this.replies[method]?.(params) ?? {} }

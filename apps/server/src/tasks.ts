@@ -32,7 +32,7 @@ function toResult(d: any, outcome: (name: string) => string | null): TaskResult 
   return {
     summary: String(summary), problems: Array.isArray(m.problems) ? m.problems.filter((p: unknown) => typeof p === 'string') : [],
     leads: rowsOf(m.leads, ['name', 'url', 'evidence']).map(({ name, url, evidence }) => ({ name, url, evidence })), decisions: rowsOf(m.decisions, ['name', 'verdict', 'reason']).map(({ name, verdict, reason }) => ({ name, verdict, reason })),
-    drafts: rowsOf(m.drafts, ['name', 'text']).map(({ name, text }) => ({ name, text, outcome: outcome(name) })),
+    drafts: rowsOf(m.drafts, ['name', 'text']).map(({ name, text }) => ({ name, text, outcome: outcome(name) })), findings: rowsOf(m.findings, ['title', 'text', 'source']).map(({ title, text, source }) => ({ title, text, source })),
   }
 }
 
@@ -78,7 +78,7 @@ export class Tasks extends EventEmitter<{ changed: [string[]]; events: [{ kind: 
     }
   }
   /** Written in one of our chats, on hold, and the user has not approved this exact text yet. */
-  waitsForPlan(t: any): boolean { return t.status === 'triage' && !t.block_recurrences && !!t.session_id && this.security.isWorkforceChat(t.session_id) && TEAM.specialists.includes(t.assignee) && !this.security.isAuthorised(exact(t)) }
+  waitsForPlan(t: any): boolean { return t.status === 'triage' && !t.block_recurrences && !!t.session_id && this.security.isWorkforceChat(t.session_id) && this.security.members().some(m => m.id === t.assignee) && !this.security.isAuthorised(exact(t)) }
 
   private stateOf(t: any): { state: TaskState; blockReason: string | null; needsYou: boolean } {
     const is = (state: TaskState, blockReason: string | null = null, needsYou = false) => ({ state, blockReason, needsYou })
@@ -157,6 +157,7 @@ export class Tasks extends EventEmitter<{ changed: [string[]]; events: [{ kind: 
     const { task } = await this.at('GET', id)
     if (this.waitsForPlan(task)) throw new AppError('plan_not_approved', 409, 'This task is part of a plan. Approve the plan to start it.')
     if (digestOf(task) !== digest) throw new AppError('task_changed', 409, 'The task is not the one you were shown. Look at it again.')
+    if (task.assignee) this.security.requireAgents([task.assignee], 'specialists')
     this.security.authorise(exact(task))
     return this.patch(id, { status: 'ready' })
   }

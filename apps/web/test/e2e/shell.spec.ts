@@ -7,7 +7,7 @@ const sections = (app: Page) => app.getByRole('navigation', { name: 'Main' })
 const marked = (app: Page) => sections(app).locator('[aria-current=page]').filter({ visible: true })
 
 const PAGES = [
-  ['/', 'Home'], ['/chats', 'Chats'], ['/groups', 'Groups'], ['/agents', 'Agents'], ['/agents/default', 'Main Hermes'], ['/tasks', 'Tasks'], ['/tasks/new', 'New task'], ['/goals', 'Goals'], ['/approvals', 'Approvals'],
+  ['/', 'Home'], ['/chats', 'Chats'], ['/groups', 'Groups'], ['/agents', 'Agents'], ['/agents/default', 'Main Hermes'], ['/agents/new', 'New agent'], ['/tasks', 'Tasks'], ['/tasks/new', 'New task'], ['/goals', 'Goals'], ['/approvals', 'Approvals'],
   ['/memory', 'Memory'], ['/memory/default', 'Main Hermes'], ['/activity', 'Activity'], ['/security', 'Security'], ['/settings', 'Settings'], ['/more', 'More'], ['/nowhere', 'Page not found'],
 ] as const
 
@@ -46,6 +46,7 @@ test('on a phone the other sections are behind More', async ({ app }) => {
 
 test('a Hermes without a workforce: pages that need one say so, and the backend refuses', async ({ app }) => {
   for (const path of ['/goals', '/groups', '/tasks/new']) { await app.goto(path); await expect(app.getByRole('main')).toContainText('No workforce here') }
+  await app.getByRole('link', { name: 'New agent' }).click(); await expect(app.getByRole('main')).toContainText('No agent can be created right now'); await expect(app.getByRole('button', { name: 'Create agent' })).toBeDisabled()
   await app.goto('/security')
   await expect(app.getByRole('main')).toContainText('This Hermes has no guard')
   const refused = await app.request.post('/api/goals', { headers: { origin: new URL(app.url()).origin }, data: { requestId: crypto.randomUUID(), text: 'Try' } })

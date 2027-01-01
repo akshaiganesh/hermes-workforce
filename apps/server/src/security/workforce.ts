@@ -5,7 +5,6 @@ import type { Conversations } from '../conversations.ts'
 import type { Groups } from '../groups.ts'
 import type { Tasks } from '../tasks.ts'
 import { AppError } from '../errors.ts'
-import { TEAM } from './files.ts'
 import type { SecurityMonitor } from './monitor.ts'
 
 const ACTIVE = ['running', 'ready', 'review']
@@ -78,7 +77,7 @@ export class Workforce {
   }
 
   /** The user's stop also takes back what was approved and has not begun, or resuming would start it. */
-  private async active(notBegun: boolean) { return [...await this.tasks.cards(ACTIVE), ...notBegun ? await this.tasks.notBegun() : []].filter(c => TEAM.specialists.includes(c.assignee ?? '')) }
+  private async active(notBegun: boolean) { const team = this.monitor.records.team().map(m => m.id); return [...await this.tasks.cards(ACTIVE), ...notBegun ? await this.tasks.notBegun() : []].filter(c => team.includes(c.assignee ?? '')) }
 
   /** Each part is stopped even when another cannot be. Nothing starts again until the user starts it. */
   private stopAll(reason: string, notBegun = false): Promise<void> {

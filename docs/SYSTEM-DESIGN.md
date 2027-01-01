@@ -24,7 +24,8 @@ Hermes gateway ── agents, conversations, groups, task board, approvals
 | Conversations, groups, tasks, approvals, agents | Hermes |
 | What agents remember about themselves and the user | Hermes's own memory files, one set per agent |
 | History of checked work, shared knowledge | `knowledge.db`, written by the guard and by this app. Separate from the guard's records, so a reset of those does not erase it |
-| One-time tickets, approval details, the guard's decisions | `guard.db`, inside the Hermes folder |
+| The team and its permissions, one-time tickets, approval details, the guard's decisions | `guard.db`, inside the Hermes folder. This app keeps its own copy of the team and puts back a changed entry |
+| Copies of Main Hermes's settings before each change, deleted agents | `workforce/` inside the Hermes folder |
 | Paired devices (hashes only), approved tasks, workforce chats, approval history (90 days), security audit (90 days), timeline (90 days), retry keys (24 h), upload records, feed positions | SQLite |
 | Running text, open decisions, who is watching | Memory, rebuilt from Hermes after a restart |
 
@@ -48,11 +49,23 @@ The backend still never decides what work exists or who does it.
 
 **Two checks for each tool call.** Hermes lets a call through when a plugin fails. So the first check writes a one-time ticket for exactly this call, and a second one just before the tool runs refuses without it. If Hermes's plugin system itself fails, both are lost.
 
-**Where a chat comes from decides what it may do.** The backend registers every Main Hermes chat of this app before its first message. Those chats plan and remember, and have no terminal, files or web. Telegram and the terminal keep everything, but searching old chats there does not show workforce content.
+**Main Hermes is the unrestricted leader; the specialists are the restricted workforce.** Main Hermes keeps every tool it has, in Telegram, in the terminal and in this app, also in the chat of a goal. Hermes's own approvals for dangerous commands stay in force. The guard checks only what belongs to the team:
+
+| Where | Main Hermes | Specialists |
+|---|---|---|
+| Telegram, terminal, ordinary chats | All its tools. Team results are not shown there, and it cannot start or change team tasks there | Ordinary chat: only its own notes |
+| Chat of a goal | All its tools, and it can plan tasks for the team | Not there |
+| Task | Never: the board cannot start Main Hermes | Only the tools of its role |
+| Group with a specialist | No tools for anyone, and no personal memory | No tools |
+| Group without a specialist | All its tools | Not there |
+
+A group counts as one with specialists when its members cannot be read.
+
+**Agents of the user.** `src/team.ts` makes, changes and deletes agents with Hermes's own commands. An agent can be given websites, a to-do list, notes of its own and one kind of result. There is no way to give it anything else: the guard derives the allowed tools from its own list, not from the agent's settings. See [Agents](AGENTS.md).
 
 **Plans.** Tasks wait on the board until the user approves the plan of their goal: one fingerprint over the exact texts. A changed text needs approval again. A task that repeats personal memory, or comes from untrusted text, says so in the plan. Tasks the user writes count as approved.
 
-**If the guard's records are damaged,** everyday chats go on, but every tool call is refused until the file is replaced. Workforce work stops.
+**If the guard's records are damaged,** workforce work and groups stop. Main Hermes keeps its own tools; in this app it cannot save to memory until the file is replaced.
 
 ## Memory
 | Layer | Read by | Changed by |
@@ -64,7 +77,7 @@ The backend still never decides what work exists or who does it.
 
 No request of a specialist or a group contains personal memory; the guard checks each request for its entries. A reworded fact is not recognised, which is why the user reads each plan. Memory is never proof: a lead counts only if its page was opened in the same task. Entries older than 30 days are marked "check again".
 
-**Limits.** Main Hermes runs as the same Linux user and could remove the guard. That is noticed and stops workforce work, but it cannot be made impossible. A website can still mislead an agent; the guard limits what a misled agent can do. This is not full isolation.
+**Limits.** Main Hermes runs as the same Linux user and could remove the guard. That is noticed and stops workforce work, but it cannot be made impossible. A website can still mislead an agent; the guard limits what a misled agent can do. This is not full isolation. In the chat of a goal, Main Hermes reads the team's results while it has a terminal. The results are marked as untrusted, but that is a request to the model, not a wall. What stands between a planted instruction and a command is Hermes's approval of dangerous commands.
 
 ## Critical flow: sending a message
 1. The client creates one `requestId` and keeps it for every retry.
@@ -103,9 +116,11 @@ Text from agents is untrusted (`ui/Markdown.tsx`): HTML is shown as text, pictur
 | The user presses Stop | "Workforce stopped by you", also after a restart | Only the user resumes, and only once no work is left running. Stopped tasks are started again one by one. Tasks that had not begun lose their approval and wait for a new one. A stop cut short by a crash is finished at the next start |
 | An approval gets no answer | "Expired" | Hermes refuses the action. The user can ask again |
 | One task of a goal fails | The tasks after it keep waiting | Try again, edit it, or tell Main Hermes |
-| The guard's records or the knowledge file are damaged | "Workforce blocked"; chats go on, but with damaged guard records no agent can use a tool | A new check, then work goes on |
+| The guard's records or the knowledge file are damaged | "Workforce blocked"; chats go on and Main Hermes keeps its tools | A new check, then work goes on |
 | Backend stops | Workforce work ends within 20 seconds | The guard's permission runs out by itself |
 | Browser cannot keep up | Connection closed (1013) | Reconnects to current state |
+
+| Making an agent fails halfway | "Not created, and nothing was left behind", with the reason | Each step is undone. If the computer stops in between, the leftover has no rights, is shown as such and can be deleted |
 
 ## Not building yet
 | Component | Trigger |
@@ -118,4 +133,5 @@ Text from agents is untrusted (`ui/Markdown.tsx`): HTML is shown as text, pictur
 - **Own thin connection over Hermes's published channel code.** Hermes's full client refuses to choose an agent per conversation. Cost: we maintain about 200 lines.
 - **An approval counts once.** "Always" would write a permanent rule into the Hermes configuration, and "for this chat" would allow actions nobody has seen.
 - **Titles are made unique before Hermes sees them.** Hermes treats a title as identity and would return the old conversation.
+- **Agents are made from an archive.** Hermes unpacks it aside and moves it in with one rename, so a running Hermes never sees half an agent. Then this app asks Hermes to look at once; otherwise it notices only within half a minute.
 - **Task assignees are checked first.** Hermes accepts names that do not exist and then never runs the task.

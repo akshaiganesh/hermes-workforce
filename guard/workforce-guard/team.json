@@ -1,6 +1,11 @@
 {
   "main": "default",
   "specialists": ["scout", "qualifier", "writer"],
+  "permissions": {
+    "scout": {"web": true, "todo": false, "memory": true, "result": "leads"},
+    "qualifier": {"web": false, "todo": true, "memory": true, "result": "decisions"},
+    "writer": {"web": false, "todo": true, "memory": true, "result": "drafts"}
+  },
   "roles": {
     "default": "Plans the work, hands it out and reports to you",
     "scout": "finds companies and facts on the web",

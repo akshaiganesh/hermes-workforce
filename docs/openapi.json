@@ -322,6 +322,8 @@
                           "model",
                           "isDefault",
                           "role",
+                          "kind",
+                          "enabled",
                           "status",
                           "statusReason",
                           "activity",
@@ -348,6 +350,38 @@
                             "type": "string",
                             "description": "What it does in the workforce. Null: not part of it.",
                             "nullable": true
+                          },
+                          "kind": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "main"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "built_in"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "custom"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "outside"
+                                ]
+                              }
+                            ]
+                          },
+                          "enabled": {
+                            "type": "boolean",
+                            "description": "False: switched off. It gets no work and answers nowhere."
                           },
                           "status": {
                             "anyOf": [
@@ -379,6 +413,12 @@
                                 "type": "string",
                                 "enum": [
                                   "offline"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "disabled"
                                 ]
                               }
                             ]
@@ -420,6 +460,1158 @@
                           }
                         }
                       }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "summary": "Create a specialist. It gets exactly what is chosen here, and never a terminal, files or the right to give out work",
+        "tags": [
+          "Agents"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "name",
+                  "role",
+                  "instructions",
+                  "model",
+                  "web",
+                  "todo",
+                  "memory",
+                  "result",
+                  "maxSteps",
+                  "enabled",
+                  "requestId"
+                ],
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 64
+                  },
+                  "role": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 300,
+                    "description": "What it does, in a sentence. Main Hermes reads it when it hands out work."
+                  },
+                  "instructions": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 20000,
+                    "description": "How it should work. The rules of the team are added to it."
+                  },
+                  "model": {
+                    "description": "Null: the model Main Hermes uses now.",
+                    "type": "string",
+                    "maxLength": 200,
+                    "nullable": true
+                  },
+                  "web": {
+                    "type": "boolean",
+                    "description": "Search and read websites, through the guard."
+                  },
+                  "todo": {
+                    "type": "boolean",
+                    "description": "Plan with a to-do list."
+                  },
+                  "memory": {
+                    "type": "boolean",
+                    "description": "Keep notes of its own. Each one waits for approval."
+                  },
+                  "result": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "enum": [
+                          "leads"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "enum": [
+                          "decisions"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "enum": [
+                          "drafts"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "enum": [
+                          "findings"
+                        ]
+                      }
+                    ]
+                  },
+                  "maxSteps": {
+                    "type": "integer",
+                    "minimum": 5,
+                    "maximum": 30
+                  },
+                  "enabled": {
+                    "type": "boolean"
+                  },
+                  "requestId": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z0-9_-]{8,64}$",
+                    "description": "One per user action. Reuse it when retrying."
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "id",
+                    "name",
+                    "role",
+                    "kind",
+                    "enabled",
+                    "instructions",
+                    "model",
+                    "web",
+                    "todo",
+                    "memory",
+                    "result",
+                    "maxSteps",
+                    "allowed",
+                    "never",
+                    "editable",
+                    "permissionsFixed",
+                    "deletable",
+                    "why",
+                    "problems",
+                    "digest"
+                  ],
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "role": {
+                      "type": "string"
+                    },
+                    "kind": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "enum": [
+                            "main"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "built_in"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "custom"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "outside"
+                          ]
+                        }
+                      ]
+                    },
+                    "enabled": {
+                      "type": "boolean"
+                    },
+                    "instructions": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "model": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "web": {
+                      "type": "boolean"
+                    },
+                    "todo": {
+                      "type": "boolean"
+                    },
+                    "memory": {
+                      "type": "boolean"
+                    },
+                    "result": {
+                      "anyOf": [
+                        {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "enum": [
+                                "leads"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "decisions"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "drafts"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "findings"
+                              ]
+                            }
+                          ]
+                        },
+                        {
+                          "type": "object",
+                          "nullable": true,
+                          "enum": [
+                            null
+                          ]
+                        }
+                      ]
+                    },
+                    "maxSteps": {
+                      "type": "number",
+                      "nullable": true
+                    },
+                    "allowed": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "never": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "editable": {
+                      "type": "boolean"
+                    },
+                    "permissionsFixed": {
+                      "type": "boolean"
+                    },
+                    "deletable": {
+                      "type": "boolean"
+                    },
+                    "why": {
+                      "type": "string",
+                      "description": "Why something cannot be changed here.",
+                      "nullable": true
+                    },
+                    "problems": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "digest": {
+                      "type": "string",
+                      "description": "Fingerprint of the setup. Send it with a change."
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/agents/options": {
+      "get": {
+        "summary": "What a new agent can be given",
+        "tags": [
+          "Agents"
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "models",
+                    "mainModel",
+                    "canCreate",
+                    "why",
+                    "permissions",
+                    "results",
+                    "always",
+                    "never"
+                  ],
+                  "properties": {
+                    "models": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "mainModel": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "canCreate": {
+                      "type": "boolean"
+                    },
+                    "why": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "permissions": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "key",
+                          "label",
+                          "detail"
+                        ],
+                        "properties": {
+                          "key": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "web"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "todo"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "memory"
+                                ]
+                              }
+                            ]
+                          },
+                          "label": {
+                            "type": "string"
+                          },
+                          "detail": {
+                            "type": "string"
+                          }
+                        }
+                      }
+                    },
+                    "results": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "key",
+                          "label",
+                          "detail",
+                          "needsWeb"
+                        ],
+                        "properties": {
+                          "key": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "leads"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "decisions"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "drafts"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "findings"
+                                ]
+                              }
+                            ]
+                          },
+                          "label": {
+                            "type": "string"
+                          },
+                          "detail": {
+                            "type": "string"
+                          },
+                          "needsWeb": {
+                            "type": "boolean"
+                          }
+                        }
+                      }
+                    },
+                    "always": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "never": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/agents/{id}/setup": {
+      "get": {
+        "summary": "How an agent is set up, and what it may do",
+        "tags": [
+          "Agents"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            },
+            "in": "path",
+            "name": "id",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "id",
+                    "name",
+                    "role",
+                    "kind",
+                    "enabled",
+                    "instructions",
+                    "model",
+                    "web",
+                    "todo",
+                    "memory",
+                    "result",
+                    "maxSteps",
+                    "allowed",
+                    "never",
+                    "editable",
+                    "permissionsFixed",
+                    "deletable",
+                    "why",
+                    "problems",
+                    "digest"
+                  ],
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "role": {
+                      "type": "string"
+                    },
+                    "kind": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "enum": [
+                            "main"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "built_in"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "custom"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "outside"
+                          ]
+                        }
+                      ]
+                    },
+                    "enabled": {
+                      "type": "boolean"
+                    },
+                    "instructions": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "model": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "web": {
+                      "type": "boolean"
+                    },
+                    "todo": {
+                      "type": "boolean"
+                    },
+                    "memory": {
+                      "type": "boolean"
+                    },
+                    "result": {
+                      "anyOf": [
+                        {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "enum": [
+                                "leads"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "decisions"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "drafts"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "findings"
+                              ]
+                            }
+                          ]
+                        },
+                        {
+                          "type": "object",
+                          "nullable": true,
+                          "enum": [
+                            null
+                          ]
+                        }
+                      ]
+                    },
+                    "maxSteps": {
+                      "type": "number",
+                      "nullable": true
+                    },
+                    "allowed": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "never": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "editable": {
+                      "type": "boolean"
+                    },
+                    "permissionsFixed": {
+                      "type": "boolean"
+                    },
+                    "deletable": {
+                      "type": "boolean"
+                    },
+                    "why": {
+                      "type": "string",
+                      "description": "Why something cannot be changed here.",
+                      "nullable": true
+                    },
+                    "problems": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "digest": {
+                      "type": "string",
+                      "description": "Fingerprint of the setup. Send it with a change."
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/agents/{id}": {
+      "patch": {
+        "summary": "Change an agent of the team, as it was shown",
+        "tags": [
+          "Agents"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "digest"
+                ],
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 64
+                  },
+                  "role": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 300,
+                    "description": "What it does, in a sentence. Main Hermes reads it when it hands out work."
+                  },
+                  "instructions": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 20000,
+                    "description": "How it should work. The rules of the team are added to it."
+                  },
+                  "model": {
+                    "description": "Null: the model Main Hermes uses now.",
+                    "type": "string",
+                    "maxLength": 200,
+                    "nullable": true
+                  },
+                  "web": {
+                    "type": "boolean",
+                    "description": "Search and read websites, through the guard."
+                  },
+                  "todo": {
+                    "type": "boolean",
+                    "description": "Plan with a to-do list."
+                  },
+                  "memory": {
+                    "type": "boolean",
+                    "description": "Keep notes of its own. Each one waits for approval."
+                  },
+                  "result": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "enum": [
+                          "leads"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "enum": [
+                          "decisions"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "enum": [
+                          "drafts"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "enum": [
+                          "findings"
+                        ]
+                      }
+                    ]
+                  },
+                  "maxSteps": {
+                    "type": "integer",
+                    "minimum": 5,
+                    "maximum": 30
+                  },
+                  "digest": {
+                    "type": "string"
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            },
+            "in": "path",
+            "name": "id",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "id",
+                    "name",
+                    "role",
+                    "kind",
+                    "enabled",
+                    "instructions",
+                    "model",
+                    "web",
+                    "todo",
+                    "memory",
+                    "result",
+                    "maxSteps",
+                    "allowed",
+                    "never",
+                    "editable",
+                    "permissionsFixed",
+                    "deletable",
+                    "why",
+                    "problems",
+                    "digest"
+                  ],
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "role": {
+                      "type": "string"
+                    },
+                    "kind": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "enum": [
+                            "main"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "built_in"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "custom"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "outside"
+                          ]
+                        }
+                      ]
+                    },
+                    "enabled": {
+                      "type": "boolean"
+                    },
+                    "instructions": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "model": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "web": {
+                      "type": "boolean"
+                    },
+                    "todo": {
+                      "type": "boolean"
+                    },
+                    "memory": {
+                      "type": "boolean"
+                    },
+                    "result": {
+                      "anyOf": [
+                        {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "enum": [
+                                "leads"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "decisions"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "drafts"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "findings"
+                              ]
+                            }
+                          ]
+                        },
+                        {
+                          "type": "object",
+                          "nullable": true,
+                          "enum": [
+                            null
+                          ]
+                        }
+                      ]
+                    },
+                    "maxSteps": {
+                      "type": "number",
+                      "nullable": true
+                    },
+                    "allowed": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "never": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "editable": {
+                      "type": "boolean"
+                    },
+                    "permissionsFixed": {
+                      "type": "boolean"
+                    },
+                    "deletable": {
+                      "type": "boolean"
+                    },
+                    "why": {
+                      "type": "string",
+                      "description": "Why something cannot be changed here.",
+                      "nullable": true
+                    },
+                    "problems": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "digest": {
+                      "type": "string",
+                      "description": "Fingerprint of the setup. Send it with a change."
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "summary": "Delete an agent that was made here. A copy is kept on this computer",
+        "tags": [
+          "Agents"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            },
+            "in": "path",
+            "name": "id",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "ok"
+                  ],
+                  "properties": {
+                    "ok": {
+                      "type": "boolean"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/agents/{id}/enabled": {
+      "post": {
+        "summary": "Switch an agent on or off. Off: the guard refuses it everything, and its running work ends",
+        "tags": [
+          "Agents"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "enabled"
+                ],
+                "properties": {
+                  "enabled": {
+                    "type": "boolean"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            },
+            "in": "path",
+            "name": "id",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "id",
+                    "name",
+                    "role",
+                    "kind",
+                    "enabled",
+                    "instructions",
+                    "model",
+                    "web",
+                    "todo",
+                    "memory",
+                    "result",
+                    "maxSteps",
+                    "allowed",
+                    "never",
+                    "editable",
+                    "permissionsFixed",
+                    "deletable",
+                    "why",
+                    "problems",
+                    "digest"
+                  ],
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "role": {
+                      "type": "string"
+                    },
+                    "kind": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "enum": [
+                            "main"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "built_in"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "custom"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "outside"
+                          ]
+                        }
+                      ]
+                    },
+                    "enabled": {
+                      "type": "boolean"
+                    },
+                    "instructions": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "model": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "web": {
+                      "type": "boolean"
+                    },
+                    "todo": {
+                      "type": "boolean"
+                    },
+                    "memory": {
+                      "type": "boolean"
+                    },
+                    "result": {
+                      "anyOf": [
+                        {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "enum": [
+                                "leads"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "decisions"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "drafts"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "findings"
+                              ]
+                            }
+                          ]
+                        },
+                        {
+                          "type": "object",
+                          "nullable": true,
+                          "enum": [
+                            null
+                          ]
+                        }
+                      ]
+                    },
+                    "maxSteps": {
+                      "type": "number",
+                      "nullable": true
+                    },
+                    "allowed": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "never": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "editable": {
+                      "type": "boolean"
+                    },
+                    "permissionsFixed": {
+                      "type": "boolean"
+                    },
+                    "deletable": {
+                      "type": "boolean"
+                    },
+                    "why": {
+                      "type": "string",
+                      "description": "Why something cannot be changed here.",
+                      "nullable": true
+                    },
+                    "problems": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "digest": {
+                      "type": "string",
+                      "description": "Fingerprint of the setup. Send it with a change."
                     }
                   }
                 }
@@ -542,7 +1734,7 @@
                           },
                           "workforce": {
                             "type": "boolean",
-                            "description": "Main Hermes with workforce permissions: board, memory and knowledge tools only."
+                            "description": "Main Hermes can give work to the team here. It keeps all its own tools."
                           }
                         }
                       }
@@ -559,7 +1751,7 @@
         }
       },
       "post": {
-        "summary": "Start a conversation. With Main Hermes it always has workforce permissions, and needs a healthy guard",
+        "summary": "Start a conversation. With `workforce`, Main Hermes can give work to the team there: that needs a healthy guard. It keeps all its own tools either way",
         "tags": [
           "Conversations"
         ],
@@ -582,6 +1774,9 @@
                     "type": "string",
                     "minLength": 1,
                     "maxLength": 200
+                  },
+                  "workforce": {
+                    "type": "boolean"
                   }
                 }
               }
@@ -884,7 +2079,7 @@
                     },
                     "workforce": {
                       "type": "boolean",
-                      "description": "Main Hermes with workforce permissions: board, memory and knowledge tools only."
+                      "description": "Main Hermes can give work to the team here. It keeps all its own tools."
                     },
                     "readOnly": {
                       "type": "string",
@@ -1211,7 +2406,7 @@
                     },
                     "workforce": {
                       "type": "boolean",
-                      "description": "Main Hermes with workforce permissions: board, memory and knowledge tools only."
+                      "description": "Main Hermes can give work to the team here. It keeps all its own tools."
                     },
                     "readOnly": {
                       "type": "string",
@@ -3794,7 +4989,8 @@
                         "problems",
                         "leads",
                         "decisions",
-                        "drafts"
+                        "drafts",
+                        "findings"
                       ],
                       "properties": {
                         "summary": {
@@ -3869,6 +5065,28 @@
                               "outcome": {
                                 "type": "string",
                                 "nullable": true
+                              }
+                            }
+                          }
+                        },
+                        "findings": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "required": [
+                              "title",
+                              "text",
+                              "source"
+                            ],
+                            "properties": {
+                              "title": {
+                                "type": "string"
+                              },
+                              "text": {
+                                "type": "string"
+                              },
+                              "source": {
+                                "type": "string"
                               }
                             }
                           }
@@ -6093,6 +7311,12 @@
                   "enum": [
                     "outcome"
                   ]
+                },
+                {
+                  "type": "string",
+                  "enum": [
+                    "finding"
+                  ]
                 }
               ]
             },
@@ -6208,6 +7432,12 @@
                                 "type": "string",
                                 "enum": [
                                   "outcome"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "finding"
                                 ]
                               }
                             ]
@@ -6402,6 +7632,12 @@
                           "type": "string",
                           "enum": [
                             "outcome"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "finding"
                           ]
                         }
                       ]
@@ -7247,6 +8483,12 @@
                 {
                   "type": "string",
                   "enum": [
+                    "agents"
+                  ]
+                },
+                {
+                  "type": "string",
+                  "enum": [
                     "approvals"
                   ]
                 },
@@ -7327,6 +8569,12 @@
                                 "type": "string",
                                 "enum": [
                                   "groups"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "agents"
                                 ]
                               },
                               {

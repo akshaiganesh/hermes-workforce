@@ -14,7 +14,7 @@ import { until } from './until.ts'
 const run = promisify(execFile)
 export { openAi, PERSONAL, personalIn } from './team.ts'
 
-export interface LabOptions extends TeamOptions { env?: string; before?: (h: HermesSandbox) => void }
+export interface LabOptions extends TeamOptions { env?: string; /** Kept when the backend restarts. */ dataDir?: string; before?: (h: HermesSandbox) => void }
 
 export class Lab {
   readonly model = new ScriptedModel()
@@ -30,7 +30,7 @@ export class Lab {
     await this.hermes.startGateway()
     return this.startBackend()
   }
-  async startBackend(): Promise<this> { this.app = await startApp({ bin: this.hermes.bin, guarded: true }); this.live = await this.app.client.socket(); return this }
+  async startBackend(): Promise<this> { this.app = await startApp({ bin: this.hermes.bin, guarded: true, dataDir: this.o.dataDir }); this.live = await this.app.client.socket(); return this }
 
   get api() { return this.app.client }
   guard(agent: string) { return guardOf(this.hermes.hermesHome, agent) }
@@ -43,7 +43,8 @@ export class Lab {
   /** Milliseconds until the backend says it is unhealthy with this code. */
   async noticed(code: string, ms = 20_000): Promise<number> { const from = Date.now(); await until(async () => (await this.security()).problems.some((p: any) => p.code === code), ms); return Date.now() - from }
 
-  async chat(agent: string = TEAM.main): Promise<string> { const c = await this.api.post(`/api/agents/${agent}/conversations`, { requestId: id() }); await this.live.watch(agent, c.id); return c.id }
+  /** With Main Hermes, a chat for the team unless told otherwise. */
+  async chat(agent: string = TEAM.main, workforce = agent === TEAM.main): Promise<string> { const c = await this.api.post(`/api/agents/${agent}/conversations`, { requestId: id(), ...(workforce ? { workforce } : {}) }); await this.live.watch(agent, c.id); return c.id }
   /** Sends and waits for the end of that very turn: Hermes may wake Main Hermes in the same chat at any time. */
   async say(conversation: string, text: string, agent: string = TEAM.main, attachmentIds: string[] = []): Promise<void> {
     const requestId = id(), events = () => this.live.in(conversation)

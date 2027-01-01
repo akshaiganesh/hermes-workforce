@@ -18,7 +18,7 @@ gateway: {multiplex_profiles: true}
 `
 export const openAi = (url: string) => `model: {default: fake-model, provider: fake, context_length: 131072}
 providers:
-  fake: {name: Fake, base_url: "${url}/v1", api_key: not-a-secret, api_mode: chat_completions, models: [fake-model]}
+  fake: {name: Fake, base_url: "${url}/v1", api_mode: chat_completions, models: [fake-model]}
 `
 const TEST_ONLY = 'security: {allow_lazy_installs: false, allow_private_urls: true}\ntelemetry:\n  shared_metrics: {enabled: false, send: false}\n'
 

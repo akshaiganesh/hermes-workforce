@@ -24,6 +24,8 @@ test('an event reloads only the lists it can have changed', () => {
     [{ type: 'decision.settled', id: 'd' }, [keys.decisions]],
     [{ type: 'memory.changed' }, [keys.memory]],
     [{ type: 'activity', item: {} as never }, [keys.activity]],
+    [{ type: 'activity', item: { kind: 'agent.changed' } as never }, [keys.activity, keys.setup, keys.memory]],
+    [{ type: 'security', state: {} as never }, [keys.audit, keys.setup]],
     [{ type: 'status', hermes: 'connected' }, []],
     [{ type: 'conversation.event', agentId: 'scout', conversationId: 'c', event: { kind: 'text', text: 'x' } }, []],
   ]
@@ -45,7 +47,7 @@ test('agents and the security state arrive whole, so nothing is asked for', () =
   hears({ type: 'agents.changed', agents }, { type: 'security', state }); vi.runAllTimers()
   expect(client.getQueryData(keys.agents)).toBe(agents)
   expect(client.getQueryData(keys.security)).toBe(state)
-  expect(asked).toEqual([JSON.stringify(keys.audit)]) // the guard's log is not sent
+  expect(asked).toEqual([JSON.stringify(keys.audit), JSON.stringify(keys.setup)]) // the guard's log is not sent
 })
 
 test('nothing is reloaded after it has stopped', () => {

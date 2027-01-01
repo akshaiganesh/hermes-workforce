@@ -30,7 +30,7 @@ export class Crew {
     this.tasks.outcomeOf = (task, draft) => this.memories.outcomeOf(task, draft)
     this.workforce = new Workforce(this.monitor, this.tasks, this.groups, this.chats, this.activity, { proofMs: 100 })
     const r = this.hermes.replies; let next = 0
-    r['profiles.list'] = () => ({ profiles: [TEAM.main, ...TEAM.specialists, 'other'].map(name => ({ name })) }); r['session.create'] = () => ({ session_id: `chat-${++next}` }); r['session.resume'] = () => SNAPSHOT; r['session.list'] = () => ({ sessions: [] })
+    r['profiles.list'] = () => ({ profiles: [...this.hermes.agents, 'other'].map(name => ({ name })) }); r['session.create'] = () => ({ session_id: `chat-${++next}` }); r['session.resume'] = () => SNAPSHOT; r['session.list'] = () => ({ sessions: [] })
     r[`GET ${BOARD}/board`] = () => ({ columns: [{ name: 'x', tasks: [...this.rows.values()].filter(t => t.status !== 'archived') }] }); r[`GET ${BOARD}/board?include_archived=true`] = () => ({ columns: [{ name: 'x', tasks: [...this.rows.values()] }] })
   }
   /** Puts a task on the pretend board. PATCH changes it. */
@@ -43,6 +43,7 @@ export class Crew {
   }
   moves() { return this.hermes.called(`PATCH ${BOARD}`).map(c => `${c.method.split('/').at(-1)}:${c.params.status}`) }
   sql(query: string, ...args: unknown[]): any[] { const d = new Database(join(this.home.path, 'workforce/guard.db')); try { const s = d.prepare(query); return s.reader ? s.all(...args) : [s.run(...args)] } finally { d.close() } }
+  knowledge(query: string, ...args: unknown[]): any[] { const d = new Database(join(this.home.path, 'workforce/knowledge.db')); try { const s = d.prepare(query); return s.reader ? s.all(...args) : [s.run(...args)] } finally { d.close() } }
   breakGuard() { this.hermes.answer = () => { throw new Error('gone') } }
   stop() { this.workforce.stop(); this.monitor.stop(); this.memories.stop(); this.chats.stop(); this.groups.stop(); this.tasks.stop(); for (const d of this.opened) d.close(); this.home.remove() }
 }

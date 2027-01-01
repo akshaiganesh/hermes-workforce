@@ -27,3 +27,6 @@ test('Hermes is gone: everyone is offline, from what was known before', async ()
 test('changes are announced once they settle, and only real ones', async () => {
   const heard: any[] = []; status.on('changed', a => heard.push(a)); await status.list(); crew.task('t_1', { status: 'running' }); for (let n = 0; n < 5; n++) crew.tasks.changed(['t_1']); await until(() => heard.length); await new Promise(r => setTimeout(r, 400)); crew.tasks.changed(['t_1']); await new Promise(r => setTimeout(r, 400)); expect(heard).toHaveLength(1)
 })
+test('a device that looks at the list just before the news goes out does not keep the others from hearing it', async () => {
+  const heard: any[] = []; status.on('changed', a => heard.push(a)); crew.task('t_1', { status: 'running' }); crew.tasks.changed(['t_1']); await status.list(); await until(() => heard.length, 2000); expect(heard[0].find((a: any) => a.id === 'scout')).toMatchObject({ status: 'busy' })
+})

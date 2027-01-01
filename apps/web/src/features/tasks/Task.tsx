@@ -17,7 +17,7 @@ import { Notice } from '../../ui/Notice.tsx'
 import { Facts, Page, Row, Rows, Section } from '../../ui/Page.tsx'
 import { Time } from '../../ui/Time.tsx'
 
-const useSpecialists = () => (useAgents().data ?? []).filter(a => a.role !== null && !a.isDefault).map(a => ({ value: a.id, name: a.role ? `${a.name}: ${a.role}` : a.name }))
+const useSpecialists = () => (useAgents().data ?? []).filter(a => a.role !== null && !a.isDefault && a.enabled).map(a => ({ value: a.id, name: a.role ? `${a.name}: ${a.role}` : a.name }))
 
 /** Written by the user, so writing it is the approval of its text. `?after=` makes it a follow-up that reads that task's result. */
 export function NewTaskPage() {
@@ -108,6 +108,7 @@ function Result({ task: t }: { task: TaskDetail }) {
       {r.problems.length > 0 && <><h3>Problems</h3><ul>{r.problems.map((p, i) => <li key={i}>{p}</li>)}</ul></>}
       {r.leads.length > 0 && <><h3>Leads</h3><Rows label="Leads">{r.leads.map((l, i) => <li key={i}><strong>{l.name}</strong> <Source url={l.url} /><p>{l.evidence}</p></li>)}</Rows></>}
       {r.decisions.length > 0 && <><h3>Decisions</h3><Rows label="Decisions">{r.decisions.map((d, i) => <li key={i}><strong>{d.name}</strong>: {d.verdict}<p>{d.reason}</p></li>)}</Rows></>}
+      {r.findings.length > 0 && <><h3>Findings</h3><Rows label="Findings">{r.findings.map((f, i) => <li key={i}><strong>{f.title}</strong> {f.source && <Source url={f.source} />}<p>{f.text}</p></li>)}</Rows></>}
       {r.drafts.length > 0 && <><h3>Drafts</h3><p className="quiet">Nothing is sent. Copy a text, send it yourself, then note what came of it.</p><Rows label="Drafts">{r.drafts.map(d => <Draft key={d.name} taskId={t.id} draft={d} />)}</Rows></>}
     </Section>
   )
@@ -124,7 +125,7 @@ function Draft({ taskId, draft: d }: { taskId: string; draft: NonNullable<TaskDe
       <Row><Button aria-label={`Copy the text for ${d.name}`} onClick={() => void navigator.clipboard.writeText(d.text).then(() => setCopied(true), () => setCopied(false))}>Copy</Button><span role="status" className="quiet">{copied === null ? '' : copied ? 'Copied' : 'The browser did not allow copying. Select the text instead.'}</span></Row>
       {d.outcome && <p>Outcome: {d.outcome}</p>}
       <form onSubmit={e => { e.preventDefault(); if (text.trim() && !save.isPending) save.mutate(text.trim(), { onSuccess: () => setText('') }) }}>
-        <Field label={d.outcome ? 'New outcome' : 'What came of it?'} maxLength={4000} value={text} onChange={e => setText(e.target.value)} hint="The writer remembers it for later drafts." />
+        <Field label={d.outcome ? 'New outcome' : 'What came of it?'} maxLength={4000} value={text} onChange={e => setText(e.target.value)} hint="The agent that wrote it remembers it for later drafts." />
         {save.error && <Notice kind="error">{errorText(save.error)}</Notice>}
         <Button type="submit" disabled={!text.trim() || save.isPending}>Save outcome</Button>
       </form>

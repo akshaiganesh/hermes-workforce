@@ -33,9 +33,8 @@ interface Events {
 }
 
 const CLIENT = { name: 'hermes-workforce' }
-/** Main Hermes in this app: the same identity and memory as in Telegram, with these tools only. The guard checks each call as well. */
-const WORKFORCE = { toolsets: ['kanban', 'todo', 'clarify', 'memory', 'workforce'] }
-const ELSEWHERE = 'This chat was started outside the app, where Main Hermes has all its tools. Continue it there, or start a new chat here.'
+/** What Main Hermes has in a chat for the team on top of everything it has anyway: the task board and the team's knowledge. */
+const FOR_THE_TEAM = ['kanban', 'workforce']
 const CLOSED = "This chat was closed because the guard's records were reset. Start a new one."
 const IDLE_MS = 10 * 60_000
 /** Conversations started by a person at a local screen. Telegram and scheduled runs are left alone. */
@@ -103,34 +102,37 @@ export class Conversations extends EventEmitter<Events> {
     }
   }
 
-  /** Where this Hermes has the guard, every chat of Main Hermes in this app has the workforce's limits. It is registered before
-   *  anything is said in it, because Hermes itself cannot tell this app from its own desktop app. */
-  async create(agentId: string, requestId: string, about: { title?: string; goal?: string; groupId?: string } = {}): Promise<ConversationState> {
+  /** In a chat for the team (`workforce`) Main Hermes can also give work to specialists. Its own tools stay the same as in every
+   *  chat; the guard checks the team's tasks. It is registered before anything is said, because Hermes cannot tell it from others. */
+  async create(agentId: string, requestId: string, { workforce = false, ...about }: { title?: string; goal?: string; groupId?: string; workforce?: boolean } = {}): Promise<ConversationState> {
     await this.agents.require(agentId)
-    const workforce = agentId === TEAM.main && this.security.guarded(), { title } = about
+    const { title } = about
+    if (workforce && agentId !== TEAM.main) throw new AppError('not_the_leader', 400, 'Only Main Hermes gives work to the team.')
     if (workforce) await this.security.require()
     // Never pass the title here: Hermes would return an existing conversation that has it instead of a new one.
     // Hermes adds the instruction files of a chat's working folder, by default the user's home. A specialist gets its own folder instead.
-    const place = this.security.guarded() && TEAM.specialists.includes(agentId) ? { cwd: homeOf(this.hermes.home!, agentId), cwd_explicit: true } : {}
-    const { session_id: id } = await this.hermes.request<any>('session.create', { profile: agentId, source: 'gui', client: CLIENT, request_id: requestId, ...place, ...(workforce ? WORKFORCE : {}) }, 45_000)
+    const place = this.security.members().some(m => m.id === agentId) ? { cwd: homeOf(this.hermes.home!, agentId), cwd_explicit: true } : {}
+    const { session_id: id } = await this.hermes.request<any>('session.create', { profile: agentId, source: 'gui', client: CLIENT, request_id: requestId, ...place, ...(workforce ? { toolsets: await this.teamTools() } : {}) }, 45_000)
     if (workforce) this.security.addChat(agentId, id, about)
     if (title) await this.rename(agentId, id, requestId, title)
     this.emit('changed', agentId)
     return this.state(agentId, id)
   }
 
+  /** Hermes takes a whole list of toolsets or none, so this names the ones Main Hermes has now and adds the team's. */
+  private async teamTools(): Promise<string[]> {
+    const { toolsets } = await this.hermes.request<{ toolsets: { name: string; enabled: boolean }[] }>('toolsets.list')
+    return [...new Set([...(toolsets ?? []).filter(t => t.enabled).map(t => t.name), ...FOR_THE_TEAM])]
+  }
+
   async state(agentId: string, id: string): Promise<ConversationState> { return this.describe(await this.follow(agentId, id)) }
 
   describe(c: Followed): ConversationState {
     const mine = new Set(c.decisions.values())
-    return { id: c.id, agentId: c.agentId, workforce: this.security.isWorkforceChat(c.id), readOnly: this.readOnly(c.agentId, c.id), running: c.running, live: c.live && { ...c.live, tools: [...c.live.tools] }, queued: c.queued, lost: c.lost.map(({ requestId, text }) => ({ requestId, text })), decisions: this.decisions.list().filter(d => mine.has(d.id)) }
+    return { id: c.id, agentId: c.agentId, workforce: this.security.isWorkforceChat(c.id), readOnly: this.readOnly(c.id), running: c.running, live: c.live && { ...c.live, tools: [...c.live.tools] }, queued: c.queued, lost: c.lost.map(({ requestId, text }) => ({ requestId, text })), decisions: this.decisions.list().filter(d => mine.has(d.id)) }
   }
 
-  /** Main Hermes's chats from Telegram, the terminal or the desktop app have all its tools, so this app only shows them. */
-  private readOnly(agentId: string, id: string): string | null {
-    if (agentId !== TEAM.main || !this.security.guarded() || this.security.isWorkforceChat(id)) return null
-    return this.security.chat(id) ? CLOSED : ELSEWHERE
-  }
+  private readOnly(id: string): string | null { return this.security.chat(id) && !this.security.isWorkforceChat(id) ? CLOSED : null }
 
   async messages(agentId: string, id: string, { limit, before }: { limit: number; before?: string }): Promise<MessagePage> {
     await this.agents.require(agentId)
@@ -141,7 +143,6 @@ export class Conversations extends EventEmitter<Events> {
   /** `requestId` makes this exactly-once: Hermes answers a repeat with the original admission. */
   async send(agentId: string, id: string, message: { requestId: string; text: string; images: { path: string; mime: string }[] }): Promise<void> {
     await this.security.requireChat(id)
-    if (this.readOnly(agentId, id)) throw new AppError('chat_elsewhere', 409, ELSEWHERE)
     await this.act(agentId, id, c => { if (c.lost.length) throw new AppError('chat_cut_off', 409, CUT_OFF); return this.hermes.request('prompt.submit', {
       profile: agentId, session_id: id, text: message.text, input_id: message.requestId, ...(message.images.length ? { attachments: message.images } : {}),
     }) })

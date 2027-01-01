@@ -18,7 +18,7 @@ import { Pages } from '../../ui/Pages.tsx'
 import { Time } from '../../ui/Time.tsx'
 
 const MAX_ENTRY = 500 // what an agent may save at once; longer texts crowd out the rest
-const KINDS: Record<Memory['kind'], string> = { note: 'Note', profile: 'About you', fact: 'Fact', rule: 'Rule', search: 'Search', page: 'Page', lead: 'Lead', decision: 'Decision', draft: 'Draft', outcome: 'Outcome' }
+const KINDS: Record<Memory['kind'], string> = { note: 'Note', profile: 'About you', fact: 'Fact', rule: 'Rule', search: 'Search', page: 'Page', lead: 'Lead', decision: 'Decision', draft: 'Draft', outcome: 'Outcome', finding: 'Finding' }
 const useOwner = () => { const name = useAgentName(); return (owner: string) => owner === SHARED ? 'Shared knowledge' : name(owner) }
 
 /** Hermes refuses new entries when an agent's notes are full. */
@@ -49,7 +49,7 @@ const ABOUT = (owner: string) => owner === SHARED ? 'What the whole team reads. 
 export function MemoryPage() {
   const owner = useParams().owner!, title = useOwner()(owner), [params, set] = useSearchParams(), kind = params.get('kind') ?? '', [search, setSearch] = useState('')
   const list = useMemories(owner, { search: useDeferredValue(search.trim()), kind }), [adding, add] = useState(false), place = useMemoryPlaces().data?.find(p => p.owner === owner)
-  const kinds: Memory['kind'][] = owner === SHARED ? ['fact', 'rule'] : owner === 'default' ? ['note', 'profile'] : owner === 'scout' ? ['note', 'search', 'page', 'lead'] : owner === 'qualifier' ? ['note', 'decision'] : ['note', 'draft', 'outcome']
+  const kinds: Memory['kind'][] = owner === SHARED ? ['fact', 'rule'] : owner === 'default' ? ['note', 'profile'] : owner === 'scout' ? ['note', 'search', 'page', 'lead'] : owner === 'qualifier' ? ['note', 'decision'] : owner === 'writer' ? ['note', 'draft', 'outcome'] : ['note', 'finding', 'lead', 'decision', 'draft', 'outcome', 'search', 'page']
   return (
     <Page title={title} actions={owner === SHARED && <Button kind="primary" onClick={() => add(true)}>Add knowledge</Button>}>
       <p>{ABOUT(owner)} <Link to="/memory">All memories</Link></p>

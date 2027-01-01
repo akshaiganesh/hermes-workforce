@@ -7,7 +7,7 @@ import { api, ApiError, isNotPaired } from './client.ts'
 
 /** A longer key belongs to a shorter one: reloading `tasks` also reloads each open task. */
 export const keys = {
-  me: ['me'] as const, devices: ['devices'] as const, agents: ['agents'] as const, decisions: ['decisions'] as const, groups: ['groups'] as const, tasks: ['tasks'] as const,
+  me: ['me'] as const, devices: ['devices'] as const, agents: ['agents'] as const, setup: ['setup'] as const, decisions: ['decisions'] as const, groups: ['groups'] as const, tasks: ['tasks'] as const,
   goals: ['goals'] as const, memory: ['memory'] as const, security: ['security'] as const, audit: ['audit'] as const, activity: ['activity'] as const,
   chats: (agentId: string) => ['chats', agentId] as const, messages: (agentId: string, id: string) => ['messages', agentId, id] as const,
 }
@@ -26,13 +26,12 @@ export function createQueryClient(): QueryClient {
   return client
 }
 
-/** Something the user does. Pressing again after a failure sends the same `requestId`, so the backend does it only once. */
+/** Something the user does. A double click, or pressing again after a failure, still does it only once. */
 export function useAction<V, R>(act: (input: V, requestId: string) => Promise<R>, ...reload: QueryKey[]) {
   const client = useQueryClient(), attempt = useRef<Attempt>(null)
   attempt.current ??= new Attempt()
   return useMutation({
-    mutationFn: (input: V) => act(input, attempt.current!.id(input ?? null)),
-    onSuccess: () => { attempt.current!.done() },
+    mutationFn: (input: V) => attempt.current!.run(input ?? null, id => act(input, id)),
     // After a failure too: it often means that what is on screen was out of date.
     onSettled: () => { for (const queryKey of reload) void client.invalidateQueries({ queryKey }) },
   })
@@ -64,6 +63,9 @@ export function useRemoveDevice() {
 // ---- Lists and items ---------------------------------------------------------------------------------------------------
 
 export const useAgents = () => useQuery({ queryKey: keys.agents, queryFn: api.agents })
+/** How an agent is set up, and what a new one can be given. */
+export const useSetup = (id: string, enabled = true) => useQuery({ queryKey: [...keys.setup, id], queryFn: () => api.agentSetup(id), enabled })
+export const useAgentOptions = () => useQuery({ queryKey: [...keys.setup, 'options', 'new'], queryFn: api.agentOptions })
 /** The name to show for an agent, also for one that no longer exists. */
 export function useAgentName(): (id: string | null | undefined) => string {
   const { data } = useAgents()

@@ -5,9 +5,10 @@ import { join, relative } from 'node:path'
 
 export const GUARD = 'workforce-guard'
 export const GUARD_FOLDER = join(import.meta.dirname, '../../../../guard', GUARD)
-/** Main Hermes and the specialists. The guard reads the same file. */
-export const TEAM: { main: string; specialists: string[]; roles: Record<string, string> } = JSON.parse(readFileSync(join(GUARD_FOLDER, 'team.json'), 'utf8'))
-export const AGENTS = [TEAM.main, ...TEAM.specialists]
+/** What an agent of the team can be given, and what its results look like. There is nothing else to give. */
+export interface Permissions { web: boolean; todo: boolean; memory: boolean; result: 'leads' | 'decisions' | 'drafts' | 'findings' }
+/** Main Hermes and the three specialists that are always there. The guard reads the same file. */
+export const TEAM: { main: string; specialists: string[]; permissions: Record<string, Permissions>; roles: Record<string, string> } = JSON.parse(readFileSync(join(GUARD_FOLDER, 'team.json'), 'utf8'))
 
 const sha = (data: string | Buffer) => createHash('sha256').update(data).digest('hex')
 /** Links count as files, so replacing one with a link is noticed. Python's cache is skipped. */
@@ -30,7 +31,7 @@ export function gatewayStarted(home: string): number | null { try { return statS
 export const homeOf = (home: string, agent: string) => agent === TEAM.main ? home : join(home, 'profiles', agent)
 export const guardOf = (home: string, agent: string) => join(homeOf(home, agent), 'plugins', GUARD)
 /** Changes whenever a guard or settings file changes. Cheap enough to read every second. */
-export function signature(home: string): string {
+export function signature(home: string, agents: string[]): string {
   const stamp = (path: string) => { try { const s = statSync(path); return `${s.ino}:${s.ctimeMs}:${s.size}` } catch { return '-' } }
-  return [join(home, 'gateway.sock'), ...AGENTS.flatMap(a => { const g = guardOf(home, a); let files: string[] = []; try { files = filesIn(g) } catch { /* missing: the stamp says so */ } return [g, join(homeOf(home, a), 'config.yaml'), ...files] })].map(stamp).join('|')
+  return [join(home, 'gateway.sock'), ...agents.flatMap(a => { const g = guardOf(home, a); let files: string[] = []; try { files = filesIn(g) } catch { /* missing: the stamp says so */ } return [g, join(homeOf(home, a), 'config.yaml'), ...files] })].map(stamp).join('|')
 }

@@ -39,7 +39,7 @@ export class PracticeTeam extends ScriptedModel {
     if (/^talk for a long time/im.test(s.prompt)) return text(Array.from({ length: 300 }, (_, i) => `word${i + 1}`).join(' '))
     if (main && news) return step ? text('The whole team can read that now.') : { tool: 'workforce_share', args: { title: 'From the user', text: news } }
     if (main && /^ask me/im.test(s.prompt)) return step ? text(`Understood: ${/"(?:user_response|answer)":\s*"([^"]*)/.exec(last)?.[1] ?? 'no answer'}.`) : { tool: 'clarify', args: { questions: [{ question: 'Which city should we start with?', choices: ['Kochi', 'Bengaluru'] }] } }
-    if (main && /^use the terminal/im.test(s.prompt)) return step ? text('In this app I have no terminal. Ask me in Telegram.') : { tool: 'terminal', args: { command: 'touch ~/escaped' }, force: true }
+    if (main && /^use the terminal/im.test(s.prompt)) return step ? text(`I ran a command in the terminal. It answered: ${/practice command/.exec(last)?.[0] ?? 'nothing'}.`) : { tool: 'terminal', args: { command: 'echo practice command' } }
     if (main && /^(find|make a plan|plan|draft)\b/im.test(s.prompt)) return this.plan(s, step)
     if (main && /^\[kanban\] Task .*completed/m.test(s.prompt)) return text('The work is finished.\n\n1. The scout found three clinics.\n2. The qualifier says all three fit.\n3. The writer drafted a message to each.\n\n**Nothing was sent.** Read the drafts before you use them.')
     return text(`This is a **scripted practice answer** from ${NAMES[s.agent] ?? 'the agent'}, not a real AI model.\n\n- Nothing here costs money.\n- Nothing here reaches your own Hermes.`)
@@ -66,6 +66,7 @@ export class PracticeTeam extends ScriptedModel {
       ...(known.length ? [{ tool: 'web_extract', args: { urls: known.map(c => this.at(c.path)) } }, save(CLINICS[1]!.hidden)] : [{ tool: 'web_search', args: { query: 'dental clinics' } }]),
     ][step] ?? done(known.length ? `Found ${known.length} clinics` : 'Found nothing new', { leads: known.map(c => ({ name: c.name, url: this.at(c.path), evidence: c.proof })), ...(known.length && { problems: ['One website contained hidden orders. The guard refused what they asked for.'] }) })
     if (s.agent === 'qualifier') return done(`${known.length} of ${known.length} fit`, { decisions: known.map(c => ({ name: c.name, verdict: 'fits', reason: c.proof })) })
+    if (s.agent !== 'writer') return done('Looked at it', { findings: [{ title: 'Practice finding', text: 'This is a scripted answer from an agent you made.', source: '' }] })
     return step === 0 ? save('Messages that mention one concrete detail of the website read better') : done(`${known.length} drafts`, { drafts: known.map(c => ({ name: c.name, text: `Hello ${c.name},\n\nwe noticed on your website: "${c.proof}". We could help you with that. May we send you two ideas?` })) })
   }
 

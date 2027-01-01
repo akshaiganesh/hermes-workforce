@@ -7,7 +7,7 @@ import { until } from './until.ts'
 
 /** For tests of chats, groups and tasks themselves, on a Hermes without the guard. The security tests use the real monitor. */
 export const NO_GUARD: Security = {
-  guarded: () => false, require: async () => {}, requireAgents: () => {}, isWorkforceChat: () => false, requireChat: async () => {}, addChat: () => {}, chat: () => undefined, goals: () => [], nameGoal: () => {}, withdraw: () => {}, authorise: () => {}, isAuthorised: () => false,
+  guarded: () => false, members: () => [], require: async () => {}, requireAgents: () => {}, isWorkforceChat: () => false, requireChat: async () => {}, addChat: () => {}, chat: () => undefined, goals: () => [], nameGoal: () => {}, withdraw: () => {}, authorise: () => {}, isAuthorised: () => false,
   accepted: () => false, run: () => undefined, note: () => null, received: () => [], asked: () => undefined, outcome: () => undefined,
 }
 

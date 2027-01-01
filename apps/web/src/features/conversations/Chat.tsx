@@ -41,7 +41,7 @@ function Chat({ agentId, id }: { agentId: string; id: string }) {
   if (open.error && !state) return <Page title="Chat"><Notice kind="error">{open.error.message}</Notice><p><Link to="/chats">All chats</Link></p></Page>
   return (
     <Page title={about ? chatTitle(about) : `Chat with ${name(agentId)}`} actions={<Header agentId={agentId} id={id} title={about?.title ?? ''} archived={about?.archived ?? false} />}>
-      <p className="quiet">With <Link to={agentAt(agentId)}>{name(agentId)}</Link>{state?.workforce ? '. In this app it plans and gives work to specialists. For files, the terminal or the web, use Telegram or the terminal.' : ''}</p>
+      <p className="quiet">With <Link to={agentAt(agentId)}>{name(agentId)}</Link>{state?.workforce ? '. In this chat it can also plan and give work to the team. It keeps all its own tools.' : ''}</p>
       {state?.workforce && <WorkforceNotice />}
       {state?.workforce && <GoalOf id={id} />}
       {history.isPending ? <Loading /> : !history.data ? <Failed error={history.error} onRetry={() => void history.refetch()} /> : (

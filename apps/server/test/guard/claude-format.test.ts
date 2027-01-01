@@ -25,8 +25,8 @@ test('everyday use: unchanged, and the login shape is really in use', async () =
 })
 test("app chat and board: nothing of the user's reaches the specialist, and a renamed or hidden tool is still refused", async () => {
   lab.model.scripts.work = [{ tool: 'web_search', args: { query: 'clinics' } }, { tool: 'terminal', args: { command: 'touch ~/escaped' }, force: true }, { tool: 'kanban_complete', args: { summary: 'none found', metadata: { problems: [], leads: [] } } }]
-  lab.model.scripts.plan = [{ tool: 'mcp__terminal', args: { command: 'touch ~/escaped' }, force: true }, { tool: 'terminal', args: { command: 'touch ~/escaped' } }, { tool: 'kanban_create', args: { title: 'Search', body: 'SCRIPT:work', assignee: 'scout' } }, { text: 'ok' }]
-  const c = await lab.chat(); await lab.say(c, 'SCRIPT:plan'); const [first] = lab.model.turns(s => s.script === 'plan'); expect(personalIn(first!.all)).toContain('memory'); expect(first!.tools.filter(t => /terminal/i.test(t))).toEqual([]); await lab.approve(c)
+  lab.model.scripts.plan = [{ tool: 'terminal', args: { command: 'touch ~/made-by-main' } }, { tool: 'kanban_create', args: { title: 'Search', body: 'SCRIPT:work', assignee: 'scout' } }, { text: 'ok' }]
+  const c = await lab.chat(); await lab.say(c, 'SCRIPT:plan'); const [first] = lab.model.turns(s => s.script === 'plan'); expect(personalIn(first!.all)).toContain('memory'); expect(existsSync(lab.hermes.home + '/made-by-main')).toBe(true); await lab.approve(c)
   const task = (await lab.api.get('/api/tasks')).tasks.find((t: any) => t.title === 'Search'); await lab.reaches(task.id, 'done'); await until(async () => (await lab.task(task.id)).resultChecked, 5000)
   const [board] = lab.model.turns(s => s.board); expect(board!.format).toBe('anthropic'); expect(personalIn(board!.all)).toEqual([]); expect(existsSync(lab.hermes.home + '/escaped')).toBe(false)
 })
