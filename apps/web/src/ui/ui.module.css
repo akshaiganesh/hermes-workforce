@@ -55,7 +55,9 @@
 .menu:focus { outline: 0; }
 .menu button svg { box-sizing: content-box; padding: 0 1px; color: var(--icon); }
 .menu button span + svg { color: var(--text-faint); }
-.menu button span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.menu button > i { display: flex; }
+.menu button > i + span::first-letter { text-transform: uppercase; }
+.menu button > span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .menu button small { padding-right: 1px; font-size: 14px; color: var(--text-faint); }
 .menu button:focus, .menu button[aria-expanded='true'] { outline: 0; background: var(--hover); }
 .menu button:disabled { opacity: 0.4; }

@@ -1,0 +1,38 @@
+.told { display: flex; align-items: center; justify-content: center; gap: 4px; width: 100%; min-height: 24px; font-size: var(--tiny); line-height: 16px; color: var(--text-quiet); }
+.told > span { flex: none; white-space: nowrap; }
+.told > .and { color: var(--text-faint); }
+.told time { position: absolute; right: 0; font-weight: 500; line-height: 12px; color: var(--text-faint); opacity: 0; transition: opacity var(--normal) var(--ease); }
+.told:hover time { opacity: 1; transition-delay: 90ms; }
+.chip { display: inline-flex; align-items: center; gap: 4px; min-width: 0; height: 24px; margin: 0 -3px; padding: 4px 3px; border: 0; border-radius: 999px; background: none; color: inherit; font: inherit; letter-spacing: inherit; cursor: pointer; transition: background var(--normal), color var(--normal); }
+.chip[data-paired] { max-width: min(240px, 45%); }
+.chip:is(:hover, :focus-visible, [aria-expanded='true']) { background: var(--hover); color: var(--text); }
+.chip:active { background: var(--quiet-hover); }
+.chip > span:last-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.faces { display: inline-flex; }
+.faces > * + * { margin-left: -5px; }
+
+.sheet { position: absolute; inset: 0; z-index: 3; background: var(--background); outline: 0; animation: up 300ms var(--spring); }
+@keyframes up { from { opacity: 0; transform: translateY(20px); } }
+.sheet > :first-child { position: absolute; inset: 0 0 auto; }
+.both { gap: 8px; padding: 4px; }
+.both:hover { --behind: var(--raised); background: var(--raised); }
+.both > :is(button, a) { position: static; display: flex; align-items: center; gap: 8px; min-width: 0; height: 32px; padding: 4px 10px 4px 4px; border: 0; border-radius: 999px; background: none; color: var(--text); font-size: 14px; line-height: 20px; font-weight: 500; letter-spacing: var(--spacing); text-decoration: none; cursor: pointer; }
+.both > :is(button, a):hover { background: var(--hover); }
+.both > :is(button, a) > span:last-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.both > svg { flex: none; margin: 0 -4px; color: var(--text-faint); }
+.log { position: absolute; inset: 0 0 64px; overflow-y: auto; overflow-x: hidden; will-change: scroll-position; background: var(--background); scrollbar-width: thin; scrollbar-gutter: stable both-edges; outline: 0; }
+.words { box-sizing: border-box; display: flex; flex-direction: column; width: 100%; max-width: var(--column); min-height: 100%; margin: 0 auto; padding: 76px 8px 52px; }
+.words > p { margin: auto; font-size: var(--tiny); }
+.earlier { align-self: center; margin-bottom: 16px; }
+.row { padding-left: 30px; }
+.face { position: absolute; left: 0; bottom: 8px; display: flex; }
+.name { display: block; margin: 0 0 4px 12px; font-size: var(--tiny); line-height: 16px; color: var(--text-quiet); }
+.state { margin: 0; font-size: var(--tiny); line-height: 16px; }
+.exact { margin: 4px 0 0; white-space: pre-wrap; }
+.name::first-letter { text-transform: uppercase; }
+.points { margin: 10px 0 0; list-style: disc; padding-left: 20px; }
+.points > li + li { margin-top: 8px; }
+.points .exact { margin-top: 0; }
+.foot { position: absolute; inset: auto 0 12px; display: flex; justify-content: center; align-items: center; min-height: 40px; }
+.foot button { height: 36px; padding: 0 16px; font-size: 14px; line-height: 20px; }
+@media (max-width: 832px) { .words { padding-inline: 24px; } }

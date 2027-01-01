@@ -2,12 +2,13 @@
 import { useState, type MouseEvent, type ReactNode } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router'
 import type { Agent, Group } from '@workforce/protocol'
-import { useAgentName, useAgents, useChats, useGroups, useWaiting } from '../api/queries.ts'
+import { useAgentName, useAgents, useChats, useGroups, useTasks, useWaiting } from '../api/queries.ts'
 import { Failed } from '../ui/Empty.tsx'
 import { Menu, type Anchor, type MenuItem } from '../ui/Menu.tsx'
 import { aboutOf } from './about.ts'
 import { Avatar, GroupAvatar, moodOf } from './Avatar.tsx'
 import { chatOf } from './board.ts'
+import { lastGiven } from './handoffs.ts'
 import { later } from './later.tsx'
 import { chatAt, draftAt, groupAt } from './places.ts'
 import { setPrefs, usePrefs } from './prefs.ts'
@@ -60,8 +61,9 @@ const plain = (text: string) => text.replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1').r
 interface Shown { tile: boolean; /** Something waits for the user there. */ calls: boolean; onMenu: (e: MouseEvent<HTMLElement>) => void }
 function OfAgent({ agent: a, calls, ...rest }: { agent: Agent } & Shown) {
   const last = useChats(a.id, {}).data?.pages[0]?.conversations[0], path = useLocation().pathname, mood = calls ? 'waiting' : moodOf(a.status)
+  const name = useAgentName(), told = lastGiven(useTasks().data ?? [], a.id), news = told && told.startedAt! > (last?.updatedAt ?? 0) ? `Message from ${name(told.createdBy)}: ${told.title}` : ''
   const mine = path === draftAt(a.id) || path.startsWith(`${draftAt(a.id)}/`)
-  const words = calls && a.status !== 'waiting' ? 'Something waits for you' : mood === 'waiting' || mood === 'working' || !a.enabled ? a.statusReason : plain(last?.preview || last?.title || aboutOf(a) || 'Start a chat')
+  const words = calls && a.status !== 'waiting' ? 'Something waits for you' : mood === 'waiting' || mood === 'working' || !a.enabled ? a.statusReason : plain(news || last?.preview || last?.title || aboutOf(a) || 'Start a chat')
   return <Line {...rest} to={last ? chatAt(a.id, last.id) : draftAt(a.id)} name={a.name} words={words} here={mine} lead={a.isDefault} busy={mood === 'working'} attention={mood === 'waiting'}
     face={<Avatar id={a.id} size={rest.tile ? 60 : 36} mood={mood} />} />
 }

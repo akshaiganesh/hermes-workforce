@@ -1,9 +1,9 @@
-import { memo, useCallback, type ReactNode } from 'react'
+import { memo, useCallback, useMemo, useState, type ReactNode } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { Link, useLocation, useParams } from 'react-router'
 import type { Agent, Message, ToolCall } from '@workforce/protocol'
 import { api } from '../../api/client.ts'
-import { keys, useAction, useAgentName, useAgents, useMessages } from '../../api/queries.ts'
+import { keys, useAction, useAgentName, useAgents, useArchivedTasks, useChats, useMessages, useTasks } from '../../api/queries.ts'
 import type { OpenedConversation } from '../../live/conversation.ts'
 import { useOpenConversation } from '../../live/LiveProvider.tsx'
 import { aboutOf } from '../../parts/about.ts'
@@ -13,6 +13,8 @@ import { ChatFrame } from '../../parts/ChatFrame.tsx'
 import { Composer, type Stop } from '../../parts/Composer.tsx'
 import { DecisionCard } from '../../parts/Decision.tsx'
 import { AgentDetails } from '../../parts/Details.tsx'
+import { Exchange, ToldLine } from '../../parts/Exchange.tsx'
+import { isTold, misses, rowsOf, type Row } from '../../parts/handoffs.ts'
 import { draftAt } from '../../parts/places.ts'
 import { StartChat } from '../../parts/StartChat.tsx'
 import { useBottom } from '../../parts/useBottom.ts'
@@ -41,11 +43,19 @@ export function DraftPage() {
   return (
     <ChatFrame name={name} face={<Avatar id={agentId} size={24} mood={moodOf(a.status)} />} dock={a.enabled ? <>{task.problem}<StartChat key={agentId} agentId={agentId} ready stop={task.stop} /></> : <SwitchedOff id={agentId} />}>
       <Hello agentId={agentId}>{aboutOf(a)}</Hello>
+      <Arrived agentId={agentId} />
       <Waiting agentId={agentId} />
       <AgentDetails agentId={agentId} />
     </ChatFrame>
   )
 }
+
+/** What other agents told a Bot that the user never wrote to. Once it has a chat, that one shows it. */
+function Arrived({ agentId }: { agentId: string }) {
+  const { rows, exchange, open } = useRows(agentId, '', NONE, useChats(agentId, {}).data?.pages[0]?.conversations.length === 0)
+  return <>{rows.length > 0 && <ol className={parts.messages} aria-label="Messages">{rows.map((r, i) => <Said key={r.id} row={r} before={rows[i - 1]} after={rows[i + 1]} agentId={agentId} onOpen={open} />)}</ol>}{exchange}</>
+}
+const NONE: Message[] = []
 
 function SwitchedOff({ id }: { id: string }) {
   const on = useAction((_: null) => api.enableAgent(id, true), keys.agents, keys.setup)
@@ -63,7 +73,7 @@ function Chat({ agentId, id }: { agentId: string; id: string }) {
   const client = useQueryClient(), name = useAgentName(), history = useMessages(agentId, id), agent = useAgents().data?.find(a => a.id === agentId)
   const reload = useCallback(() => client.invalidateQueries({ queryKey: keys.messages(agentId, id) }), [client, agentId, id])
   const open = useOpenConversation(agentId, id, reload), { state } = open, task = useStopTask(agent)
-  const messages = history.data?.pages.toReversed().flatMap(p => p.messages) ?? [], said = messages.filter(m => m.role !== 'tool'), end = useBottom<HTMLDivElement>([history.data, open])
+  const messages = useMemo(() => history.data?.pages.toReversed().flatMap(p => p.messages) ?? [], [history.data]), { rows, exchange, open: show } = useRows(agentId, id, messages, !history.hasNextPage), end = useBottom<HTMLDivElement>([history.data, open])
   const stop = useAction((_: null) => api.interrupt(agentId, id)), sent = (useLocation().state as { asked?: string } | null)?.asked, lastAsked = messages.findLast(m => m.role === 'user')?.text
   if (open.error && !state) return <Page title="Chat"><Notice kind="error">{open.error.message}</Notice><p><Link to={draftAt(agentId)}>Start a new chat</Link></p></Page>
   const dock = !state ? null : state.readOnly ? <Notice kind="warning">{state.readOnly}</Notice> : state.lost.length > 0 ? (
@@ -83,7 +93,7 @@ function Chat({ agentId, id }: { agentId: string; id: string }) {
         <>
           <More hasMore={history.hasNextPage} loading={history.isFetchingNextPage} error={history.isFetchNextPageError ? history.error : null} onMore={() => void history.fetchNextPage()}>Show older messages</More>
           {messages.length === 0 && state && !state.running && !open.finishing && <Hello agentId={agentId}>{aboutOf(agent)}</Hello>}
-          <ol className={parts.messages} aria-label="Messages">{said.map((m, i) => <Said key={m.id} message={m} before={said[i - 1]} after={said[i + 1]} agentId={agentId} />)}</ol>
+          <ol className={parts.messages} aria-label="Messages">{rows.map((r, i) => <Said key={r.id} row={r} before={rows[i - 1]} after={rows[i + 1]} agentId={agentId} onOpen={show} />)}</ol>
         </>
       )}
       <Turn open={open} agentId={agentId} asked={open.asked ?? (lastAsked === undefined ? sent : undefined)} lastAsked={lastAsked} />
@@ -95,18 +105,26 @@ function Chat({ agentId, id }: { agentId: string; id: string }) {
       {!state && <Loading />}
       <div ref={end} />
       <AgentDetails agentId={agentId} id={id} />
+      {exchange}
     </ChatFrame>
   )
 }
 
-const line = (m: Message | undefined): Line | undefined => m && { side: m.role === 'user' || m.role === 'agent' ? m.role : 'other', who: null, at: m.at }
+/** What was said, with the lines about other agents in between, and the exchange that such a line opens. */
+function useRows(agentId: string, id: string, messages: Message[], whole: boolean) {
+  const board = useTasks().data, old = useArchivedTasks(!!board && misses(messages, board)).data, newest = (useChats(agentId, {}).data?.pages[0]?.conversations[0]?.id ?? id) === id, [peer, open] = useState<string>()
+  const rows = useMemo(() => rowsOf({ agentId, id, messages, tasks: [...board ?? [], ...old ?? []], newest, whole }), [agentId, id, messages, board, old, newest, whole])
+  return { rows, open, exchange: peer && <Exchange key={peer} self={agentId} peer={peer} onClose={() => open(undefined)} /> }
+}
+
+const line = (r: Row | undefined): Line | undefined => r && { side: !isTold(r) && (r.role === 'user' || r.role === 'agent') ? r.role : 'other', who: null, at: r.at }
 /** Drawn again only when it changes itself, not with every word of the answer below it. */
-const Said = memo(({ message: m, before, after, agentId }: { message: Message; before: Message | undefined; after: Message | undefined; agentId: string }) => {
+const Said = memo(({ row: m, before, after, agentId, onOpen }: { row: Row; before: Row | undefined; after: Row | undefined; agentId: string; onOpen: (peer: string) => void }) => {
   const name = useAgentName()(agentId), moment = needsMoment(m.at, before && before.at), { first, last } = runOf(line(m)!, moment ? undefined : line(before), line(after))
   return (
-    <li data-role={m.role} data-first={first} data-last={last}>
+    <li data-role={isTold(m) ? 'told' : m.role} data-first={first} data-last={last}>
       {moment && <Moment at={m.at!} />}
-      {m.role === 'notice' ? <p className={`quiet ${css.notice}`}>{m.text}</p> : <Bubble side={m.role === 'user' ? 'user' : 'agent'} name={m.role === 'user' ? 'You' : name} at={m.at}>{m.role === 'user' ? m.text : <Markdown>{m.text}</Markdown>}</Bubble>}
+      {isTold(m) ? <ToldLine told={m} onOpen={onOpen} /> : m.role === 'notice' ? <p className={`quiet ${css.notice}`}>{m.text}</p> : <Bubble side={m.role === 'user' ? 'user' : 'agent'} name={m.role === 'user' ? 'You' : name} at={m.at}>{m.role === 'user' ? m.text : <Markdown>{m.text}</Markdown>}</Bubble>}
     </li>
   )
 })

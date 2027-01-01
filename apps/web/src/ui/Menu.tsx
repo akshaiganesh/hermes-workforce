@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom'
 import { Icon, type IconName } from './Icon.tsx'
 import css from './ui.module.css'
 
-export interface MenuItem { name: string; icon?: IconName; /** Quiet words on the right. */ end?: string; danger?: boolean; disabled?: boolean; /** One of several, and is it this one? */ chosen?: boolean; /** A thin line above it. */ apart?: boolean; /** A second menu beside this one, in place of an action. */ more?: MenuItem[]; onChoose?: () => void }
+export interface MenuItem { name: string; icon?: IconName; /** In place of the icon. */ face?: ReactNode; /** Quiet words on the right. */ end?: string; danger?: boolean; disabled?: boolean; /** One of several, and is it this one? */ chosen?: boolean; /** A thin line above it. */ apart?: boolean; /** A second menu beside this one, in place of an action. */ more?: MenuItem[]; onChoose?: () => void }
 /** Where a menu opens: under a button, or where the pointer was. `end`: x is its right side. */
 export type Anchor = { x: number; y: number; up?: boolean; end?: boolean }
 const EDGE = 12, LINE = 5
@@ -50,7 +50,7 @@ export function Menu({ label, items, at, width, roomy, onClose, onBack }: { labe
             aria-haspopup={i.more ? 'menu' : undefined} aria-expanded={i.more ? second?.item === i : undefined}
             onPointerMove={e => { if (second?.item === i) return; if (document.activeElement !== e.currentTarget) e.currentTarget.focus(); if (i.more) beside(i, e.currentTarget); else if (second) open(undefined) }}
             onClick={e => { if (i.more) return beside(i, e.currentTarget); onClose(); i.onChoose?.() }}>
-            {i.icon && <Icon name={i.icon} />}<span>{i.name}</span>{i.end && <small>{i.end}</small>}{i.more && <Icon name="next" />}{i.chosen && <Icon name="check" />}
+            {i.face ? <i>{i.face}</i> : i.icon && <Icon name={i.icon} />}<span>{i.name}</span>{i.end && <small>{i.end}</small>}{i.more && <Icon name="next" />}{i.chosen && <Icon name="check" />}
           </button>
         ))}
       </div>

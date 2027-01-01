@@ -39,13 +39,22 @@ test('a goal from the first word to the report: one approval, three specialists,
   const goal = await plan(app)
   await expect(main(app)).toContainText('0 of 3 tasks done'); await app.goto('/approvals'); await expect(app.getByRole('heading', { name: 'Waiting for you (1)' })).toBeVisible(); await expect(planned(app)).toContainText('Draft a message to each clinic')
   // The leader calls for the user, and its chat shows the same plan; approving it there is enough.
-  await bot(app, CALLS).click(); await expect(app).toHaveURL(/\/chats\/default\/./); await expect(planned(app)).toContainText('Open these pages and note what is weak'); await button(app, 'Approve this plan').click()
+  await bot(app, CALLS).click(); await expect(app).toHaveURL(/\/chats\/default\/./); await expect(planned(app)).toContainText('Open these pages and note what is weak'); await expect(messages(app)).not.toContainText('Messaged'); await button(app, 'Approve this plan').click()
+  // Only now has anyone been told of it, and the chat says so where the work was given.
+  await expect(messages(app).getByRole('listitem').nth(1)).toContainText('Messaged3 Bots')
   await expect(planned(app)).toHaveCount(0); await expect(bot(app, 'Main Hermes')).toBeVisible(); await app.goto('/approvals'); await expect(app.getByText('Nothing waits for you', { exact: true })).toBeVisible()
   await app.goto(goal); await expect(main(app)).toContainText('3 of 3 tasks done', { timeout: 100_000 }); await expect(button(app, 'Approve this plan')).toHaveCount(0)
 
   await app.getByRole('link', { name: /^Chat with/ }).click(); await expect(messages(app)).toContainText('The work is finished.', { timeout: 20_000 })
   // Hermes's own notes to Main Hermes are not shown as the user's words, and its silent answers not at all.
-  await expect(messages(app)).toContainText('Task "Find clinics with weak websites" completed'); await expect(messages(app).locator('[data-role=user]')).toHaveCount(1); await expect(messages(app)).not.toContainText(/\[kanban\]|no reply needed|kanban_create/)
+  await expect(messages(app)).toContainText('Messages from3 Bots'); await expect(messages(app).locator('[data-role=user]')).toHaveCount(1); await expect(messages(app)).not.toContainText(/\[kanban\]|no reply needed|kanban_create|completed/)
+  // The line opens what the two told each other, over the chat, and Escape leads back to it.
+  await button(app, '3 Bots, show list').first().click(); await app.getByRole('menuitem', { name: 'scout' }).click(); const talk = app.getByRole('dialog', { name: 'Exchange between Main Hermes and scout' })
+  await expect(talk).toBeFocused(); await expect(talk.getByRole('listitem').first()).toContainText('Open these pages and note what is weak'); await expect(talk).toContainText('Found 3 clinics'); await expect(talk).toContainText('Appointments by phone only'); await expect(app.locator('[inert]').getByRole('button', { name: 'Share' })).toHaveCount(1)
+  await app.keyboard.press('Escape'); await expect(talk).toHaveCount(0); await expect(app.getByRole('textbox', { name: 'Message Main Hermes' })).toBeVisible()
+  // The scout's side shows it too, although nobody ever wrote to the scout.
+  await expect(bot(app, 'scout')).toHaveAccessibleDescription(/^Message from Main Hermes: /); await bot(app, 'scout').click(); await expect(app.getByRole('heading', { level: 1 })).toHaveText('scout'); await expect(messages(app)).toContainText('Message from')
+  await button(app, 'Open exchange with Main Hermes').click(); await expect(app.getByRole('dialog')).toContainText('Found 3 clinics'); await button(app, 'Close chat').click(); await expect(app.getByRole('dialog')).toHaveCount(0)
 
   await app.goto(goal); await app.getByRole('link', { name: 'Draft a message to each clinic' }).click(); await expect(main(app)).toContainText('Hello Harbour Dental'); await expect(main(app)).toContainText('Check it before you rely on it')
   const draft = app.getByRole('list', { name: 'Drafts' }).getByRole('listitem').filter({ hasText: 'Harbour' }); await draft.getByLabel('What came of it?').fill('They asked for a call'); await draft.getByRole('button', { name: 'Save outcome' }).click(); await expect(draft).toContainText('Outcome: They asked for a call')

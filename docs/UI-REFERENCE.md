@@ -44,6 +44,8 @@ Sidebar, from the top: round Search and New Bot buttons (36 px), the pinned bots
 | Name pill | rest, pointer on it | `parts/ChatFrame.tsx` |
 | Bubble | user (dark, right), agent (light, left), run of several, live answer | `parts/Bubble.tsx`, `features/conversations/Chat.tsx` |
 | Waiting | three moving dots with "Thinking", "Writing" or "Waiting for you" | `parts/Bubble.tsx` |
+| Line about other bots | "Messaged", "Message from"; one bot, two bots, a list of more; pointer on it | `parts/Exchange.tsx`, `parts/handoffs.ts` |
+| Exchange | what two bots told each other; still working, waiting, stopped, refused by the guard | `parts/Exchange.tsx` |
 | Approval card | waiting, sending, decided, run out | `parts/Decision.tsx` |
 | Composer | empty (voice), text (send), running (stop), files, offline | `parts/Composer.tsx` |
 | Details pane | chat, group; over the page on narrow windows | `parts/pane.tsx` |
@@ -58,6 +60,14 @@ Sidebar, from the top: round Search and New Bot buttons (36 px), the pinned bots
 | Loading, empty, error | a quiet line in the place of the content | `ui/`, each page |
 
 Messages of one speaker are 4 px apart and share flat corners (6 px). A change of speaker leaves 16 px. A time is shown at the start, after an hour of silence and on a new day.
+
+## When bots talk to each other
+
+When Main Hermes gives work to a specialist, a quiet line stands in the chat where that happened: "Messaged Scout" (24 px high, 16 px above and below, 12 px text, a face of 16 px). Work given in one go is one line: one name, two names, or "3 Bots" with a list. When the work is done, "Message from Scout" takes the place of Hermes's note. The newest chat of the specialist shows "Message from Main Hermes", and so does its row in the sidebar until something newer is said there.
+
+A name opens the exchange: a sheet over the chat with the exact task text and the answer. It rises 20 px in 300 ms. "Close chat" and Escape close it.
+
+The lines come from the tasks on the board, not from what Main Hermes tried to do. So nothing is shown for a task that the guard refused, for a plan that still waits for approval, or for one that the user turned down. Only chats of a goal can give work to specialists: in any other chat the guard refuses it, and no line appears.
 
 ## Type, colour and motion
 
