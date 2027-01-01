@@ -4,6 +4,7 @@ import { useQueryClient, type InfiniteData, type QueryClient } from '@tanstack/r
 import { useNavigate } from 'react-router'
 import type { Conversation } from '@workforce/protocol'
 import { latestChat, useAgentName } from '../api/queries.ts'
+import { aboutOf } from '../parts/about.ts'
 import { Avatar, GroupAvatar } from '../parts/Avatar.tsx'
 import { later } from '../parts/later.tsx'
 import { chatAt, draftAt, groupAt } from '../parts/places.ts'
@@ -31,10 +32,10 @@ export function Palette({ onClose, onOver }: { onClose: () => void; onOver: (wha
   const all: Found[] = [
     ...[...shown, ...wanted.length ? hidden.filter(h => !shown.includes(h)) : []].map((e, i) => {
       const act = () => { if (hiddenKeys.includes(e.key)) setPrefs({ hidden: hiddenKeys.filter(k => k !== e.key) }); void go(e.agent ? openAt(client, e.agent.id) : groupAt(e.group.id)) }
-      return { key: e.key, kind: 'Bots', name: e.name, about: (e.agent ? e.agent.role ?? e.agent.description : e.group.purpose) ?? '', ...(i < 9 && i < shown.length && { keys: `Alt ${i + 1}` }), face: e.agent ? <Avatar id={e.agent.id} size={32} /> : <GroupAvatar ids={e.group.agentIds} size={32} />, act }
+      return { key: e.key, kind: 'Bots', name: e.name, about: (e.agent ? aboutOf(e.agent) : e.group.purpose) ?? '', ...(i < 9 && i < shown.length && { keys: `Alt ${i + 1}` }), face: e.agent ? <Avatar id={e.agent.id} size={32} /> : <GroupAvatar ids={e.group.agentIds} size={32} />, act }
     }),
     ...wanted.length ? chats.map(c => ({ key: `${c.agentId} ${c.id}`, kind: 'Chats', name: c.title || c.preview || 'New chat', about: name(c.agentId), face: <Avatar id={c.agentId} size={32} />, act: () => void go(chatAt(c.agentId, c.id)) })) : [],
-    { key: 'bot', kind: 'Actions', name: 'New Bot', face: sign('plus'), act: () => void go('/agents/new') },
+    { key: 'bot', kind: 'Actions', name: 'New Bot', face: sign('plus'), act: () => onOver('bot') },
     { key: 'group', kind: 'Actions', name: 'New group chat', face: sign('agents'), act: () => onOver('group') },
     { key: 'settings', kind: 'Actions', name: 'Settings', keys: 'Ctrl ,', face: sign('gear'), act: () => onOver('settings') },
     { key: 'keys', kind: 'Actions', name: 'Keyboard shortcuts', keys: 'Ctrl /', face: sign('keys'), act: () => onOver('keys') },

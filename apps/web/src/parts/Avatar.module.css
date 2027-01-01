@@ -4,3 +4,9 @@
 .pair { position: relative; display: block; flex: none; }
 .pair svg { position: absolute; top: 0; left: 0; }
 .pair svg:last-child:not(:first-child) { top: auto; left: auto; right: 0; bottom: 0; }
+.figure { display: block; overflow: visible; }
+.ring { opacity: 0; transition: opacity var(--normal) var(--ease); }
+.gap { opacity: 0; }
+:is(button:hover, button[aria-pressed='true']) > .figure :is(.ring, .gap) { opacity: 1; }
+button:hover > .figure .ring { opacity: 0.12; }
+button[aria-pressed='true'] > .figure .ring { opacity: 0.2; }

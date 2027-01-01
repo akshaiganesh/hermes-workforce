@@ -1,5 +1,5 @@
 import { use, useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react'
-import { Link, useLocation } from 'react-router'
+import { useLocation } from 'react-router'
 import { useDevices, useRemoveDevice } from '../api/queries.ts'
 import { initials } from '../parts/initials.ts'
 import { later } from '../parts/later.tsx'
@@ -20,7 +20,7 @@ export function Sidebar() {
     <div className={css.sidebar} data-compact={compact} data-here={pathname === '/' || undefined} style={compact ? undefined : { width }}>
       <div className={css.tools}>
         <button type="button" className={css.tool} aria-label="Search" title="Search" onClick={() => show('search')}><Icon name="search" size={18} /></button>
-        <Link to="/agents/new" className={css.tool} aria-label="New Bot" title="New Bot" aria-current={pathname === '/agents/new' ? 'page' : undefined}><Icon name="plus" size={18} /></Link>
+        <button type="button" className={css.tool} aria-label="New Bot" title="New Bot" onClick={() => show('bot')}><Icon name="plus" size={18} /></button>
       </div>
       <nav className={css.people} aria-label="Bots"><Roster compact={compact} /></nav>
       <div className={css.foot}>

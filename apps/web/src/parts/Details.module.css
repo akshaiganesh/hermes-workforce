@@ -7,6 +7,7 @@
 .body { flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: none; padding: 68px 15px 24px; overflow-wrap: anywhere; }
 .face { display: grid; justify-items: center; text-align: center; }
 .face strong { max-width: 100%; margin-top: 17px; font-size: 17px; line-height: 30px; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.face strong:has(input) { width: 100%; padding: 0 12px; overflow: visible; }
 .face strong::first-letter, .words > span:first-child::first-letter { text-transform: uppercase; }
 .tabs { display: flex; justify-content: center; gap: 2px; margin: 15px 0 10px; }
 .tabs button { height: 26px; padding: 3px 8px 5px; border: 0; border-radius: 999px; background: none; color: var(--text-quiet); font-size: var(--small); line-height: 18px; font-weight: 450; cursor: pointer; transition: background var(--normal) var(--ease), color var(--normal) var(--ease); }

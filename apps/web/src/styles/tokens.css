@@ -48,8 +48,8 @@
   --bad-surface: light-dark(#fb2b3e1a, #fb2b3e2e);
   /* One colour per agent. The first one is the leader: as strong as the theme allows. */
   --bot-lead: light-dark(#000000, #ffffff);
-  --bot-teal: #13baa5; --bot-purple: #8b5cf6; --bot-pink: #ec4899; --bot-blue: #1f87fc; --bot-green: #55c27a;
-  --bot-orange: #ee6a2c; --bot-yellow: #f5a30b; --bot-brown: #a36d3a;
+  --bot-brown: #a36d3a; --bot-red: #fe3241; --bot-orange: #fc680e; --bot-yellow: #f69412; --bot-lemon: #ffd400; --bot-green: #14c16f;
+  --bot-teal: #13baa5; --bot-blue: #1f87fc; --bot-purple: #925dfc; --bot-pink: #fd369b; --bot-gray: #777777; --bot-ice: #8fa8c8;
   /* What is behind a face: its eyes are holes. */
   --behind: var(--background);
 

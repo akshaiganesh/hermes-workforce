@@ -13,9 +13,9 @@ Only the layout and the behaviour are followed. The icons and agent faces are ou
 | The style sheet of the installed app, version 1.17.1 | Radii, shadows, timing, breakpoints, menus, search window | Read, not seen on screen |
 | The maker's documentation | Shortcuts, menus, states, flows | Read, not seen on screen |
 | The program of the installed app, version 1.17.1, read from its package without running it | How the faces move: states, durations, easings, how far and how fast | Read, not seen moving |
-| The running app, version 1.17.1, dark, window of 1888 × 1006 px | Every size and colour of the chat, sidebar, menus, search, details pane and settings | Measured on screen |
+| The running app, version 1.17.1, dark, window of 1888 × 1006 px | Every size and colour of the chat, sidebar, menus, search, details pane, settings, the window for a new bot, the page to manage one and the avatar editor | Measured on screen |
 
-The running app was only looked at: menus and panes were opened and closed, nothing was sent or changed. Our app is compared with it picture by picture, with private text painted over on both sides. Those pictures are not in this project. Three things were not opened there, so they follow the rest of the design instead: the steps for a new bot, a voice call and the connection of an app. The movement of the faces follows numbers that were read.
+The running app was only looked at: menus and panes were opened and closed, nothing was sent or changed. Our app is compared with it picture by picture, with private text painted over on both sides. Those pictures are not in this project. The window for a new bot was filled in and cancelled, so no bot was made. Two things were not opened there, so they follow the rest of the design instead: a voice call and the connection of an app. The movement of the faces follows numbers that were read.
 
 ## Layout
 
@@ -28,6 +28,10 @@ The running app was only looked at: menus and panes were opened and closed, noth
 | Details pane | 320 px on the right |
 | Search window | 560 × 640 px |
 | Settings | 900 × 700 px, with a list of 216 px on the left |
+| New bot | 440 × 527 px over the chat: face of 80 px, name, 14 shapes, 12 colours |
+| Manage a bot | The whole space beside the sidebar: a cover of 124 px in the colour of the bot, then one column of 856 px with the tabs Settings and Knowledge |
+| Profile of a bot | 560 × 352 px |
+| Avatar editor | 298 × 341 px, 6 px below the face |
 
 Sidebar, from the top: round Search and New Bot buttons (36 px), the pinned bots as tiles (95 × 92 px), then rows (54 px, one every 58 px, 36 px face, name, one line of text). At the bottom stand the account and the button for apps.
 
@@ -44,6 +48,10 @@ Sidebar, from the top: round Search and New Bot buttons (36 px), the pinned bots
 | Composer | empty (voice), text (send), running (stop), files, offline | `parts/Composer.tsx` |
 | Details pane | chat, group; over the page on narrow windows | `parts/pane.tsx` |
 | Settings | General, Account, Usage, Bot, Permissions, Vault | `features/settings/Settings.tsx` |
+| New bot | empty, named, creating, refused, not possible now | `features/agents/NewBot.tsx` |
+| Manage a bot | Settings, Knowledge, Profile; switched off; what cannot be changed | `features/agents/Manage.tsx`, `features/agents/Knowledge.tsx` |
+| Avatar editor | Bot, Generate, Upload, Reset | `parts/FaceButton.tsx`, `parts/LookPicker.tsx` |
+| Name and description | words, pointer on them, being written, saving, refused | `ui/InlineText.tsx` |
 | Menu | second menu beside the first, pointer, arrow keys, Home, End, first letter, Escape | `ui/Menu.tsx` |
 | Search and shortcuts | results by kind, nothing found | `shell/Palette.tsx` |
 | Not available yet | a short word at the bottom after a press | `parts/later.tsx` |
@@ -80,6 +88,12 @@ A face is a flat drawing that behaves like a head. It has a pose: nod, turn and 
 - **Cost.** One clock drives every face and writes straight into the page: 30 pictures a second while something happens, 15 for a slow breath, 2 while every face sleeps. A face that is scrolled away or in a hidden tab does not move at all. Measured for the whole browser without a graphics card: four idle faces take about 5 % of one processor core, four working ones 7 %, and 1 % when they stand still. Drawing on every frame of the screen cost twice as much and slowed the tests down, so it is not done.
 - **Less motion.** When the system asks for it, no face moves. The state still shows in the eyes: neutral, puzzled or asleep.
 
+## Making and changing a bot
+
+The window for a new bot asks for a name and a face, as the reference does. Hermes needs more than that, so the rest starts with plain values (`parts/about.ts`, `NewBot.tsx`): a general role, short instructions, the model of Main Hermes, a to-do list and notes of its own, no websites, findings as the result and at most 20 steps.
+
+Everything is changed afterwards, and each change is saved at once. The name and the description are written where they stand in the details pane. The instructions are the Profile under Knowledge. What the bot may do is listed as its Skills, and what it can never get as its Rules. The model, the kind of result, the number of steps, switching off and deleting have no place in the reference: they are behind one line, Advanced, at the end of Settings.
+
 ## Narrow windows
 
 At 1100 px and below the details pane lies over the chat. At 640 px and below there is either the list of bots or one chat with a button back to the list, and settings and the details pane cover the page.
@@ -105,6 +119,8 @@ The pages this app had before (home, approvals, goals, tasks, memory, activity, 
 | The font of its maker | Inter | Their font is theirs |
 | Buttons of the window | None | A browser window has its own |
 | Last message under every name | The chat's title or what the bot is for, when Hermes sends no preview | Hermes sends an empty preview for some chats |
+| Connectors, devices, meetings, references, a generated or uploaded avatar | The same places, which say that there is nothing yet | No backend for them |
+| The chosen face belongs to the bot | Kept in this browser; other devices show the face that follows from the name in Hermes | Hermes has no faces |
 | Pins, hidden agents and theme follow the account | Kept in this browser only, removed when the device is unpaired (the theme stays) | No backend for it |
 | The face turns into a ring of dots while it waits for something, a radar while it searches, and a ring that fills with progress | Only the three dots for thinking | Hermes does not say which of these it does |
 | The face is a lit, rounded body drawn on a canvas | A flat drawing in SVG | Our own faces stay as they are |

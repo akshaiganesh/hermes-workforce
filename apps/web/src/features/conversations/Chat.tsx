@@ -6,6 +6,7 @@ import { api } from '../../api/client.ts'
 import { keys, useAction, useAgentName, useAgents, useMessages } from '../../api/queries.ts'
 import type { OpenedConversation } from '../../live/conversation.ts'
 import { useOpenConversation } from '../../live/LiveProvider.tsx'
+import { aboutOf } from '../../parts/about.ts'
 import { Avatar, moodOf } from '../../parts/Avatar.tsx'
 import { Bubble, Moment, needsMoment, runOf, Thinking, type Line } from '../../parts/Bubble.tsx'
 import { ChatFrame } from '../../parts/ChatFrame.tsx'
@@ -39,7 +40,7 @@ export function DraftPage() {
   if (!a) return <Page title="Chat">{agents.error ? <Failed error={agents.error} onRetry={() => void agents.refetch()} /> : <p>Hermes has no agent with this name.</p>}</Page>
   return (
     <ChatFrame name={name} face={<Avatar id={agentId} size={24} mood={moodOf(a.status)} />} dock={a.enabled ? <>{task.problem}<StartChat key={agentId} agentId={agentId} ready stop={task.stop} /></> : <SwitchedOff id={agentId} />}>
-      <Hello agentId={agentId}>{a.role ?? a.description}</Hello>
+      <Hello agentId={agentId}>{aboutOf(a)}</Hello>
       <Waiting agentId={agentId} />
       <AgentDetails agentId={agentId} />
     </ChatFrame>
@@ -81,7 +82,7 @@ function Chat({ agentId, id }: { agentId: string; id: string }) {
       {history.isPending ? <Loading /> : !history.data ? <Failed error={history.error} onRetry={() => void history.refetch()} /> : (
         <>
           <More hasMore={history.hasNextPage} loading={history.isFetchingNextPage} error={history.isFetchNextPageError ? history.error : null} onMore={() => void history.fetchNextPage()}>Show older messages</More>
-          {messages.length === 0 && state && !state.running && !open.finishing && <Hello agentId={agentId}>{agent?.role ?? agent?.description}</Hello>}
+          {messages.length === 0 && state && !state.running && !open.finishing && <Hello agentId={agentId}>{aboutOf(agent)}</Hello>}
           <ol className={parts.messages} aria-label="Messages">{said.map((m, i) => <Said key={m.id} message={m} before={said[i - 1]} after={said[i + 1]} agentId={agentId} />)}</ol>
         </>
       )}

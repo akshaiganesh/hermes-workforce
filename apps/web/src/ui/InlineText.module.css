@@ -1,0 +1,9 @@
+.words, .field { max-width: 100%; margin: 0; border: 0; border-radius: 8px; background: none; color: inherit; font: inherit; letter-spacing: inherit; text-align: inherit; }
+.words { padding: 0; overflow: hidden; text-overflow: ellipsis; cursor: text; transition: background var(--normal) var(--ease), box-shadow var(--normal) var(--ease); }
+.words::first-letter { text-transform: uppercase; }
+.words:hover { background: var(--quiet-hover); box-shadow: 0 0 0 4px var(--quiet-hover); }
+.words[data-empty] { color: var(--text-hint); }
+.field { display: block; width: 100%; padding: 0; outline: 0 !important; background: var(--quiet-hover); box-shadow: 0 0 0 4px var(--quiet-hover); }
+textarea.field { field-sizing: content; min-height: 18px; resize: none; }
+.field:read-only { color: var(--text-quiet); }
+.problem { max-width: none; margin: 8px 0 0; color: var(--bad); font-size: var(--tiny); line-height: 16px; font-weight: 400; letter-spacing: 0; white-space: normal; }

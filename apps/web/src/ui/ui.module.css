@@ -5,6 +5,7 @@
 .link, .link:hover { text-decoration: none; }
 .plain:hover:not(:disabled) { background: var(--quiet-hover); }
 .primary { background: var(--primary); color: var(--on-primary); }
+.primary:disabled { opacity: 1; background: light-dark(#1c1c1c33, #f5f5f533); }
 .primary:hover:not(:disabled) { background: var(--primary-hover); }
 .alarm { background: var(--bad-fill); color: #fff; }
 .alarm:hover:not(:disabled) { background: color-mix(in srgb, var(--bad-fill) 88%, var(--text)); }

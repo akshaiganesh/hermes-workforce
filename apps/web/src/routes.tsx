@@ -1,5 +1,6 @@
 import { createBrowserRouter } from 'react-router'
-import { EditAgentPage, NewAgentPage } from './features/agents/AgentForm.tsx'
+import { ManagePage } from './features/agents/Manage.tsx'
+import { NewBotRoute } from './features/agents/NewBot.tsx'
 import { AgentPage, AgentsPage } from './features/agents/pages.tsx'
 import { ApprovalsPage } from './features/approvals/pages.tsx'
 import { ActivityPage } from './features/activity/pages.tsx'
@@ -32,9 +33,9 @@ export const router = createBrowserRouter([
       { path: '/groups', Component: GroupsPage },
       { path: '/groups/:id', Component: GroupPage },
       { path: '/agents', Component: AgentsPage },
-      { path: '/agents/new', Component: NewAgentPage },
+      { path: '/agents/new', Component: NewBotRoute },
       { path: '/agents/:id', Component: AgentPage },
-      { path: '/agents/:id/edit', Component: EditAgentPage },
+      { path: '/agents/:id/edit', Component: ManagePage },
       { path: '/tasks', Component: BoardPage },
       { path: '/tasks/new', Component: NewTaskPage },
       { path: '/tasks/:id', Component: TaskPage },

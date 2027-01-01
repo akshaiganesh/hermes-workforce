@@ -1,4 +1,3 @@
-import { useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 import type { Agent, AgentSetup } from '@workforce/protocol'
 import { api } from '../../api/client.ts'
@@ -8,13 +7,13 @@ import { Avatar, moodOf } from '../../parts/Avatar.tsx'
 import { agentAt, chatAt, memoryAt, placeOf, taskAt } from '../../parts/places.ts'
 import { Timeline } from '../../parts/Timeline.tsx'
 import { Button, LinkButton } from '../../ui/Button.tsx'
-import { ConfirmDialog } from '../../ui/ConfirmDialog.tsx'
 import { Empty, errorText, Failed } from '../../ui/Empty.tsx'
 import { Exact } from '../../ui/Exact.tsx'
 import { Loading } from '../../ui/Loading.tsx'
 import { Notice } from '../../ui/Notice.tsx'
 import { Facts, Page, Row, Rows, Section } from '../../ui/Page.tsx'
 import { Time } from '../../ui/Time.tsx'
+import { useLife } from './life.tsx'
 import css from './Agents.module.css'
 
 /** What it does now, with a way there. The reason says why it cannot do more. */
@@ -65,24 +64,20 @@ const HANDS_IN: Record<NonNullable<AgentSetup['result']>, string> = { leads: 'Le
 
 /** What it may and may not do, its instructions, and changing them. The backend decides what can be changed. */
 function Setup({ id }: { id: string }) {
-  const go = useNavigate(), [asking, ask] = useState<'off' | 'delete'>(), reload = [keys.agents, keys.setup, keys.tasks, keys.memory]
-  const enable = useAction((on: boolean) => api.enableAgent(id, on), ...reload), remove = useAction((_: null) => api.deleteAgent(id), ...reload)
-  const setup = useSetup(id, !remove.isPending && !remove.isSuccess), s = setup.data // once it is deleted there is nothing to ask for
+  const go = useNavigate(), life = useLife(id, () => void go('/agents')), setup = useSetup(id, !life.gone), s = setup.data
   if (!s) return <Section title="Setup">{setup.error ? <Failed error={setup.error} onRetry={() => void setup.refetch()} /> : <Loading />}</Section>
-  const close = () => { ask(undefined); enable.reset(); remove.reset() }
   return (
     <Section title="Setup" actions={<>
       {s.editable && <LinkButton to={`${agentAt(id)}/edit`}>Edit</LinkButton>}
-      {s.editable && (s.enabled ? <Button onClick={() => ask('off')}>Switch off</Button> : <Button kind="primary" disabled={enable.isPending} onClick={() => enable.mutate(true)}>Switch on</Button>)}
-      {s.deletable && <Button kind="danger" onClick={() => ask('delete')}>Delete</Button>}
+      {s.editable && (s.enabled ? <Button onClick={() => life.turn(false)}>Switch off</Button> : <Button kind="primary" disabled={life.busy} onClick={() => life.turn(true)}>Switch on</Button>)}
+      {s.deletable && <Button kind="danger" onClick={life.askToDelete}>Delete</Button>}
     </>}>
       {s.why && <p className="quiet">{s.why}</p>}
       {s.problems.map(p => <Notice key={p} kind="error">{p}</Notice>)}
-      {enable.error && !asking ? <Notice kind="error">{errorText(enable.error)}</Notice> : null}
+      {life.error && <Notice kind="error">{life.error}</Notice>}
       <Facts facts={[['It may', s.allowed.length > 0 && <List of={s.allowed} />], ['It can never', s.never.length > 0 && <List of={s.never} />], ['Hands in', s.result && HANDS_IN[s.result]], ['Most steps', s.maxSteps], ['Name in Hermes', s.id]]} />
       {s.instructions !== null && <details><summary>Instructions</summary><Exact>{s.instructions}</Exact></details>}
-      {asking === 'off' && <ConfirmDialog title={`Switch off ${s.name}?`} action="Switch off" busy={enable.isPending} error={enable.error ? errorText(enable.error) : undefined} onClose={close} onConfirm={() => enable.mutate(false, { onSuccess: close })}>What it is doing now ends. It gets no more work and does not answer until you switch it on again. Nothing is deleted.</ConfirmDialog>}
-      {asking === 'delete' && <ConfirmDialog title={`Delete ${s.name}?`} action="Delete agent" busy={remove.isPending} error={remove.error ? errorText(remove.error) : undefined} onClose={close} onConfirm={() => remove.mutate(null, { onSuccess: () => void go('/agents') })}>Its settings, notes, chats and history are removed from Hermes. A copy stays on this computer, in the folder workforce/deleted-agents of Hermes.</ConfirmDialog>}
+      {life.dialogs(s.name)}
     </Section>
   )
 }

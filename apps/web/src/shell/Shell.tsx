@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { Link, Outlet, useLocation, useMatch, useNavigate } from 'react-router'
 import { useDevices } from '../api/queries.ts'
+import { NewBot } from '../features/agents/NewBot.tsx'
 import { GroupForm } from '../features/groups/GroupForm.tsx'
 import { Settings } from '../features/settings/Settings.tsx'
 import { later, LaterPlace } from '../parts/later.tsx'
@@ -62,6 +63,7 @@ export function Shell() {
           {over === 'search' && <Palette onClose={close} onOver={show} />}
           {over === 'settings' && <Settings onClose={close} />}
           {over === 'group' && <GroupForm onClose={close} />}
+          {over === 'bot' && <NewBot onClose={close} />}
           {over === 'keys' && <Dialog title="Keyboard shortcuts" busy={false} onClose={close}><Shortcuts /><div className={ui.actions}><Button onClick={close}>Close</Button></div></Dialog>}
           {over === 'about' && <Dialog title="About" busy={false} onClose={close}><p className="quiet">A web app for your own Hermes. It runs on your computer and talks to nobody else.</p><div className={ui.actions}><Button onClick={close}>Close</Button></div></Dialog>}
         </Boundary>

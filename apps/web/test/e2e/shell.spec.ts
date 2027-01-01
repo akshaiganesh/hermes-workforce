@@ -8,7 +8,7 @@ const phone = { width: 390, height: 844 }, CHAT = /\/chats\/default(\/[^/]+)?$/
 const fits = async (app: Page, what: string) => expect(await app.evaluate(() => document.documentElement.scrollWidth - innerWidth), `${what} overflows`).toBeLessThanOrEqual(0)
 
 const PAGES = [
-  ['/home', 'Home'], ['/chats', 'Chats'], ['/chats/default', 'Main Hermes'], ['/groups', 'Groups'], ['/agents', 'Agents'], ['/agents/default', 'Main Hermes'], ['/agents/new', 'New Bot'], ['/tasks', 'Tasks'], ['/tasks/new', 'New task'], ['/goals', 'Goals'], ['/approvals', 'Approvals'],
+  ['/home', 'Home'], ['/chats', 'Chats'], ['/chats/default', 'Main Hermes'], ['/groups', 'Groups'], ['/agents', 'Agents'], ['/agents/default', 'Main Hermes'], ['/agents/default/edit', 'Main Hermes'], ['/tasks', 'Tasks'], ['/tasks/new', 'New task'], ['/goals', 'Goals'], ['/approvals', 'Approvals'],
   ['/memory', 'Memory'], ['/memory/default', 'Main Hermes'], ['/activity', 'Activity'], ['/security', 'Security'], ['/more', 'More'], ['/nowhere', 'Page not found'],
 ] as const
 
@@ -26,6 +26,8 @@ for (const [width, height] of [[1440, 900], [768, 1024], [390, 844]] as const) f
       await expect(bots(app)).toBeVisible({ visible: width > 640 })
       await expect(width > 640 ? app.getByRole('button', { name: 'Account' }) : back(app), `${path}: a way on is on screen`).toBeInViewport({ ratio: 1 })
     }
+    await app.goto('/agents/new'); const made = app.getByRole('dialog', { name: 'Create new Bot' }); await expect(made.getByLabel('Name')).toBeFocused(); await fits(app, 'New Bot')
+    for (const name of ['Close', 'Cancel', 'Create', 'Snowflake', 'Gray']) await expect(made.getByRole('button', { name, exact: true }), `${name} is on screen`).toBeInViewport({ ratio: 1 })
     await app.goto('/settings')
     for (const name of ['General', 'Account', 'Usage', 'Bot', 'Permissions', 'Vault']) {
       await part(app, name)
@@ -39,9 +41,8 @@ test('the app opens the chat with its leader, marks where you are and works with
   await expect(app).toHaveURL(CHAT)
   await expect(title(app)).toHaveText('Main Hermes')
   await expect(lead(app)).toHaveAttribute('aria-current', 'page')
-  await app.getByRole('link', { name: 'New Bot' }).click()
-  await expect(title(app)).toHaveText('New Bot')
-  await expect(app.getByRole('link', { name: 'New Bot' })).toHaveAttribute('aria-current', 'page')
+  await app.goto('/agents')
+  await expect(title(app)).toHaveText('Agents')
   await expect(lead(app)).not.toHaveAttribute('aria-current')
   await app.goBack()
   await expect(title(app)).toHaveText('Main Hermes')
@@ -86,7 +87,7 @@ test('on a phone there is either the list of Bots or one chat', async ({ app }) 
 
 test('a Hermes without a workforce: pages that need one say so, and the backend refuses', async ({ app }) => {
   for (const path of ['/goals', '/groups', '/tasks/new']) { await app.goto(path); await expect(app.getByRole('main')).toContainText('No workforce here') }
-  await app.getByRole('link', { name: 'New Bot' }).click(); await expect(app.getByRole('main')).toContainText('No agent can be created right now'); await expect(app.getByRole('button', { name: 'Create Bot' })).toBeDisabled()
+  const made = app.getByRole('dialog', { name: 'Create new Bot' }); await app.getByRole('button', { name: 'New Bot' }).click(); await expect(made.getByRole('alert')).toContainText('No Bot can be created right now'); await made.getByLabel('Name').fill('Somebody'); await expect(made.getByRole('button', { name: 'Create' })).toBeDisabled(); await app.keyboard.press('Escape'); await expect(made).toHaveCount(0)
   await app.getByRole('button', { name: 'Search' }).click(); await app.getByRole('option', { name: 'New group chat' }).click()
   const group = app.getByRole('dialog', { name: 'New group chat' }); await expect(group).toContainText('There are no specialists in this Hermes yet'); await expect(group.getByRole('button', { name: 'Create group chat' })).toBeDisabled()
   await app.goto('/security')
@@ -149,7 +150,7 @@ test('a keyboard user can skip the navigation, and focus is visible', async ({ a
   await expect(app.getByRole('main')).toBeFocused()
   const ring = () => app.evaluate(() => getComputedStyle(document.activeElement!).outlineStyle)
   await app.getByRole('button', { name: 'Search' }).focus()
-  await app.keyboard.press('Tab'); await expect(app.getByRole('link', { name: 'New Bot' })).toBeFocused(); expect(await ring()).not.toBe('none')
+  await app.keyboard.press('Tab'); await expect(app.getByRole('button', { name: 'New Bot' })).toBeFocused(); expect(await ring()).not.toBe('none')
   await app.keyboard.press('Tab'); await expect(lead(app)).toBeFocused(); expect(await ring()).not.toBe('none')
 })
 
@@ -163,7 +164,7 @@ test('menus, search and shortcuts work from the keyboard, and the look survives 
   await app.keyboard.press('ArrowLeft'); await expect(menu.getByRole('menuitem', { name: 'More' })).toBeFocused()
   await app.keyboard.press('Escape'); await expect(menu).toHaveCount(0); await expect(account).toBeFocused()
   await app.keyboard.press('Control+k'); await app.keyboard.type('new bot'); await app.keyboard.press('Enter')
-  await expect(title(app)).toHaveText('New Bot'); await expect(app.getByRole('dialog')).toHaveCount(0)
+  await expect(app.getByRole('dialog', { name: 'Create new Bot' }).getByLabel('Name')).toBeFocused(); await app.keyboard.press('Escape'); await expect(app.getByRole('dialog')).toHaveCount(0)
   await app.keyboard.press('Alt+1'); await expect(title(app)).toHaveText('Main Hermes')
   await app.keyboard.press('Control+Alt+b'); await expect(app.getByRole('complementary', { name: 'Conversation details' })).toBeVisible(); await app.keyboard.press('Control+Alt+b'); await expect(app.getByRole('complementary')).toHaveCount(0)
   await account.focus(); await app.keyboard.press('Control+i'); await expect(message(app)).toBeFocused()
@@ -214,7 +215,16 @@ test('where the details cover the chat, they take the focus, give it back and cl
   await app.setViewportSize({ width: 900, height: 800 })
   const open = app.getByRole('button', { name: 'View conversation details' }), details = app.getByRole('complementary', { name: 'Conversation details' })
   await open.click(); await expect(details).toBeFocused(); await app.keyboard.press('Escape'); await expect(details).toHaveCount(0); await expect(open).toBeFocused()
-  await open.click(); await expect(details).toBeVisible(); await app.getByRole('link', { name: 'New Bot' }).click(); await expect(details).toHaveCount(0); await expect(title(app)).toHaveText('New Bot')
+  await open.click(); await expect(details).toBeVisible(); await details.getByRole('button', { name: 'Manage' }).click(); await expect(details).toHaveCount(0); await expect(app).toHaveURL(/\/agents\/default\/edit$/); await app.keyboard.press('Escape'); await expect(app).toHaveURL(CHAT); await expect(details).toHaveCount(0)
+})
+
+test('a face is chosen beside the chat or on the page of the Bot, stays after a reload, and can be taken back', async ({ app }) => {
+  await app.getByRole('button', { name: 'View conversation details' }).click(); const face = app.getByRole('button', { name: 'Edit avatar' }), picker = app.getByRole('dialog', { name: 'Edit avatar' }), ink = () => lead(app).locator('svg').first().evaluate(s => (s as SVGElement).style.color)
+  await face.click(); await picker.getByRole('button', { name: 'Red' }).click(); expect(await ink()).toContain('red'); await picker.getByRole('button', { name: 'Snowflake' }).click(); await expect(picker.getByRole('button', { name: 'Red' })).toBeDisabled(); await picker.getByRole('button', { name: 'Heart' }).click()
+  await picker.getByRole('tab', { name: 'Upload' }).click(); await picker.getByRole('button', { name: 'Browse files' }).click(); await expect(app.getByText('Uploading an image is not available yet')).toBeVisible()
+  await app.keyboard.press('Escape'); await expect(picker).toHaveCount(0); await expect(face).toBeFocused(); await expect(app.getByRole('complementary')).toBeVisible()
+  await app.goto('/agents/default/edit'); await face.click(); await expect(picker.getByRole('button', { name: 'Heart' })).toHaveAttribute('aria-pressed', 'true'); await picker.getByRole('button', { name: 'Reset' }).click(); await expect(picker.getByRole('button', { name: 'Blob' })).toHaveAttribute('aria-pressed', 'true'); expect(await ink()).toContain('lead')
+  await title(app).click(); await expect(picker).toHaveCount(0)
 })
 
 // The backend of this file has no team, so what waits is made up here. The tests of the team use real tasks.

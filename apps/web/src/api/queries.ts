@@ -1,7 +1,7 @@
 /** Every list and item from the backend, shared by all pages. Live events say when one is out of date (see live/refresh.ts). */
 import { useRef } from 'react'
 import { MutationCache, QueryCache, QueryClient, useInfiniteQuery, useMutation, useQuery, useQueryClient, type InfiniteData, type QueryKey } from '@tanstack/react-query'
-import type { ActivityType, Agent, Conversation, Task } from '@workforce/protocol'
+import type { ActivityType, Agent, AgentChange, AgentSetup, Conversation, Task } from '@workforce/protocol'
 import { Attempt } from './attempt.ts'
 import { api, ApiError, isNotPaired } from './client.ts'
 
@@ -65,6 +65,11 @@ export function useRemoveDevice() {
 export const useAgents = () => useQuery({ queryKey: keys.agents, queryFn: api.agents })
 /** How an agent is set up, and what a new one can be given. */
 export const useSetup = (id: string, enabled = true) => useQuery({ queryKey: [...keys.setup, id], queryFn: () => api.agentSetup(id), enabled })
+/** Changes what the user chooses about an agent. The setup that was on screen goes along, so a change from elsewhere is never overwritten unseen. */
+export function useChangeAgent(id: string) {
+  const client = useQueryClient(), key = [...keys.setup, id], change = useAction(({ seen, ...part }: AgentChange & { seen?: string }) => api.changeAgent(id, { digest: seen ?? client.getQueryData<AgentSetup>(key)?.digest ?? '', ...part }), keys.agents, keys.setup, keys.memory)
+  return { ...change, save: async (part: AgentChange & { seen?: string }) => { const now = await change.mutateAsync(part); client.setQueryData(key, now); return now } }
+}
 export const useAgentOptions = () => useQuery({ queryKey: [...keys.setup, 'options', 'new'], queryFn: api.agentOptions })
 /** The name to show for an agent, also for one that no longer exists. */
 export function useAgentName(): (id: string | null | undefined) => string {

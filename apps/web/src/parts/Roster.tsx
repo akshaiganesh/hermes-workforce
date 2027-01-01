@@ -5,6 +5,7 @@ import type { Agent, Group } from '@workforce/protocol'
 import { useAgentName, useAgents, useChats, useGroups, useWaiting } from '../api/queries.ts'
 import { Failed } from '../ui/Empty.tsx'
 import { Menu, type Anchor, type MenuItem } from '../ui/Menu.tsx'
+import { aboutOf } from './about.ts'
 import { Avatar, GroupAvatar, moodOf } from './Avatar.tsx'
 import { chatOf } from './board.ts'
 import { later } from './later.tsx'
@@ -60,7 +61,7 @@ interface Shown { tile: boolean; /** Something waits for the user there. */ call
 function OfAgent({ agent: a, calls, ...rest }: { agent: Agent } & Shown) {
   const last = useChats(a.id, {}).data?.pages[0]?.conversations[0], path = useLocation().pathname, mood = calls ? 'waiting' : moodOf(a.status)
   const mine = path === draftAt(a.id) || path.startsWith(`${draftAt(a.id)}/`)
-  const words = calls && a.status !== 'waiting' ? 'Something waits for you' : mood === 'waiting' || mood === 'working' || !a.enabled ? a.statusReason : plain(last?.preview || last?.title || a.role || a.description || 'Start a chat')
+  const words = calls && a.status !== 'waiting' ? 'Something waits for you' : mood === 'waiting' || mood === 'working' || !a.enabled ? a.statusReason : plain(last?.preview || last?.title || aboutOf(a) || 'Start a chat')
   return <Line {...rest} to={last ? chatAt(a.id, last.id) : draftAt(a.id)} name={a.name} words={words} here={mine} lead={a.isDefault} busy={mood === 'working'} attention={mood === 'waiting'}
     face={<Avatar id={a.id} size={rest.tile ? 60 : 36} mood={mood} />} />
 }

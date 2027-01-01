@@ -6,7 +6,7 @@ export function useShortcuts(find: (e: KeyboardEvent) => (() => void) | undefine
   latest.current = find
   useEffect(() => {
     const press = (e: KeyboardEvent) => {
-      if (e.isComposing || document.querySelector('dialog[open], [role=menu]')) return
+      if (e.isComposing || document.querySelector('dialog[open], [role=menu], [role=dialog]')) return
       const act = latest.current(e)
       if (act) { e.preventDefault(); act() }
     }
