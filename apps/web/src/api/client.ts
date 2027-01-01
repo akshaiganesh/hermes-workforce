@@ -1,7 +1,7 @@
 /** Every call to the backend. Sign-in is a cookie that scripts cannot read, so nothing here ever handles a token. */
 import type {
-  Activity, ActivityType, Agent, AgentChange, AgentInput, AgentOptions, AgentSetup, Attachment, AuditItem, Conversation, ConversationState, Decision, Device, ErrorBody, Goal, GoalDetail, Group, GroupMessage, GroupState,
-  Memory, MemoryPlace, MemoryProposal, MessagePage, SecurityState, Task, TaskDetail,
+  Activity, ActivityType, Agent, AgentChange, AgentInput, AgentOptions, AgentSetup, Attachment, AuditItem, BrowserInput, BrowserState, Conversation, ConversationState, Decision, Device, ErrorBody, Goal, GoalDetail, Group, GroupMessage, GroupState,
+  Memory, MemoryPlace, MemoryProposal, MessagePage, Routine, RoutineChange, RoutineInput, RoutineRun, SecurityState, Task, TaskDetail,
 } from '@workforce/protocol'
 
 export class ApiError extends Error {
@@ -58,6 +58,25 @@ export function createApi({ base = '', readTimeoutMs = 15_000, changeTimeoutMs =
     changeAgent: (id: string, body: AgentChange & { digest: string }) => call<AgentSetup>('PATCH', agent(id), body),
     enableAgent: (id: string, enabled: boolean) => call<AgentSetup>('POST', `${agent(id)}/enabled`, { enabled }),
     deleteAgent: (id: string) => call<Ok>('DELETE', agent(id), undefined, agentTimeoutMs),
+
+    /** The one chat in which other agents write to this agent. */
+    botChat: (id: string) => call<ConversationState>('POST', `${agent(id)}/bot-chat`),
+
+    browsers: () => call<{ engine: string | null; browsers: BrowserState[] }>('GET', '/api/browsers'),
+    browserAction: (id: string, action: 'take' | 'give-back' | 'close') => call<Ok>('POST', `${browser(id)}/${action}`),
+    browserInput: (id: string, input: BrowserInput) => call<Ok>('POST', `${browser(id)}/input`, input),
+    forgetBrowser: (id: string) => call<Ok>('DELETE', browser(id)),
+
+    routines: async () => (await call<{ routines: Routine[] }>('GET', '/api/routines')).routines,
+    createRoutine: (body: Once & RoutineInput) => call<Routine>('POST', '/api/routines', body),
+    changeRoutine: (id: string, body: RoutineChange) => call<Routine>('PATCH', routine(id), body),
+    routineAction: (id: string, action: 'pause' | 'resume') => call<Routine>('POST', `${routine(id)}/${action}`),
+    runRoutine: (id: string) => call<Ok>('POST', `${routine(id)}/run`),
+    removeRoutine: (id: string) => call<Ok>('DELETE', routine(id)),
+    routineRuns: async (id: string) => (await call<{ runs: RoutineRun[] }>('GET', `${routine(id)}/runs`)).runs,
+
+    transcribe: async (sound: Blob) => (await call<{ text: string }>('POST', `/api/voice/transcribe${query({ type: sound.type })}`, sound)).text,
+    speak: (text: string) => call<{ sound: string }>('POST', '/api/voice/speak', { text }),
 
     chats: (agentId: string, o: Page & { search?: string; archived?: boolean } = {}) => call<{ conversations: Conversation[]; older: string | null }>('GET', `${chats(agentId)}${query({ ...o })}`),
     createChat: (agentId: string, body: Once & { title?: string; workforce?: boolean }) => call<ConversationState>('POST', chats(agentId), body),
@@ -121,6 +140,11 @@ const agent = (id: string) => `/api/agents/${at(id)}`
 const chats = (agentId: string) => `/api/agents/${at(agentId)}/conversations`
 const group = (id: string) => `/api/groups/${at(id)}`
 const task = (id: string) => `/api/tasks/${at(id)}`
+const browser = (id: string) => `/api/browsers/${at(id)}`
+/** A new address each time, so that the browser asks again. */
+export const screenAt = (id: string, moment: number) => `${browser(id)}/screen?at=${moment}`
+export const pictureAt = (id: string, name: string) => `${browser(id)}/pictures/${at(name)}`
+const routine = (id: string) => `/api/routines/${at(id)}`
 const memory = (m: Memory) => `/api/memories/${at(m.owner)}/${at(m.id)}`
 
 export const api = createApi()

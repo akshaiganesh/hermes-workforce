@@ -1621,6 +1621,1546 @@
         }
       }
     },
+    "/api/agents/{id}/bot-chat": {
+      "post": {
+        "summary": "Open the one chat in which other agents write to this agent",
+        "tags": [
+          "Agents"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            },
+            "in": "path",
+            "name": "id",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "id",
+                    "agentId",
+                    "running",
+                    "live",
+                    "decisions",
+                    "queued",
+                    "lost",
+                    "workforce",
+                    "readOnly"
+                  ],
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "agentId": {
+                      "type": "string"
+                    },
+                    "running": {
+                      "type": "boolean"
+                    },
+                    "live": {
+                      "type": "object",
+                      "required": [
+                        "startedAt",
+                        "text",
+                        "tools"
+                      ],
+                      "properties": {
+                        "startedAt": {
+                          "type": "number",
+                          "nullable": true
+                        },
+                        "text": {
+                          "type": "string"
+                        },
+                        "tools": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "required": [
+                              "id",
+                              "name",
+                              "summary",
+                              "args"
+                            ],
+                            "properties": {
+                              "id": {
+                                "type": "string"
+                              },
+                              "name": {
+                                "type": "string"
+                              },
+                              "summary": {
+                                "type": "string"
+                              },
+                              "args": {}
+                            }
+                          }
+                        }
+                      },
+                      "nullable": true
+                    },
+                    "decisions": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "id",
+                          "kind",
+                          "agentId",
+                          "conversationId",
+                          "groupId",
+                          "taskId",
+                          "digest",
+                          "state",
+                          "tool",
+                          "args",
+                          "consequence",
+                          "hidden",
+                          "action",
+                          "reason",
+                          "why",
+                          "details",
+                          "choices",
+                          "multiSelect",
+                          "createdAt",
+                          "expiresAt",
+                          "endedAt",
+                          "answer",
+                          "answeredBy"
+                        ],
+                        "properties": {
+                          "id": {
+                            "type": "string"
+                          },
+                          "kind": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "approval"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "question"
+                                ]
+                              }
+                            ]
+                          },
+                          "agentId": {
+                            "type": "string"
+                          },
+                          "conversationId": {
+                            "type": "string",
+                            "nullable": true
+                          },
+                          "groupId": {
+                            "type": "string",
+                            "nullable": true
+                          },
+                          "taskId": {
+                            "type": "string",
+                            "nullable": true
+                          },
+                          "digest": {
+                            "type": "string",
+                            "description": "Fingerprint of everything shown here. Send it with the answer: an answer to something else is refused."
+                          },
+                          "state": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "pending"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "approved"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "denied"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "answered"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "expired"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "failed"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "closed"
+                                ]
+                              }
+                            ]
+                          },
+                          "tool": {
+                            "type": "string",
+                            "nullable": true
+                          },
+                          "args": {
+                            "description": "The exact input, when the guard recorded it. Otherwise null."
+                          },
+                          "consequence": {
+                            "type": "string",
+                            "description": "What can happen if you approve. Fixed text per kind of action, never written by a model."
+                          },
+                          "hidden": {
+                            "type": "boolean",
+                            "description": "Hermes hid something that looks like a secret in this text."
+                          },
+                          "action": {
+                            "type": "string",
+                            "description": "For an approval: the exact command or action, unshortened. For a question: the question."
+                          },
+                          "reason": {
+                            "type": "string"
+                          },
+                          "why": {
+                            "type": "string"
+                          },
+                          "details": {
+                            "description": "Everything else Hermes said about the action, such as where it runs and a file diff."
+                          },
+                          "choices": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
+                          },
+                          "multiSelect": {
+                            "type": "boolean"
+                          },
+                          "createdAt": {
+                            "type": "number",
+                            "nullable": true
+                          },
+                          "expiresAt": {
+                            "type": "number",
+                            "nullable": true
+                          },
+                          "endedAt": {
+                            "type": "number",
+                            "nullable": true
+                          },
+                          "answer": {
+                            "type": "string",
+                            "nullable": true
+                          },
+                          "answeredBy": {
+                            "type": "string",
+                            "description": "The device that answered.",
+                            "nullable": true
+                          }
+                        }
+                      }
+                    },
+                    "queued": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "requestId",
+                          "text"
+                        ],
+                        "properties": {
+                          "requestId": {
+                            "type": "string"
+                          },
+                          "text": {
+                            "type": "string"
+                          }
+                        }
+                      }
+                    },
+                    "lost": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "requestId",
+                          "text"
+                        ],
+                        "properties": {
+                          "requestId": {
+                            "type": "string"
+                          },
+                          "text": {
+                            "type": "string"
+                          }
+                        }
+                      },
+                      "description": "Messages Hermes was working on when it stopped. It does not know how far it came, so it repeats nothing, and the chat takes no more messages."
+                    },
+                    "workforce": {
+                      "type": "boolean",
+                      "description": "Main Hermes can give work to the team here. It keeps all its own tools."
+                    },
+                    "readOnly": {
+                      "type": "string",
+                      "description": "Why nothing can be sent here, or null.",
+                      "nullable": true
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/browsers": {
+      "get": {
+        "summary": "The specialists' own browsers",
+        "tags": [
+          "Browsers"
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "engine",
+                    "browsers"
+                  ],
+                  "properties": {
+                    "engine": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "browsers": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "agentId",
+                          "open",
+                          "url",
+                          "title",
+                          "busy",
+                          "yours",
+                          "openedAt",
+                          "signedInData",
+                          "pictures"
+                        ],
+                        "properties": {
+                          "agentId": {
+                            "type": "string"
+                          },
+                          "open": {
+                            "type": "boolean"
+                          },
+                          "url": {
+                            "type": "string"
+                          },
+                          "title": {
+                            "type": "string"
+                          },
+                          "busy": {
+                            "type": "string",
+                            "description": "What the agent is doing in it right now.",
+                            "nullable": true
+                          },
+                          "yours": {
+                            "type": "boolean",
+                            "description": "You took over. The agent waits."
+                          },
+                          "openedAt": {
+                            "type": "number",
+                            "nullable": true
+                          },
+                          "signedInData": {
+                            "type": "boolean",
+                            "description": "Cookies and sign-ins are kept for it."
+                          },
+                          "pictures": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            },
+                            "description": "Pictures the agent saved, newest first."
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/browsers/{id}/screen": {
+      "get": {
+        "summary": "What the browser shows now, as a JPEG",
+        "tags": [
+          "Browsers"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            },
+            "in": "path",
+            "name": "id",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response"
+          }
+        }
+      }
+    },
+    "/api/browsers/{id}/pictures/{name}": {
+      "get": {
+        "summary": "A picture the agent took",
+        "tags": [
+          "Browsers"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            },
+            "in": "path",
+            "name": "id",
+            "required": true
+          },
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            },
+            "in": "path",
+            "name": "name",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response"
+          }
+        }
+      }
+    },
+    "/api/browsers/{id}/take": {
+      "post": {
+        "summary": "Take over the browser, for example to sign in. The agent waits",
+        "tags": [
+          "Browsers"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            },
+            "in": "path",
+            "name": "id",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "ok"
+                  ],
+                  "properties": {
+                    "ok": {
+                      "type": "boolean"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/browsers/{id}/input": {
+      "post": {
+        "summary": "One step of yours in a browser you took over. It is not written down anywhere",
+        "tags": [
+          "Browsers"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "required": [
+                      "kind",
+                      "x",
+                      "y"
+                    ],
+                    "properties": {
+                      "kind": {
+                        "type": "string",
+                        "enum": [
+                          "click"
+                        ]
+                      },
+                      "x": {
+                        "type": "number",
+                        "minimum": 0,
+                        "maximum": 1
+                      },
+                      "y": {
+                        "type": "number",
+                        "minimum": 0,
+                        "maximum": 1
+                      }
+                    }
+                  },
+                  {
+                    "type": "object",
+                    "required": [
+                      "kind",
+                      "text"
+                    ],
+                    "properties": {
+                      "kind": {
+                        "type": "string",
+                        "enum": [
+                          "text"
+                        ]
+                      },
+                      "text": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 4000
+                      }
+                    }
+                  },
+                  {
+                    "type": "object",
+                    "required": [
+                      "kind",
+                      "key"
+                    ],
+                    "properties": {
+                      "kind": {
+                        "type": "string",
+                        "enum": [
+                          "key"
+                        ]
+                      },
+                      "key": {
+                        "type": "string",
+                        "maxLength": 20
+                      }
+                    }
+                  },
+                  {
+                    "type": "object",
+                    "required": [
+                      "kind",
+                      "down"
+                    ],
+                    "properties": {
+                      "kind": {
+                        "type": "string",
+                        "enum": [
+                          "scroll"
+                        ]
+                      },
+                      "down": {
+                        "type": "boolean"
+                      }
+                    }
+                  },
+                  {
+                    "type": "object",
+                    "required": [
+                      "kind",
+                      "url"
+                    ],
+                    "properties": {
+                      "kind": {
+                        "type": "string",
+                        "enum": [
+                          "open"
+                        ]
+                      },
+                      "url": {
+                        "type": "string",
+                        "maxLength": 2000
+                      }
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            },
+            "in": "path",
+            "name": "id",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "ok"
+                  ],
+                  "properties": {
+                    "ok": {
+                      "type": "boolean"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/browsers/{id}/give-back": {
+      "post": {
+        "summary": "Let the agent go on",
+        "tags": [
+          "Browsers"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            },
+            "in": "path",
+            "name": "id",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "ok"
+                  ],
+                  "properties": {
+                    "ok": {
+                      "type": "boolean"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/browsers/{id}/close": {
+      "post": {
+        "summary": "Close the browser. It stays signed in",
+        "tags": [
+          "Browsers"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            },
+            "in": "path",
+            "name": "id",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "ok"
+                  ],
+                  "properties": {
+                    "ok": {
+                      "type": "boolean"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/browsers/{id}": {
+      "delete": {
+        "summary": "Close the browser and delete its cookies and pictures: signed out everywhere",
+        "tags": [
+          "Browsers"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            },
+            "in": "path",
+            "name": "id",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "ok"
+                  ],
+                  "properties": {
+                    "ok": {
+                      "type": "boolean"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/routines": {
+      "get": {
+        "summary": "What agents do on a schedule. Only what was made here; other scheduled jobs in Hermes are not shown",
+        "tags": [
+          "Routines"
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "routines"
+                  ],
+                  "properties": {
+                    "routines": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "id",
+                          "agentId",
+                          "name",
+                          "prompt",
+                          "schedule",
+                          "says",
+                          "timezone",
+                          "on",
+                          "running",
+                          "nextRunAt",
+                          "lastRunAt",
+                          "problem"
+                        ],
+                        "properties": {
+                          "id": {
+                            "type": "string"
+                          },
+                          "agentId": {
+                            "type": "string"
+                          },
+                          "name": {
+                            "type": "string"
+                          },
+                          "prompt": {
+                            "type": "string"
+                          },
+                          "schedule": {
+                            "type": "string",
+                            "description": "As it was given: five cron fields, or words such as \"every 2h\"."
+                          },
+                          "says": {
+                            "type": "string",
+                            "description": "The schedule as Hermes shows it."
+                          },
+                          "timezone": {
+                            "type": "string",
+                            "nullable": true
+                          },
+                          "on": {
+                            "type": "boolean"
+                          },
+                          "running": {
+                            "type": "boolean"
+                          },
+                          "nextRunAt": {
+                            "type": "number",
+                            "nullable": true
+                          },
+                          "lastRunAt": {
+                            "type": "number",
+                            "nullable": true
+                          },
+                          "problem": {
+                            "type": "string",
+                            "description": "Why the last run did not work.",
+                            "nullable": true
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "summary": "Put work on a schedule. It runs without you; steps with consequences still ask",
+        "tags": [
+          "Routines"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "agentId",
+                  "name",
+                  "prompt",
+                  "schedule",
+                  "requestId"
+                ],
+                "properties": {
+                  "agentId": {
+                    "type": "string"
+                  },
+                  "name": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 100
+                  },
+                  "prompt": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 4000
+                  },
+                  "schedule": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 100
+                  },
+                  "timezone": {
+                    "type": "string",
+                    "maxLength": 64,
+                    "description": "Such as Asia/Kolkata. Without it the time of the computer counts."
+                  },
+                  "requestId": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z0-9_-]{8,64}$",
+                    "description": "One per user action. Reuse it when retrying."
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "id",
+                    "agentId",
+                    "name",
+                    "prompt",
+                    "schedule",
+                    "says",
+                    "timezone",
+                    "on",
+                    "running",
+                    "nextRunAt",
+                    "lastRunAt",
+                    "problem"
+                  ],
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "agentId": {
+                      "type": "string"
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "prompt": {
+                      "type": "string"
+                    },
+                    "schedule": {
+                      "type": "string",
+                      "description": "As it was given: five cron fields, or words such as \"every 2h\"."
+                    },
+                    "says": {
+                      "type": "string",
+                      "description": "The schedule as Hermes shows it."
+                    },
+                    "timezone": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "on": {
+                      "type": "boolean"
+                    },
+                    "running": {
+                      "type": "boolean"
+                    },
+                    "nextRunAt": {
+                      "type": "number",
+                      "nullable": true
+                    },
+                    "lastRunAt": {
+                      "type": "number",
+                      "nullable": true
+                    },
+                    "problem": {
+                      "type": "string",
+                      "description": "Why the last run did not work.",
+                      "nullable": true
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/routines/{id}": {
+      "patch": {
+        "summary": "Change a routine",
+        "tags": [
+          "Routines"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 100
+                  },
+                  "prompt": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 4000
+                  },
+                  "schedule": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 100
+                  },
+                  "timezone": {
+                    "type": "string",
+                    "maxLength": 64,
+                    "description": "Such as Asia/Kolkata. Without it the time of the computer counts."
+                  }
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            },
+            "in": "path",
+            "name": "id",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "id",
+                    "agentId",
+                    "name",
+                    "prompt",
+                    "schedule",
+                    "says",
+                    "timezone",
+                    "on",
+                    "running",
+                    "nextRunAt",
+                    "lastRunAt",
+                    "problem"
+                  ],
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "agentId": {
+                      "type": "string"
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "prompt": {
+                      "type": "string"
+                    },
+                    "schedule": {
+                      "type": "string",
+                      "description": "As it was given: five cron fields, or words such as \"every 2h\"."
+                    },
+                    "says": {
+                      "type": "string",
+                      "description": "The schedule as Hermes shows it."
+                    },
+                    "timezone": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "on": {
+                      "type": "boolean"
+                    },
+                    "running": {
+                      "type": "boolean"
+                    },
+                    "nextRunAt": {
+                      "type": "number",
+                      "nullable": true
+                    },
+                    "lastRunAt": {
+                      "type": "number",
+                      "nullable": true
+                    },
+                    "problem": {
+                      "type": "string",
+                      "description": "Why the last run did not work.",
+                      "nullable": true
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "summary": "Delete a routine and end its run. Its chats stay",
+        "tags": [
+          "Routines"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            },
+            "in": "path",
+            "name": "id",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "ok"
+                  ],
+                  "properties": {
+                    "ok": {
+                      "type": "boolean"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/routines/{id}/pause": {
+      "post": {
+        "summary": "Pause it",
+        "tags": [
+          "Routines"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            },
+            "in": "path",
+            "name": "id",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "id",
+                    "agentId",
+                    "name",
+                    "prompt",
+                    "schedule",
+                    "says",
+                    "timezone",
+                    "on",
+                    "running",
+                    "nextRunAt",
+                    "lastRunAt",
+                    "problem"
+                  ],
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "agentId": {
+                      "type": "string"
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "prompt": {
+                      "type": "string"
+                    },
+                    "schedule": {
+                      "type": "string",
+                      "description": "As it was given: five cron fields, or words such as \"every 2h\"."
+                    },
+                    "says": {
+                      "type": "string",
+                      "description": "The schedule as Hermes shows it."
+                    },
+                    "timezone": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "on": {
+                      "type": "boolean"
+                    },
+                    "running": {
+                      "type": "boolean"
+                    },
+                    "nextRunAt": {
+                      "type": "number",
+                      "nullable": true
+                    },
+                    "lastRunAt": {
+                      "type": "number",
+                      "nullable": true
+                    },
+                    "problem": {
+                      "type": "string",
+                      "description": "Why the last run did not work.",
+                      "nullable": true
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/routines/{id}/resume": {
+      "post": {
+        "summary": "Go on with the schedule",
+        "tags": [
+          "Routines"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            },
+            "in": "path",
+            "name": "id",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "id",
+                    "agentId",
+                    "name",
+                    "prompt",
+                    "schedule",
+                    "says",
+                    "timezone",
+                    "on",
+                    "running",
+                    "nextRunAt",
+                    "lastRunAt",
+                    "problem"
+                  ],
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "agentId": {
+                      "type": "string"
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "prompt": {
+                      "type": "string"
+                    },
+                    "schedule": {
+                      "type": "string",
+                      "description": "As it was given: five cron fields, or words such as \"every 2h\"."
+                    },
+                    "says": {
+                      "type": "string",
+                      "description": "The schedule as Hermes shows it."
+                    },
+                    "timezone": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "on": {
+                      "type": "boolean"
+                    },
+                    "running": {
+                      "type": "boolean"
+                    },
+                    "nextRunAt": {
+                      "type": "number",
+                      "nullable": true
+                    },
+                    "lastRunAt": {
+                      "type": "number",
+                      "nullable": true
+                    },
+                    "problem": {
+                      "type": "string",
+                      "description": "Why the last run did not work.",
+                      "nullable": true
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/routines/{id}/run": {
+      "post": {
+        "summary": "Run it now, besides its schedule",
+        "tags": [
+          "Routines"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            },
+            "in": "path",
+            "name": "id",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "ok"
+                  ],
+                  "properties": {
+                    "ok": {
+                      "type": "boolean"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/routines/{id}/runs": {
+      "get": {
+        "summary": "Its last runs, newest first",
+        "tags": [
+          "Routines"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            },
+            "in": "path",
+            "name": "id",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "runs"
+                  ],
+                  "properties": {
+                    "runs": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "id",
+                          "startedAt",
+                          "endedAt",
+                          "running",
+                          "status",
+                          "conversationId",
+                          "text"
+                        ],
+                        "properties": {
+                          "id": {
+                            "type": "string"
+                          },
+                          "startedAt": {
+                            "type": "number",
+                            "nullable": true
+                          },
+                          "endedAt": {
+                            "type": "number",
+                            "nullable": true
+                          },
+                          "running": {
+                            "type": "boolean"
+                          },
+                          "status": {
+                            "type": "string",
+                            "nullable": true
+                          },
+                          "conversationId": {
+                            "type": "string",
+                            "description": "The chat in which it ran.",
+                            "nullable": true
+                          },
+                          "text": {
+                            "type": "string"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/voice/transcribe": {
+      "post": {
+        "summary": "A recording becomes text. Nothing is sent to an agent",
+        "tags": [
+          "Voice"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "maxLength": 100
+            },
+            "in": "query",
+            "name": "type",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "text"
+                  ],
+                  "properties": {
+                    "text": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/voice/speak": {
+      "post": {
+        "summary": "Text becomes sound, as a data address",
+        "tags": [
+          "Voice"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "text"
+                ],
+                "properties": {
+                  "text": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 100000
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "sound"
+                  ],
+                  "properties": {
+                    "sound": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/agents/{agentId}/conversations": {
       "get": {
         "summary": "List conversations, most recent first",

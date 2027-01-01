@@ -6,6 +6,7 @@ import { errorText } from '../ui/Empty.tsx'
 import { Icon } from '../ui/Icon.tsx'
 import { MenuButton, type MenuItem } from '../ui/Menu.tsx'
 import { Notice } from '../ui/Notice.tsx'
+import { useDictation } from './voice.ts'
 import { later } from './later.tsx'
 import { usePrefs } from './prefs.ts'
 import css from './parts.module.css'
@@ -27,6 +28,7 @@ interface Props {
 export function Composer({ label, onSend, attach, action = 'Send', stop, ready: atOnce }: Props) {
   const [text, setText] = useState(''), [files, setFiles] = useState<Attachment[]>([]), picker = useRef<HTMLInputElement>(null), box = useRef<HTMLTextAreaElement>(null), { spelling, ctrlSends } = usePrefs()
   const send = useAction(onSend), upload = useAction((file: File) => attach!(file)), ready = !!text.trim() && !send.isPending && !upload.isPending
+  const voice = useDictation(words => { setText(now => now.trim() ? `${now.trimEnd()} ${words}` : words); box.current?.focus() })
   const submit = () => {
     if (!ready) return
     const sent = text
@@ -38,6 +40,7 @@ export function Composer({ label, onSend, attach, action = 'Send', stop, ready: 
   const items: MenuItem[] = [{ name: 'Attach files', icon: 'clip', disabled: upload.isPending, onChoose: attach ? () => picker.current!.click() : later('Attaching files here') }, { name: 'Teach a task', icon: 'record', onChoose: later('Teaching a task') }]
   return (
     <form className={css.composer} onSubmit={e => { e.preventDefault(); submit() }} onDragOver={e => { if (attach) e.preventDefault() }} onDrop={e => { if (attach && e.dataTransfer.files.length) { e.preventDefault(); void add([...e.dataTransfer.files]) } }}>
+      {voice.problem && <Notice kind="error">{voice.problem}</Notice>}
       {(send.error ?? upload.error) && <Notice kind="error">{errorText(send.error ?? upload.error)}</Notice>}
       {(files.length > 0 || upload.isPending) && (
         <div className={css.files}>
@@ -49,7 +52,7 @@ export function Composer({ label, onSend, attach, action = 'Send', stop, ready: 
         <MenuButton label="Composer actions" items={items} up shift={-7} width={200} className={css.round}><Icon name="plus" size={18} /></MenuButton>
         <textarea ref={box} aria-label={label} placeholder={label} rows={1} value={text} spellCheck={spelling} autoFocus={atOnce && matchMedia('(hover: hover)').matches} onChange={e => setText(e.target.value)}
           onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing && (!ctrlSends || e.ctrlKey || e.metaKey)) { e.preventDefault(); submit() } }} />
-        <button type="button" className={css.round} aria-label="Start voice input" title="Start voice input" onClick={later('Voice input')}><Icon name="mic" size={16} /></button>
+        <button type="button" className={css.round} data-listening={voice.state === 'listening' || undefined} disabled={voice.state === 'writing'} aria-label={voice.state === 'listening' ? 'Stop and write it down' : voice.state === 'writing' ? 'Writing it down…' : 'Start voice input'} title={voice.state === 'listening' ? 'Stop and write it down' : 'Start voice input'} onClick={voice.press}><Icon name={voice.state === 'listening' ? 'stop' : 'mic'} size={16} /></button>
         {stop && !text.trim() ? <button type="button" className={css.round} data-strong aria-label={`Stop ${stop.what ?? 'this answer'}`} title={`Stop ${stop.what ?? 'this answer'}`} disabled={stop.busy} onClick={stop.onStop}><Icon name="stop" /></button>
           : text.trim() || files.length || action !== 'Send' ? <button type="submit" className={css.round} data-strong aria-label={send.isPending ? 'Sending…' : action} title={action} disabled={!ready}><Icon name="up" /></button>
           : <button type="button" className={css.round} data-strong aria-label="Start voice chat" title="Start voice chat" onClick={later('Voice chat')}><Icon name="wave" size={18} /></button>}

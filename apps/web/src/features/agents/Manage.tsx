@@ -5,6 +5,7 @@ import { Link, useNavigate, useParams } from 'react-router'
 import type { AgentChange, AgentSetup } from '@workforce/protocol'
 import { useAgentOptions, useAgents, useChangeAgent, useDevices, useSetup } from '../../api/queries.ts'
 import { Avatar, inkOf, isPinned, moodOf, useLook } from '../../parts/Avatar.tsx'
+import { useComputer } from '../../parts/Computer.tsx'
 import { FaceButton } from '../../parts/FaceButton.tsx'
 import { later } from '../../parts/later.tsx'
 import { OverContext } from '../../shell/over.ts'
@@ -67,12 +68,13 @@ export const Row = ({ title, about, icon, onOpen, open, tall, children }: RowPro
 }
 
 function Settings({ s, more, onMore, life }: { s: AgentSetup; more: boolean; onMore: () => void; life: ReturnType<typeof useLife> }) {
-  const device = useDevices().data?.find(d => d.current), show = use(OverContext)
+  const device = useDevices().data?.find(d => d.current), show = use(OverContext), computer = useComputer(s.id, s.name)
   return (
     <>
       <Part title="Bot's connectors" action={<button type="button" onClick={later('Connecting apps')}>Connect apps</button>}><Row icon="plug" title="No apps are connected to this Bot yet" /></Part>
       <Part title="Devices" action={<button type="button" onClick={later('Adding a device')}>Add</button>}>
-        <Row tall title="Bot's computer" about="Not connected"><span className={css.computer}><Avatar id={s.id} size={28} mood="off" /></span></Row>
+        <Row tall title="Bot's computer" about={computer.words} {...(computer.able && { onOpen: computer.open })}><span className={css.computer}><Avatar id={s.id} size={28} mood={computer.mood} /></span></Row>
+        {computer.window}
         {device && <Row title={device.name} about="This device"><MenuButton label="More about this device" end className={css.dots} items={[{ name: 'All devices', icon: 'gear', onChoose: () => show('settings') }]}><Icon name="more" /></MenuButton></Row>}
       </Part>
       <Part low title="Meetings"><Row title="Interactive by default" about="Anyone in a meeting can talk to your Bot"><Switch label="Interactive by default" on={false} onChange={later('Joining meetings')} /></Row></Part>
@@ -84,10 +86,13 @@ function Settings({ s, more, onMore, life }: { s: AgentSetup; more: boolean; onM
 }
 
 const STEPS = [5, 10, 15, 20, 25, 30]
-/** What only Hermes has. Each line sends one change; while it is on its way the new value is shown and nothing else can be changed. */
+/** What only Hermes has. Each line sends one change. While changes are on their way, in order, the new values are shown. */
 function Advanced({ s, life }: { s: AgentSetup; life: ReturnType<typeof useLife> }) {
-  const o = useAgentOptions(), { save, isPending, variables, error } = useChangeAgent(s.id), now = { ...s, ...(isPending && variables) }
-  const change = (part: AgentChange) => { if (!isPending) save(part).catch(() => {}) } // the reason is shown below
+  const o = useAgentOptions(), { save, isPending, error } = useChangeAgent(s.id), [coming, expect] = useState<AgentChange>({}), now = { ...s, ...coming }
+  const change = (part: AgentChange) => {
+    expect(c => ({ ...c, ...part }))
+    save(part).catch(() => {}).finally(() => expect(c => Object.fromEntries(Object.entries(c).filter(([k, v]) => v !== part[k as keyof AgentChange])))) // the reason is shown below
+  }
   if (!o.data) return o.error ? <Failed error={o.error} onRetry={() => void o.refetch()} /> : <Loading />
   const models = [...new Set([...s.model ? [s.model] : [], ...o.data.models])], steps = [...new Set([...STEPS, now.maxSteps ?? 20])].sort((a, b) => a - b), result = o.data.results.find(r => r.key === now.result)
   return (

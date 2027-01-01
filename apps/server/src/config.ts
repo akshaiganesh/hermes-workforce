@@ -12,6 +12,8 @@ export interface Config {
   logLevel: string
   /** `auto`: a task that Main Hermes writes starts once the guard has looked at it. `ask`: every plan waits for the user first. */
   plans: Plans
+  /** The built web app, when this server also gives out its pages. */
+  webDir?: string | undefined
   /** The browser for the specialists. Null: there is none, or it is switched off. */
   browser: Engine | null
 }
@@ -25,6 +27,7 @@ export function loadConfig(env = process.env): Config {
     port, origins, host: '127.0.0.1', // never the network directly: remote access goes through Tailscale
     dataDir: env.WORKFORCE_DATA_DIR ?? join(homedir(), '.local/share/hermes-workforce'),
     hermesBin: env.WORKFORCE_HERMES_BIN ?? join(homedir(), '.local/bin/hermes'),
+    webDir: env.WORKFORCE_WEB_DIR || undefined,
     logLevel: env.WORKFORCE_LOG_LEVEL ?? 'info',
     plans: env.WORKFORCE_PLANS === 'ask' ? 'ask' : 'auto',
     browser: env.WORKFORCE_BROWSER === 'off' ? null : findEngine(env),

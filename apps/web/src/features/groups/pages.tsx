@@ -8,7 +8,7 @@ import { Bubble, Moment, needsMoment, runOf, Thinking, type Line } from '../../p
 import { ChatFrame } from '../../parts/ChatFrame.tsx'
 import { Composer } from '../../parts/Composer.tsx'
 import { DecisionCard } from '../../parts/Decision.tsx'
-import { DetailSection } from '../../parts/Details.tsx'
+import { DetailSection } from '../../parts/DetailSection.tsx'
 import { Pane } from '../../parts/pane.tsx'
 import { chatAt, draftAt, groupAt } from '../../parts/places.ts'
 import { useBottom } from '../../parts/useBottom.ts'

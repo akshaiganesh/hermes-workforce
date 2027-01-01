@@ -1,7 +1,7 @@
 /** One browser in its own sandbox: no network, no home folder, no other processes, its own cookies, and a limit on memory.
  *  The browser is the part that meets hostile websites, so this wall does not rely on the browser being free of errors. */
 import { execFileSync, spawn, type ChildProcess } from 'node:child_process'
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs'
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, rmSync, readdirSync } from 'node:fs'
 import { homedir, tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { Cdp } from './cdp.ts'
@@ -27,8 +27,8 @@ export function canLimit(): boolean { return limits ??= (() => { try { execFileS
 export function findEngine(env: NodeJS.ProcessEnv = process.env): Engine | null {
   const chosen = env.WORKFORCE_BROWSER
   if (chosen) return existsSync(chosen) ? { name: /obscura/.test(chosen) ? 'obscura' : 'chromium', program: chosen } : null
-  const cache = join(homedir(), '.cache/ms-playwright')
-  for (const path of [join(cache, 'chromium_headless_shell-1208/chrome-headless-shell-linux64/chrome-headless-shell'), '/opt/google/chrome/chrome', '/usr/lib/chromium/chromium']) if (existsSync(path)) return { name: 'chromium', program: path }
+  const cache = join(homedir(), '.cache/ms-playwright'), shells = existsSync(cache) ? readdirSync(cache).filter(f => /^chromium_headless_shell-\d+$/.test(f)).sort((a, b) => Number(b.split('-')[1]) - Number(a.split('-')[1])) : []
+  for (const path of [...shells.map(f => join(cache, f, 'chrome-headless-shell-linux64/chrome-headless-shell')), '/opt/google/chrome/chrome', '/usr/lib/chromium/chromium']) if (existsSync(path)) return { name: 'chromium', program: path }
   return null
 }
 

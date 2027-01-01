@@ -28,6 +28,9 @@ import { Once } from './once.ts'
 import { redact } from './redact.ts'
 import { SecurityMonitor, type Security } from './security/monitor.ts'
 import { Workforce } from './security/workforce.ts'
+import { servePages } from './pages.ts'
+import { Routines } from './routines.ts'
+import { Voice } from './voice.ts'
 import { Tasks } from './tasks.ts'
 import { hermesCommand, Team, type Run } from './team.ts'
 
@@ -57,7 +60,8 @@ export async function buildServer(config: Config, options: { security?: Security
   const team = new Team(hermes, agents, tasks, conversations, groups, memories, activity, monitor, options.run ?? hermesCommand(config.hermesBin))
   const browserFiles = temporary ? mkdtempSync(join(tmpdir(), 'wf-browsers-')) : join(config.dataDir, 'browsers')
   const browsers = new Browsers(decisions, activity, security, { engine: config.browser, dir: browserFiles, ...options.browsers })
-  workforce?.alsoStop.push(() => browsers.stopAll()); team.onGone = id => browsers.forget(id)
+  const routines = new Routines(hermes, activity, monitor, () => conversations.teamTools()), voice = new Voice(hermes)
+  workforce?.alsoStop.push(() => browsers.stopAll(), () => routines.stopAll()); team.onGone = id => { routines.forget(id); return browsers.forget(id) }
   const attachments = new Attachments(db, conversations)
   const live = new Live(conversations, id => !!db.prepare('SELECT 1 FROM devices WHERE id = ?').get(id))
 
@@ -81,6 +85,7 @@ export async function buildServer(config: Config, options: { security?: Security
   monitor.on('changed', state => { app.log.info({ healthy: state.healthy, problems: state.problems.map(p => p.code) }, 'Guard'); live.broadcast({ type: 'security', state }); agentStatus.soon() })
   activity.on('added', item => live.broadcast({ type: 'activity', item }))
   browsers.on('changed', () => live.broadcast({ type: 'browsers.changed' }))
+  routines.on('changed', () => live.broadcast({ type: 'routines.changed' }))
   // The guard asks for browsers over a socket file next to its records. The chats in which agents write to each other are opened once the guard is well.
   monitor.on('changed', ({ healthy }) => { if (healthy && hermes.home) { void browsers.openDoor(join(hermes.home, 'workforce/browser.sock')).catch(error => app.log.error({ err: error }, 'No browsers')); void conversations.followBotChats().catch(() => {}) } })
   // Requests from before a restart are over unless Hermes listed them again, in chats and in groups.
@@ -201,6 +206,21 @@ export async function buildServer(config: Config, options: { security?: Security
     api.post('/api/browsers/:id/close', { schema: { ...describe('Browsers', 'Close the browser. It stays signed in'), params: AgentId, response: { 200: Ok } } }, request => { browsers.close(request.params.id); return ok })
     api.delete('/api/browsers/:id', { schema: { ...describe('Browsers', 'Close the browser and delete its cookies and pictures: signed out everywhere'), params: AgentId, response: { 200: Ok } } }, async request => { await browsers.forget(request.params.id); return ok })
 
+    const RoutineRef = { params: ItemRef }, aRoutine = { 200: P.Routine }
+    api.get('/api/routines', { schema: { ...describe('Routines', 'What agents do on a schedule. Only what was made here; other scheduled jobs in Hermes are not shown'), response: { 200: T.Object({ routines: T.Array(P.Routine) }) } } }, async () => ({ routines: await routines.list() }))
+    api.post('/api/routines', { schema: { ...describe('Routines', 'Put work on a schedule. It runs without you; steps with consequences still ask'), body: T.Object({ ...P.RoutineInput.properties, requestId: P.RequestId }, { additionalProperties: false }), response: aRoutine } },
+      request => { const { requestId, ...input } = request.body; return once.run(request.deviceId, requestId, ['routine', input], () => routines.create({ requestId, ...input })) })
+    api.patch('/api/routines/:id', { schema: { ...describe('Routines', 'Change a routine'), ...RoutineRef, body: P.RoutineChange, response: aRoutine } }, request => routines.change(request.params.id, request.body))
+    api.delete('/api/routines/:id', { schema: { ...describe('Routines', 'Delete a routine and end its run. Its chats stay'), ...RoutineRef, response: { 200: Ok } } }, async request => { await routines.remove(request.params.id); return ok })
+    api.post('/api/routines/:id/pause', { schema: { ...describe('Routines', 'Pause it'), ...RoutineRef, response: aRoutine } }, request => routines.pause(request.params.id))
+    api.post('/api/routines/:id/resume', { schema: { ...describe('Routines', 'Go on with the schedule'), ...RoutineRef, response: aRoutine } }, request => routines.resume(request.params.id))
+    api.post('/api/routines/:id/run', { schema: { ...describe('Routines', 'Run it now, besides its schedule'), ...RoutineRef, response: { 200: Ok } } }, async request => { await routines.runNow(request.params.id); return ok })
+    api.get('/api/routines/:id/runs', { schema: { ...describe('Routines', 'Its last runs, newest first'), ...RoutineRef, response: { 200: T.Object({ runs: T.Array(P.RoutineRun) }) } } }, async request => ({ runs: await routines.runs(request.params.id) }))
+
+    api.post('/api/voice/transcribe', { schema: { ...describe('Voice', 'A recording becomes text. Nothing is sent to an agent'), querystring: T.Object({ type: T.String({ maxLength: 100 }) }), response: { 200: T.Object({ text: T.String() }) } } },
+      async request => { if (!Buffer.isBuffer(request.body)) throw new AppError('invalid_request', 400, 'Send the recording itself as application/octet-stream.'); return { text: await voice.transcribe(request.body, request.query.type) } })
+    api.post('/api/voice/speak', { schema: { ...describe('Voice', 'Text becomes sound, as a data address'), body: T.Object({ text: T.String({ minLength: 1, maxLength: 100_000 }) }), response: { 200: T.Object({ sound: T.String() }) } } }, async request => ({ sound: await voice.speak(request.body.text) }))
+
     const chats = '/api/agents/:agentId/conversations'
     api.get(chats, { schema: { ...describe('Conversations', 'List conversations, most recent first'), params: AgentRef,
       querystring: T.Object({ limit: Limit(50, 200), before: T.Optional(T.String()), search: T.Optional(T.String({ maxLength: 200 })), archived: T.Optional(T.Boolean()) }),
@@ -311,6 +331,8 @@ export async function buildServer(config: Config, options: { security?: Security
     api.get('/api/events', { websocket: true, schema: { hide: true } }, (socket, request) => live.add(socket, request.deviceId, { type: 'status', hermes: status() }))
   })
 
+  if (config.webDir) servePages(app, config.webDir)
+
   const prune = () => { activity.prune(); decisions.prune(); monitor.records.prune() }
   const pruning = setInterval(prune, 86_400_000).unref()
   return {
@@ -319,7 +341,7 @@ export async function buildServer(config: Config, options: { security?: Security
       activity.prune(); decisions.prune()
       const url = await app.listen({ host: config.host, port: config.port })
       if (!config.port) allowSelf(Number(new URL(url).port))
-      hermes.start(); conversations.start(); browsers.start()
+      hermes.start(); conversations.start(); browsers.start(); if (!options.security) routines.start()
       if (!options.security) monitor.start()
       return url
     },
@@ -327,7 +349,7 @@ export async function buildServer(config: Config, options: { security?: Security
     async close() {
       clearInterval(pruning); live.close()
       await app.close()
-      workforce?.stop(); browsers.stop(); if (temporary) rmSync(browserFiles, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 })
+      workforce?.stop(); routines.stop(); browsers.stop(); if (temporary) rmSync(browserFiles, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 })
       agentStatus.stop(); memories.stop(); monitor.stop(); conversations.stop(); groups.stop(); tasks.stop(); hermes.stop()
       db.close()
     },

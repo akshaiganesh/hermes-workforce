@@ -13,13 +13,14 @@ registry = stub("agent.web_search_registry", _registry=types.SimpleNamespace(mer
 
 
 class Ctx:
-    def __init__(self): self.hooks, self.middleware, self.providers, self.tools, self.origin, self.fork = {}, {}, [], {}, None, ""
+    def __init__(self): self.hooks, self.middleware, self.providers, self.tools, self.origin, self.fork, self.job = {}, {}, [], {}, None, "", None
     def register_hook(self, n, f): self.hooks[n] = f
     def register_middleware(self, n, f): self.middleware[n] = f
     def register_web_search_provider(self, p): self.providers.append(p)
     def register_tool(self, name, toolset, schema, handler, **k): self.tools[name] = (toolset, schema, handler, k)
     def turn_origin(self): return self.origin
     def fork_origin(self): return self.fork
+    def current_cron_execution(self): return types.SimpleNamespace(job_id=self.job) if self.job else None
 
 
 class Guard(unittest.TestCase):
@@ -164,8 +165,8 @@ class Guard(unittest.TestCase):
         self.sessions(("b1", "Bot Chat", None), ("b2", None, "b1"), ("x", "Bot Chats", None), ("y", None, "x")); [self.turn(s) for s in ("b1", "b2", "x", "y")]
         for s, answer in (("b1", "approve"), ("b2", "approve"), ("x", "allow"), ("y", "allow")): self.assertEqual(self.call("send_message", {"x": 1}, s), answer, s)
     def test_routines_of_the_app(self):
-        self.sql("INSERT INTO routines VALUES('j1','default')"); self.turn("cron_j1_20270102", "cron"); self.assertEqual(self.call("terminal", {}, "cron_j1_20270102"), "approve"); self.assertEqual(self.call("web_search", {"query": "x"}, "cron_j1_20270102"), "allow"); self.assertEqual(self.call("kanban_create", dict(self.NEW), "cron_j1_20270102"), "allow")
-        self.turn("cron_mine_1", "cron"); self.assertEqual(self.call("terminal", {}, "cron_mine_1"), "allow", "the user's own job, made in Hermes")
+        self.sql("INSERT INTO routines VALUES('j1','default')"); self.ctx.job = "j1"; self.turn("local-a", "cron"); self.assertEqual(self.call("terminal", {}, "local-a"), "approve"); self.assertEqual(self.call("web_search", {"query": "x"}, "local-a"), "allow"); self.assertEqual(self.call("kanban_create", dict(self.NEW), "local-a"), "allow")
+        self.assertEqual(self.sql("SELECT session, job FROM scheduled"), [("local-a", "j1")]); self.ctx.job = "mine"; self.turn("cron_j1_1", "cron"); self.assertEqual(self.call("terminal", {}, "cron_j1_1"), "allow", "the user's own job, made in Hermes, whatever its chat is called")
         self.load("scout"); self.turn("cron_j2_1", "cron"); self.assertEqual(self.call("web_search", {"query": "x"}, "cron_j2_1"), "allow"); self.assertEqual(self.call("terminal", {}, "cron_j2_1"), "block"); self.lease(-1); self.assertEqual(self.turn("cron_j2_1", "cron")["action"], "block")
     def test_the_browser_is_the_backends(self):
         import socketserver, threading

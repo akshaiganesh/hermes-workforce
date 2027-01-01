@@ -8,7 +8,7 @@ import { api, ApiError, isNotPaired } from './client.ts'
 /** A longer key belongs to a shorter one: reloading `tasks` also reloads each open task. */
 export const keys = {
   me: ['me'] as const, devices: ['devices'] as const, agents: ['agents'] as const, setup: ['setup'] as const, decisions: ['decisions'] as const, groups: ['groups'] as const, tasks: ['tasks'] as const,
-  goals: ['goals'] as const, memory: ['memory'] as const, security: ['security'] as const, audit: ['audit'] as const, activity: ['activity'] as const,
+  goals: ['goals'] as const, memory: ['memory'] as const, security: ['security'] as const, browsers: ['browsers'] as const, routines: ['routines'] as const, audit: ['audit'] as const, activity: ['activity'] as const,
   chats: (agentId: string) => ['chats', agentId] as const, messages: (agentId: string, id: string) => ['messages', agentId, id] as const,
 }
 
@@ -63,12 +63,21 @@ export function useRemoveDevice() {
 // ---- Lists and items ---------------------------------------------------------------------------------------------------
 
 export const useAgents = () => useQuery({ queryKey: keys.agents, queryFn: api.agents })
+export const useBrowsers = () => useQuery({ queryKey: keys.browsers, queryFn: api.browsers })
+export const useRoutines = () => useQuery({ queryKey: keys.routines, queryFn: api.routines })
+export const useRoutineRuns = (id: string, going = false) => useQuery({ enabled: !going, queryKey: [...keys.routines, id], queryFn: () => api.routineRuns(id) })
 /** How an agent is set up, and what a new one can be given. */
 export const useSetup = (id: string, enabled = true) => useQuery({ queryKey: [...keys.setup, id], queryFn: () => api.agentSetup(id), enabled })
 /** Changes what the user chooses about an agent. The setup that was on screen goes along, so a change from elsewhere is never overwritten unseen. */
+const saving = new Map<string, Promise<unknown>>()
+/** Changes to one agent go out one after the other: each needs the mark of the version that the one before it made. */
 export function useChangeAgent(id: string) {
-  const client = useQueryClient(), key = [...keys.setup, id], change = useAction(({ seen, ...part }: AgentChange & { seen?: string }) => api.changeAgent(id, { digest: seen ?? client.getQueryData<AgentSetup>(key)?.digest ?? '', ...part }), keys.agents, keys.setup, keys.memory)
-  return { ...change, save: async (part: AgentChange & { seen?: string }) => { const now = await change.mutateAsync(part); client.setQueryData(key, now); return now } }
+  const client = useQueryClient(), key = [...keys.setup, id]
+  const change = useAction(({ seen, ...part }: AgentChange & { seen?: string }) => {
+    const turn = (saving.get(id) ?? Promise.resolve()).then(async () => { const now = await api.changeAgent(id, { digest: seen ?? client.getQueryData<AgentSetup>(key)?.digest ?? '', ...part }); client.setQueryData(key, now); return now })
+    saving.set(id, turn.catch(() => {})); return turn
+  }, keys.agents, keys.setup, keys.memory)
+  return { ...change, save: change.mutateAsync }
 }
 export const useAgentOptions = () => useQuery({ queryKey: [...keys.setup, 'options', 'new'], queryFn: api.agentOptions })
 /** The name to show for an agent, also for one that no longer exists. */

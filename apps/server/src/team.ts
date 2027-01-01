@@ -44,7 +44,7 @@ const refuse = (code: string, message: string, status = 409) => new AppError(cod
 const isOne = (value: unknown): value is Record<string, unknown> => !!value && typeof value === 'object' && !Array.isArray(value)
 const pick = (from: Record<string, unknown>, keys: string[]) => Object.fromEntries(keys.filter(k => from[k] !== undefined && from[k] !== null).map(k => [k, from[k]]))
 const holdsLogin = (block: Record<string, unknown>) => Object.entries(block).some(([k, v]) => /key|token|secret|password|auth|header/i.test(k) && v !== null && v !== '' && v !== undefined)
-const toolsets = (p: Permissions) => [...p.web ? ['web'] : [], ...p.todo ? ['todo'] : [], ...p.memory ? ['memory'] : [], 'workforce']
+export const toolsets = (p: Permissions) => [...p.web ? ['web'] : [], ...p.todo ? ['todo'] : [], ...p.memory ? ['memory'] : [], 'workforce']
 /** Empty when it is missing or a link: a link could lead to a file that is none of our business. */
 function read(path: string): string {
   let file: number | undefined

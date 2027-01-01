@@ -1,6 +1,8 @@
 # Hermes Workforce
 
-A private, chat-first app for a team of Hermes agents. Hermes does all the orchestration; this shows it and passes on what you do.
+A private, chat-first app for a team of Hermes agents. They write to each other, work at the same time and on schedules, and ask you only before steps with consequences. Hermes does the orchestration; this shows it and passes on what you do.
+
+> This branch is an experiment: [what it changes and how it did](docs/BOTS-EXPERIMENT.md). Not in use anywhere yet.
 
 **Main Hermes** is your unrestricted assistant and leads. **Specialists** do one job each with few rights: Scout finds, Qualifier judges, Writer drafts, and you can make more with the **New agent** button.
 
@@ -8,6 +10,7 @@ A private, chat-first app for a team of Hermes agents. Hermes does all the orche
 |---|---|
 | Use and make agents | [Agents](docs/AGENTS.md) |
 | Put the team into your own Hermes, go back, solve problems | [Installation](docs/INSTALLATION.md) |
+| Run it on a server later | [Server](docs/VPS.md) |
 | Know what is protected and what is not | [Security](docs/SECURITY.md) |
 | Understand or change the code | [System design](docs/SYSTEM-DESIGN.md), [API guide](docs/API.md), [Testing](docs/TESTING.md) |
 | Compare it with a commercial product | [Hermes Workforce and Grok Bot](docs/COMPARISON-GROK-BOT.md) |

@@ -89,8 +89,10 @@ def bot_chat(session):
     finally: b.close()
     return True
 def routine(session):
-    """A routine the user made in the app. Hermes names the chat of a scheduled run after its job."""
-    return str(session).startswith("cron_") and any(str(session).startswith(f"cron_{job}_") for (job,) in STORE.db.execute("SELECT job FROM routines"))
+    """A run of a routine the user made in the app. Hermes says which job runs here; the chat's name does not. Written down, so that the app knows the chat too."""
+    run = CTX.current_cron_execution()
+    if run and STORE.one("SELECT 1 FROM routines WHERE job=?", run.job_id): STORE.run("INSERT OR IGNORE INTO scheduled VALUES(?,?)", session, run.job_id)
+    return bool(STORE.one("SELECT 1 FROM scheduled JOIN routines USING(job) WHERE session=?", session))
 def surface(session):
     """Where a turn runs: board, group, chat (Main Hermes with the team), bot (a specialist in a chat, asked by the user, another agent or a routine) or other (everyday use)."""
     if TASK: return "board"

@@ -81,7 +81,7 @@ export class Stack {
   }
 
   private get env() {
-    return { ...process.env, WORKFORCE_PORT: String(this.apiPort), WORKFORCE_DATA_DIR: this.dataDir, WORKFORCE_HERMES_BIN: this.hermes.bin, WORKFORCE_ORIGINS: this.url, WORKFORCE_LOG_LEVEL: 'silent' }
+    return { ...process.env, WORKFORCE_PORT: String(this.apiPort), WORKFORCE_DATA_DIR: this.dataDir, WORKFORCE_HERMES_BIN: this.hermes.bin, WORKFORCE_ORIGINS: this.url, WORKFORCE_LOG_LEVEL: 'silent', WORKFORCE_PLANS: 'ask' }
   }
 }
 

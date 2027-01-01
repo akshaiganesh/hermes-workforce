@@ -82,7 +82,7 @@ export class HermesConnection extends EventEmitter<Events> {
   }
 
   /** Hermes's HTTP API: the task board, and each agent's memory. Each request spends one ticket. `profile`: the agent it is about. */
-  async http<T>(method: string, path: string, body?: unknown, profile?: string): Promise<T> {
+  async http<T>(method: string, path: string, body?: unknown, profile?: string, withinMs = REQUEST_TIMEOUT_MS): Promise<T> {
     const helper = this.helper
     if (!this.connected || !helper) throw hermesUnavailable()
     const { api_origin } = await helper.endpoint
@@ -90,7 +90,7 @@ export class HermesConnection extends EventEmitter<Events> {
     let response: Response
     try {
       response = await fetch(api_origin + path, {
-        method, signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS), redirect: 'error',
+        method, signal: AbortSignal.timeout(withinMs), redirect: 'error',
         headers: { 'x-hermes-gateway-ticket': ticket, ...(body === undefined ? {} : { 'content-type': 'application/json' }) },
         body: body === undefined ? undefined : JSON.stringify(body),
       })

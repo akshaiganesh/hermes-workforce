@@ -27,6 +27,10 @@
 .said[data-side='user'] { flex-direction: row-reverse; justify-content: flex-start; }
 .said time { flex: none; font-size: var(--tiny); line-height: 12px; font-weight: 500; color: var(--text-faint); opacity: 0; transition: opacity var(--normal) var(--ease); }
 /* Not for every message that passes under the pointer while the chat scrolls. */
+.aloud { flex: none; display: grid; place-items: center; width: 24px; height: 24px; margin-right: auto; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--text-faint); cursor: pointer; opacity: 0; transition: opacity var(--normal) var(--ease); }
+.aloud:hover { background: var(--quiet); color: var(--text); }
+.said:hover .aloud, .aloud:focus-visible, .aloud:not([data-state='off']) { opacity: 1; }
+@media (hover: none) { .aloud { opacity: 1; } }
 .said:hover time { opacity: 1; transition-delay: 90ms; }
 .bubble { max-width: min(80%, 560px, 100% - 82px); padding: 8px 14px; border-radius: 19px; background: var(--bubble); font-size: 15px; line-height: 22px; overflow-wrap: anywhere; animation: arrive var(--slow) var(--spring); }
 .bubble[data-side='user'] { background: var(--bubble-mine); color: var(--on-bubble-mine); white-space: pre-wrap; }
@@ -62,6 +66,7 @@ li[data-last='false'][data-role='user'] .bubble { border-bottom-right-radius: 6p
 .round:active { transform: scale(0.94); }
 .round[data-strong] { background: var(--primary); color: var(--on-primary); }
 .round[data-strong]:hover { background: var(--primary-hover); }
+.round[data-listening] { background: var(--bad-fill); color: var(--on-primary); }
 .round:disabled { opacity: 0.35; cursor: default; }
 .files { display: flex; flex-wrap: wrap; gap: 6px; }
 .file { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; padding: 7px 8px 7px 14px; border-radius: 16px; background: var(--attached); box-shadow: var(--shadow-attached); font-size: var(--small); line-height: 18px; overflow-wrap: anywhere; }

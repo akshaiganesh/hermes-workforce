@@ -55,3 +55,6 @@ test('stopping everything also stops specialists that answer in chats', async ()
   crew.hermes.replies['session.list'] = p => ({ sessions: p.profile === 'scout' ? [{ session_id: 'bots', running: true, source: 'gui' }, { session_id: 'group', running: true, source: 'bot_room' }] : p.profile === 'default' ? [{ session_id: 'private', running: true, source: 'gui' }] : [] })
   await crew.workforce.stopByUser('d1'); expect(crew.hermes.called('session.interrupt').map(c => c.params.session_id)).toEqual(['bots'])
 })
+test('when Hermes is looking at its board at that very moment, it is asked once more', async () => {
+  let n = 0; crew.hermes.replies['POST /api/plugins/kanban/dispatch'] = () => ({ skipped_locked: ++n === 1 }); write('t_1'); await crew.workforce.releaseWaiting(); expect(crew.moves()).toEqual(['t_1:ready']); await until(() => n === 2, 2000); await new Promise(r => setTimeout(r, 700)); expect(n).toBe(2)
+})

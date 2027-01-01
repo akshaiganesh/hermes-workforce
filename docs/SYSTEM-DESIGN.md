@@ -16,7 +16,7 @@ Backend, 127.0.0.1:8790 ── SQLite: devices, timeline, retry keys, upload rec
 Hermes gateway ── agents, conversations, groups, task board, approvals
 ```
 
-**Hermes is the only orchestrator.** The backend never picks an agent, splits work or starts a worker. It passes on what the user does and shows what Hermes reports.
+**Hermes does all the orchestration.** The backend never picks an agent or splits work. It lets tasks through once the guard has checked them, passes on what the user does and shows what Hermes reports. Agents may also write to each other without Main Hermes in between.
 
 ## Where things live
 | Data | Owner |
@@ -27,6 +27,8 @@ Hermes gateway ── agents, conversations, groups, task board, approvals
 | The team and its permissions, one-time tickets, approval details, the guard's decisions | `guard.db`, inside the Hermes folder. This app keeps its own copy of the team and puts back a changed entry |
 | Copies of Main Hermes's settings before each change, deleted agents | `workforce/` inside the Hermes folder |
 | Paired devices (hashes only), approved tasks, workforce chats, approval history (90 days), security audit (90 days), timeline (90 days), retry keys (24 h), upload records, feed positions | SQLite |
+| Scheduled work and its runs | Hermes's scheduler. This app keeps only which jobs were made here |
+| Each specialist's cookies, sign-ins and pictures | `browsers/` in this app's data folder, one folder per agent, which no agent can read |
 | Running text, open decisions, who is watching | Memory, rebuilt from Hermes after a restart |
 
 Nothing in memory is the only copy, so two backends can run side by side (tested). They must share one data folder: approvals from a backend with another folder are treated as forged.
@@ -43,7 +45,9 @@ Guard (a plugin inside Hermes) ── refuses workforce work without it, limits 
 | `src/security/files.ts` | Compares the installed guard with this project's copy |
 | `src/security/records.ts` | The database shared with the guard; this app's own copy of approvals and the audit |
 | `src/security/monitor.ts` | Decides "healthy". Every workforce action asks it first |
-| `src/security/workforce.ts` | Starts approved tasks; stops work when health is lost or the user says stop |
+| `src/security/workforce.ts` | Lets tasks start; stops work when health is lost or the user says stop |
+| `src/browser` | One sandboxed browser per specialist, and the rules for what waits for the user |
+| `src/routines.ts` | Scheduled work, kept and run by Hermes |
 
 The backend still never decides what work exists or who does it.
 
@@ -53,7 +57,8 @@ The backend still never decides what work exists or who does it.
 
 | Where | Main Hermes | Specialists |
 |---|---|---|
-| Telegram, terminal, ordinary chats | All its tools. Team results are not shown there, and it cannot start or change team tasks there | Ordinary chat: only its own notes |
+| Telegram, terminal, ordinary chats | All its tools. Team results are not shown there, and it cannot start or change team tasks there | Ordinary chat: the tools of its role, and writing to the team |
+| Woken by another agent, a finished task or a routine | Looking things up, notes, tasks for the team. Everything else waits for the user | The tools of its role |
 | Chat of a goal | All its tools, and it can plan tasks for the team | Not there |
 | Task | Never: the board cannot start Main Hermes | Only the tools of its role |
 | Group with a specialist | No tools for anyone, and no personal memory | No tools |
@@ -63,7 +68,13 @@ A group counts as one with specialists when its members cannot be read.
 
 **Agents of the user.** `src/team.ts` makes, changes and deletes agents with Hermes's own commands. An agent can be given websites, a to-do list, notes of its own and one kind of result. There is no way to give it anything else: the guard derives the allowed tools from its own list, not from the agent's settings. See [Agents](AGENTS.md).
 
-**Plans.** Tasks wait on the board until the user approves the plan of their goal: one fingerprint over the exact texts. A changed text needs approval again. A task that repeats personal memory, or comes from untrusted text, says so in the plan. Tasks the user writes count as approved.
+**Messages between agents.** Each agent has one chat named "Bot Chat", where others reach it with Hermes's own `message_agent`. An answer goes back by itself. After four messages in one exchange Hermes refuses the next one; it counts for ten minutes, or until the user speaks there.
+
+**What waits for the user** is decided by its consequence: sending to people, submitting forms, signing in, paying, deleting and similar steps outside. In a browser there are two locks: a look at the button before the click, and a hold on every request that carries something the agent wrote. No answer within four minutes counts as no.
+
+**Tasks start by themselves** once the guard has recorded who made them. One that repeats personal memory waits. Once a task was stopped it never starts again without the user.
+
+**Plans, the stricter way (`WORKFORCE_PLANS=ask`).** Tasks wait on the board until the user approves the plan of their goal: one fingerprint over the exact texts. A changed text needs approval again. A task that repeats personal memory, or comes from untrusted text, says so in the plan. Tasks the user writes count as approved.
 
 **If the guard's records are damaged,** workforce work and groups stop. Main Hermes keeps its own tools; in this app it cannot save to memory until the file is replaced.
 
@@ -75,7 +86,7 @@ A group counts as one with specialists when its members cannot be read.
 | Specialist history (searches, pages, leads, decisions, drafts, outcomes) | That specialist | Recorded by the guard from results it has checked |
 | Shared knowledge | The whole team | Main Hermes and the user. Specialists only propose |
 
-No request of a specialist or a group contains personal memory; the guard checks each request for its entries. A reworded fact is not recognised, which is why the user reads each plan. Memory is never proof: a lead counts only if its page was opened in the same task. Entries older than 30 days are marked "check again".
+No request of a specialist or a group contains personal memory; the guard checks each request for its entries. A reworded fact is not recognised, which is why a stricter mode exists in which the user reads each plan. Memory is never proof: a lead counts only if its page was opened in the same task. Entries older than 30 days are marked "check again".
 
 **Limits.** Main Hermes runs as the same Linux user and could remove the guard. That is noticed and stops workforce work, but it cannot be made impossible. A website can still mislead an agent; the guard limits what a misled agent can do. This is not full isolation. In the chat of a goal, Main Hermes reads the team's results while it has a terminal. The results are marked as untrusted, but that is a request to the model, not a wall. What stands between a planted instruction and a command is Hermes's approval of dangerous commands.
 
@@ -113,7 +124,7 @@ Text from agents is untrusted (`ui/Markdown.tsx`): HTML is shown as text, pictur
 | Backend restarts | The browser reconnects | Running replies and open approvals are read back from Hermes |
 | Phone loses signal | Reconnects | Full state on `watch` |
 | The guard is missing, changed, outdated or silent | "Workforce blocked", with the reason | Running specialists, groups and workforce chats are stopped. You start them again after the cause is fixed |
-| The user presses Stop | "Workforce stopped by you", also after a restart | Only the user resumes, and only once no work is left running. Stopped tasks are started again one by one. Tasks that had not begun lose their approval and wait for a new one. A stop cut short by a crash is finished at the next start |
+| The user presses Stop | "Workforce stopped by you", also after a restart. It also ends routine runs, answers to other agents and browsers | Only the user resumes, and only once no work is left running. Stopped tasks are started again one by one. Tasks that had not begun lose their approval and wait for a new one. A stop cut short by a crash is finished at the next start |
 | An approval gets no answer | "Expired" | Hermes refuses the action. The user can ask again |
 | One task of a goal fails | The tasks after it keep waiting | Try again, edit it, or tell Main Hermes |
 | The guard's records or the knowledge file are damaged | "Workforce blocked"; chats go on and Main Hermes keeps its tools | A new check, then work goes on |
@@ -127,6 +138,8 @@ Text from agents is untrusted (`ui/Markdown.tsx`): HTML is shown as text, pictur
 |---|---|
 | PostgreSQL, tenant key on every table | A second user |
 | Redis or a queue | A second server that must share browser connections |
+| Lighter browsers (Obscura) for everything | It can hold back requests with their contents, and its memory gain also shows on real websites. See [the experiment](BOTS-EXPERIMENT.md) |
+| A container per agent | Agents that run programs of their own |
 | Object storage | Files must outlive the Hermes computer |
 
 ## Decisions

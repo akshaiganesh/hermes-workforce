@@ -124,7 +124,7 @@ const Said = memo(({ row: m, before, after, agentId, onOpen }: { row: Row; befor
   return (
     <li data-role={isTold(m) ? 'told' : m.role} data-first={first} data-last={last}>
       {moment && <Moment at={m.at!} />}
-      {isTold(m) ? <ToldLine told={m} onOpen={onOpen} /> : m.role === 'notice' ? <p className={`quiet ${css.notice}`}>{m.text}</p> : <Bubble side={m.role === 'user' ? 'user' : 'agent'} name={m.role === 'user' ? 'You' : name} at={m.at}>{m.role === 'user' ? m.text : <Markdown>{m.text}</Markdown>}</Bubble>}
+      {isTold(m) ? <ToldLine told={m} onOpen={onOpen} /> : m.role === 'notice' ? <p className={`quiet ${css.notice}`}>{m.text}</p> : <Bubble aloud={m.role === 'user' || !m.text.trim() ? undefined : m.text} side={m.role === 'user' ? 'user' : 'agent'} name={m.role === 'user' ? 'You' : name} at={m.at}>{m.role === 'user' ? m.text : <Markdown>{m.text}</Markdown>}</Bubble>}
     </li>
   )
 })

@@ -7,7 +7,8 @@ For anyone who uses the app. No knowledge of Hermes is needed.
 |---|---|---|---|
 | Job | Your own assistant. Leads the team | Find, judge, write drafts | Yours to decide |
 | Tools | All of Hermes | Fixed for its job | What you tick |
-| Give others work | Yes, after you approve the plan | Never | Never |
+| Write to other agents | Yes | Yes | Yes |
+| Make tasks for the team | Yes | Never | Never |
 | Switch off | No | Yes | Yes |
 | Delete | No | No | Yes |
 
@@ -20,16 +21,26 @@ Press **New agent** at the top of any page.
 | Role | One line. Main Hermes reads it when it decides who gets a task |
 | Instructions | How it should work. A fixed safety text is added below yours |
 | Model | The same as Main Hermes, or another one of the login you already use. No other login can be used, because that could cost money |
-| Websites | It may search and read websites, within limits |
+| Websites | It may search and use websites, in a browser of its own |
 | To-do list | It may plan its own steps |
 | Notes of its own | It may remember things. You accept each note first |
 | Kind of result | Findings, leads, decisions or drafts. The guard checks the form, and for leads also the proof. Leads need websites |
 | Most steps | 1 to 30 in one task |
 | Switched on | Whether it can get work now |
 
-An agent can never get a terminal, files, the right to make tasks or start agents, your personal memory, notes of other agents, or the right to send anything. There is no field for these, and the guard refuses them even if somebody writes them into the agent's settings file.
+An agent can never get a terminal, files, the right to make tasks or start agents, your personal memory, or notes of other agents. It cannot send, submit, sign in, pay or delete anything without your yes. There is no field for these, and the guard refuses them even if somebody writes them into the agent's settings file.
 
 **In a group** an agent has no tools, and your instructions for it do not apply: Hermes agents take part in groups without their personality. Its notes do apply.
+
+## Working by themselves
+| | |
+|---|---|
+| **Messages** | Agents write to each other without asking you, at most four messages in one exchange. Read them beside a chat: **View conversation details**, **Library**, **Messages from other Bots** |
+| **Tasks** | Start within about ten seconds, three at once, one per agent |
+| **Routines** | Work on a schedule. Beside a chat: **New routine**. It runs while the app is closed, as long as Hermes runs |
+| **Browser** | Beside a chat under **Computer**: see what it shows, or take it over, for example to sign in for the agent. **Forget sign-ins** empties it |
+| **Questions to you** | Only before a step with consequences outside. No answer within four minutes counts as no |
+| **Stop** | Ends all of it at once |
 
 ## What happens when you press Create
 1. The app checks the form, the name, the model and that the guard is healthy.

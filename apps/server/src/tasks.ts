@@ -183,7 +183,13 @@ export class Tasks extends EventEmitter<{ changed: [string[]]; events: [{ kind: 
   /** A task with inputs goes to `todo`: Hermes starts it when they are done. */
   async release({ id }: { id: string }): Promise<void> { await this.patch(id, { status: (await this.raw(id)).links.parents.length ? 'todo' : 'ready' }) }
   /** Hermes looks at its board every few seconds; this is the nudge its own app gives after a change. It keeps all of Hermes's limits. Without it the work starts a little later. */
-  async startNow(): Promise<void> { await this.hermes.http('POST', `${BOARD}/dispatch`).catch(() => {}) }
+  async startNow(): Promise<void> {
+    for (let n = 0; n < 4; n++) {
+      const r = await this.hermes.http<any>('POST', `${BOARD}/dispatch`).catch(() => null)
+      if (!r?.skipped_locked) return
+      await new Promise(go => setTimeout(go, 500)) // Hermes was looking at that very moment, perhaps just before this task was ready
+    }
+  }
   private async patch(id: string, change: object): Promise<Task> { const { task } = await this.at('PATCH', id, '', change); this.changed([id]); return this.toTask(task) }
   async comment(id: string, text: string): Promise<void> { await this.security.require(); await this.at('POST', id, '/comments', { body: text }) }
 

@@ -62,6 +62,16 @@ One per user action, reused on every retry. A repeat returns the first result. N
 ## Agents
 `GET /api/agents/options` says what an agent can be given and which models there are. `POST /api/agents` makes one, `GET /api/agents/:id/setup` shows its settings and permissions, `PATCH` changes them (send the `digest` from the setup), `POST /api/agents/:id/enabled` switches it, `DELETE` removes it and keeps a copy. A field that is not in the form is refused, not ignored. More in [Agents](AGENTS.md).
 
+## Working by themselves
+| | |
+|---|---|
+| `POST /api/agents/:id/bot-chat` | The one chat in which other agents write to this agent |
+| `GET`, `POST /api/routines`, `PATCH`, `DELETE /api/routines/:id` | Work on a schedule: five cron fields or words such as `every 2h`. Also `/pause`, `/resume`, `/run` and `/runs` |
+| `GET /api/browsers` | What each specialist's browser shows. `POST` `take`, `give-back` and `close`, and `input` while it is yours. `DELETE` forgets its sign-ins |
+| `POST /api/voice/transcribe`, `POST /api/voice/speak` | Sound to words and words to sound, with Hermes's own services |
+
+Steps with consequences outside arrive as ordinary decisions and count as refused after four minutes.
+
 ## Live events
 Connect to `/api/events`, then send `{"type":"watch","agentId":"…","conversationId":"…"}`.
 
@@ -70,7 +80,7 @@ Connect to `/api/events`, then send `{"type":"watch","agentId":"…","conversati
 | `conversation.state` | Replace what is shown, then reload messages. Sent after `watch` and whenever events may have been missed |
 | `conversation.event` | Apply in order: `turn.started`, `text`, `reasoning`, `tool.started`, `tool.finished`, `delegation.*`, `queue`, `turn.finished`, `notice` |
 | `decision.needed`, `decision.settled` | Show or remove an approval or question |
-| `conversations.changed`, `groups.changed`, `tasks.changed`, `memory.changed` | Reload that list. Goals change with tasks |
+| `conversations.changed`, `groups.changed`, `tasks.changed`, `memory.changed`, `browsers.changed`, `routines.changed` | Reload that list. Goals change with tasks |
 | `agents.changed` | Replace the agents and what each is doing |
 | `activity` | Add to the timeline |
 | `status` | Show whether Hermes is connected |

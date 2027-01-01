@@ -48,6 +48,8 @@ const MIGRATIONS = [`
     touched REAL, created_at INTEGER NOT NULL);
 `, `
   CREATE TABLE workforce_settled (id TEXT PRIMARY KEY, at INTEGER NOT NULL);
+`, `
+  CREATE TABLE workforce_routines (id TEXT PRIMARY KEY, agent_id TEXT NOT NULL, created_at INTEGER NOT NULL);
 `]
 
 export function openDatabase(path: string): Db {

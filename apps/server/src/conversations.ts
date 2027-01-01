@@ -150,7 +150,7 @@ export class Conversations extends EventEmitter<Events> {
   }
 
   /** Hermes takes a whole list of toolsets or none, so this names the ones Main Hermes has now and adds the team's. */
-  private async teamTools(): Promise<string[]> {
+  async teamTools(): Promise<string[]> {
     const { toolsets } = await this.hermes.request<{ toolsets: { name: string; enabled: boolean }[] }>('toolsets.list')
     return [...new Set([...(toolsets ?? []).filter(t => t.enabled).map(t => t.name), ...FOR_THE_TEAM])]
   }

@@ -1,0 +1,27 @@
+# The app as a service of an ordinary user. Copy to ~/.config/systemd/user/, then: systemctl --user enable --now hermes-workforce
+# Hermes runs as its own service: hermes gateway install
+[Unit]
+Description=Hermes Workforce
+After=network-online.target
+Wants=network-online.target
+StartLimitIntervalSec=300
+StartLimitBurst=10
+
+[Service]
+WorkingDirectory=%h/hermes-workforce/apps/server
+# Addresses, folders and choices. See docs/VPS.md. It holds no password.
+EnvironmentFile=%h/.config/hermes-workforce.env
+ExecStart=/usr/bin/env node --import tsx src/main.ts
+Restart=always
+RestartSec=3
+# It finishes what it was asked and closes the browsers.
+TimeoutStopSec=20
+# One agent's browser has its own, smaller limit. This one is for the app itself and everything below it.
+MemoryHigh=3G
+MemoryMax=4G
+TasksMax=2000
+UMask=0077
+# No NoNewPrivileges, ProtectSystem or PrivateUsers here: each of them stops the sandbox around the browsers, which is the stronger wall.
+
+[Install]
+WantedBy=default.target

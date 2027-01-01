@@ -70,7 +70,12 @@ export class Records {
 
   /** Null: an ordinary chat, which this app does not restrict. */
   chat(id: string): 'open' | 'closed' | null { const row = this.own.prepare('SELECT closed_at AS closedAt FROM workforce_chats WHERE id = ?').get(id) as { closedAt: number | null } | undefined; return row ? row.closedAt === null ? 'open' : 'closed' : null }
-  isChat(id: string): boolean { return this.chat(id) === 'open' }
+  isChat(id: string): boolean { return this.chat(id) === 'open' || this.ofRoutine(id, TEAM.main) }
+  /** Scheduled work the user made in this app. The guard writes down the chat of each run. */
+  routines(): { id: string; agentId: string }[] { return this.own.prepare('SELECT id, agent_id AS agentId FROM workforce_routines ORDER BY created_at, id').all() as { id: string; agentId: string }[] }
+  private ofRoutine(chat: string, agentId: string): boolean { const job = this.read(db => (db.prepare('SELECT job FROM scheduled WHERE session = ?').get(chat) as { job: string } | undefined)?.job); return !!job && this.routines().some(r => r.id === job && r.agentId === agentId) }
+  addRoutine(id: string, agentId: string) { this.own.prepare('INSERT OR IGNORE INTO workforce_routines VALUES (?, ?, ?)').run(id, agentId, Date.now()); this.shared!.db.prepare('INSERT OR REPLACE INTO routines VALUES (?, ?)').run(id, agentId) }
+  dropRoutine(id: string) { this.own.prepare('DELETE FROM workforce_routines WHERE id = ?').run(id); try { this.shared?.db.prepare('DELETE FROM routines WHERE job = ?').run(id) } catch { /* unreadable: removed by the next check */ } }
   /** From a group, or the chat other agents write in: marked as untrusted before anything is said in it, so what it saves or shares needs approval.
    *  Because of that mark the second kind may also go on after the guard's records were replaced. */
   addChat(agentId: string, id: string, about: { goal?: string; groupId?: string; botChat?: boolean } = {}) {
@@ -138,6 +143,9 @@ export class Records {
     for (const { session } of db.prepare('SELECT session FROM chats').all() as { session: string }[]) if (!this.isChat(session)) {
       db.prepare('DELETE FROM chats WHERE session = ?').run(session); this.incident(`Chat ${session} was marked as a workforce chat by something other than this app. The mark was removed.`)
     }
+    const planned = this.routines(), there = db.prepare('SELECT job, agent FROM routines').all() as { job: string; agent: string }[]
+    for (const r of there) if (!planned.some(p => p.id === r.job && p.agentId === r.agent)) { db.prepare('DELETE FROM routines WHERE job = ?').run(r.job); this.incident(`Routine ${r.job} was added by something other than this app. It was removed from the guard's list.`) }
+    for (const p of planned) if (!there.some(r => r.job === p.id && r.agent === p.agentId)) db.prepare('INSERT OR REPLACE INTO routines VALUES (?, ?)').run(p.id, p.agentId)
   }
   /** Copies new audit rows, so deleting the guard's file does not delete the history. */
   private sync() {
