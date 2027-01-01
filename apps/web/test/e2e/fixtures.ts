@@ -1,7 +1,7 @@
 import { test as base, expect, type Page } from '@playwright/test'
 import { Stack } from './stack.ts'
 
-/** `stack` is shared by the tests in one file; `page` starts unpaired; `app` starts paired and on the home page.
+/** `stack` is shared by the tests in one file; `page` starts unpaired; `app` starts paired and in the leader's latest chat.
  *  Any error the browser reports fails the test, unless the test expects it. */
 export const test = base.extend<{ app: Page; problems: string[]; allowProblems: boolean }, { stack: Stack }>({
   stack: [async ({}, use) => { const stack = await Stack.start(); await use(stack); await stack.stop() }, { scope: 'worker', timeout: 90_000 }],
@@ -24,6 +24,6 @@ export async function pair(page: Page, stack: Stack, name = 'Test browser') {
   await page.getByLabel('Pairing code').fill(await stack.pairingCode())
   await page.getByLabel('Device name').fill(name)
   await page.getByRole('button', { name: 'Pair this device' }).click()
-  await expect(page.getByRole('heading', { name: 'Home', level: 1 })).toBeVisible()
+  await expect(page.getByRole('textbox', { name: /^Message / })).toBeVisible()
 }
 export const connected = (page: Page) => expect(page.getByTestId('connection')).toHaveText('Connected')

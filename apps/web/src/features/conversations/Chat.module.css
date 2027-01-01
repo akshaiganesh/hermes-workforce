@@ -1,14 +1,4 @@
-.tool { max-width: min(560px, 85%); font-size: var(--small); line-height: 18px; color: var(--text-faint); }
-.tool summary { display: flex; align-items: center; gap: 6px; padding: 2px 0; list-style: none; overflow-wrap: anywhere; transition: color var(--normal) var(--ease); }
-.tool summary::-webkit-details-marker { display: none; }
-.tool summary:hover { color: var(--text); }
-.tool[open] { width: 100%; }
-.tool > :not(summary) { margin-left: 22px; }
 .notice { margin: 0; font-size: var(--tiny); line-height: 16px; max-width: 60ch; }
 .asked { display: flex; flex-direction: column; align-items: flex-end; margin-top: var(--space-4); }
 .live { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; margin-top: var(--space-4); }
-.thoughts { max-width: min(560px, 85%); font-size: var(--small); color: var(--text-faint); }
-.thoughts p { margin: 4px 0 0; white-space: pre-wrap; }
-.queued { align-self: flex-end; max-width: min(560px, 85%); margin: var(--space-3) 0 0; padding: 8px 12px; border: 1px dashed var(--line-strong); border-radius: 16px; overflow-wrap: anywhere; }
-.failed { color: var(--bad); }
-.goal { margin: var(--space-4) 0 var(--space-2); }
+.queued { align-self: flex-end; max-width: min(560px, 85%); margin: var(--space-3) 0 0; padding: 8px 12px; border: 1px dashed var(--line-strong); border-radius: 19px; font-size: 15px; line-height: 22px; overflow-wrap: anywhere; }

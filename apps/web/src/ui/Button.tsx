@@ -2,7 +2,7 @@ import type { ComponentProps } from 'react'
 import { Link } from 'react-router'
 import css from './ui.module.css'
 
-type Kind = { kind?: 'plain' | 'primary' | 'danger' }
+type Kind = { kind?: 'plain' | 'primary' | 'danger' | 'alarm' }
 export const Button = ({ kind = 'plain', type = 'button', ...props }: ComponentProps<'button'> & Kind) =>
   <button {...props} type={type} className={`${css.button} ${css[kind]}`} />
 /** Goes to a page, and looks like the action it starts. */

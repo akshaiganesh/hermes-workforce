@@ -3,7 +3,7 @@ import css from './ui.module.css'
 
 /** `wide` is for a board. Everything else is easier to read in one narrow column. */
 export function Page({ title, actions, wide, children }: { title: string; actions?: ReactNode; wide?: boolean; children: ReactNode }) {
-  return <div className={`${css.page} ${wide ? css.widePage : ''}`}><title>{`${title} – Workforce`}</title><div className={css.head}><h1>{title}</h1>{actions && <div className={css.row}>{actions}</div>}</div>{children}</div>
+  return <div className={`${css.page} ${wide ? css.widePage : ''}`}><title>{title}</title><div className={css.head}><h1>{title}</h1>{actions && <div className={css.row}>{actions}</div>}</div>{children}</div>
 }
 export const Section = ({ title, actions, children }: { title: ReactNode; actions?: ReactNode; children: ReactNode }) =>
   <section className={css.section}><div className={css.head}><h2>{title}</h2>{actions && <div className={css.row}>{actions}</div>}</div>{children}</section>

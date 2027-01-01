@@ -15,7 +15,7 @@ export function PairedOnly() {
   if (me.isPending) return <Loading />
   return (
     <main className="alone">
-      <h1>Workforce</h1>
+      <h1>Not connected</h1>
       <Notice kind="error">{me.error.message} This page keeps trying.</Notice>
       <Button onClick={() => void me.refetch()}>Retry now</Button>
     </main>

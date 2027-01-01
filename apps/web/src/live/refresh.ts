@@ -1,7 +1,7 @@
 /** Turns events from the backend into fresh lists. What an event carries whole is stored; everything else is loaded again,
  *  at once and then at most once per interval, because agents at work cause many events. */
 import type { QueryClient, QueryKey } from '@tanstack/react-query'
-import type { ServerEvent } from '@workforce/protocol'
+import type { Decision, ServerEvent } from '@workforce/protocol'
 import { keys } from '../api/queries.ts'
 
 const INTERVAL_MS = 400
@@ -29,6 +29,8 @@ export class Refresher {
   readonly hear = (event: ServerEvent) => {
     if (event.type === 'agents.changed') this.client.setQueryData(keys.agents, event.agents)
     if (event.type === 'security') this.client.setQueryData(keys.security, event.state)
+    // Loading the list takes a moment, and until then a card would offer an answer that no longer counts.
+    if (event.type === 'decision.settled') this.client.setQueryData<Decision[]>([...keys.decisions, 'open'], old => old?.filter(d => d.id !== event.id))
     for (const key of changedBy(event)) this.due.set(JSON.stringify(key), key)
     if (this.due.size) this.timer ??= setTimeout(() => this.load(), 0)
   }

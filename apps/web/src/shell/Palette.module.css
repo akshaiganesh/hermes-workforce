@@ -1,21 +1,25 @@
-.palette { width: min(560px, calc(100vw - 24px)); max-height: min(520px, calc(100dvh - 48px)); margin: 12vh auto auto; padding: 0; border: 0; border-radius: 18px; background: var(--raised); color: var(--text); box-shadow: var(--shadow-float); overflow: hidden; animation: drop var(--normal) var(--ease); }
+.palette { width: min(560px, calc(100vw - 24px)); height: min(640px, calc(100dvh - 48px)); max-height: none; margin: auto; padding: 0; border: 0; border-radius: 20px; background: var(--raised); --behind: var(--raised); color: var(--text); box-shadow: var(--shadow-modal); overflow: hidden; animation: drop var(--slow) var(--spring); }
 .palette[open] { display: flex; flex-direction: column; }
-.palette::backdrop { background: light-dark(#0000001f, #00000073); }
-@keyframes drop { from { opacity: 0; transform: translateY(-6px) scale(0.985); } }
-.box { flex: none; display: flex; align-items: center; gap: 10px; height: 50px; padding: 0 18px; border-bottom: 1px solid var(--line); color: var(--icon); }
-.box input { flex: 1; min-width: 0; height: 100%; padding: 0; border: 0; outline: 0; background: none; color: var(--text); font-size: 15px; }
+.palette::backdrop { background: var(--scrim); animation: fade var(--normal) linear; }
+@keyframes drop { from { opacity: 0; transform: scale(0.98); } }
+@keyframes fade { from { opacity: 0; } }
+.box { flex: none; display: flex; align-items: center; gap: 13px; height: 52px; padding: 13px 10px 15px 19px; color: var(--icon); }
+.box input { flex: 1; min-width: 0; height: 24px; padding: 0; border: 0; outline: 0; background: none; color: var(--text); font-size: 14px; line-height: 20px; }
 .box input::placeholder { color: var(--text-faint); }
-.list { flex: 1; min-height: 0; overflow-y: auto; padding: 8px; }
-.list p { margin: 8px 10px 4px; font-size: var(--tiny); line-height: 16px; color: var(--text-faint); }
-.list .none { padding: 24px 0; text-align: center; }
-.option { display: flex; align-items: center; gap: 10px; min-height: 40px; padding: 0 10px; border-radius: 10px; cursor: pointer; }
-.option[aria-selected='true'] { background: var(--hover); }
-.option > span:not(.sign) { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.option > span::first-letter { text-transform: uppercase; }
-.option small { flex: 1; min-width: 0; font-size: var(--small); color: var(--text-faint); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.sign { display: grid; place-items: center; flex: none; width: 24px; height: 24px; color: var(--icon); }
+.list { flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: none; display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: 2px; padding: 0 8px 8px; }
+.list p { display: flex; align-items: center; height: 32px; margin: 0; padding: 0 8px; font-size: var(--tiny); line-height: 16px; color: var(--text-faint); }
+.list .none { justify-content: center; height: 80px; font-size: var(--small); }
+.option { display: flex; align-items: center; gap: 8px; height: 48px; padding: 8px; border-radius: 14px; cursor: default; }
+.option[aria-selected='true'] { background: var(--hover); --behind: var(--raised-hover); }
+.words { flex: 1; min-width: 0; font-size: var(--small); line-height: 18px; }
+.words > * { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.words > span { font-weight: 500; }
+.words > span::first-letter { text-transform: uppercase; }
+.words small { font-size: var(--small); color: var(--text-quiet); }
+.option kbd { font: var(--tiny)/16px var(--font); color: var(--text-faint); }
+.sign { display: grid; place-items: center; flex: none; width: 32px; height: 32px; color: var(--icon); }
 .keys { margin: 0 0 var(--space-3); }
 .keys div { display: flex; justify-content: space-between; gap: 16px; padding: 7px 0; }
 .keys div + div { border-top: 1px solid var(--line); }
 .keys dd { display: flex; gap: 4px; margin: 0; }
-.keys kbd { min-width: 22px; padding: 1px 6px; border-radius: 6px; background: var(--surface); font: var(--tiny)/18px var(--font); text-align: center; color: var(--text-quiet); }
+.keys kbd { min-width: 22px; padding: 1px 6px; border-radius: 4px; background: var(--surface); font: var(--tiny)/18px var(--font); text-align: center; color: var(--text-quiet); }

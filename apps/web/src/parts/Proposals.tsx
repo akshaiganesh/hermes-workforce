@@ -17,11 +17,11 @@ import css from './parts.module.css'
 const useDecide = () => useAction(({ proposals, accept }: { proposals: MemoryProposal[]; accept: boolean }) => api.decideProposals(proposals, accept), keys.memory)
 const CHANGE = { add: 'New', change: 'Correction', remove: 'Removal' }
 
-function Proposal({ proposal: p }: { proposal: MemoryProposal }) {
+function Proposal({ proposal: p, linked }: { proposal: MemoryProposal; linked?: boolean }) {
   const name = useAgentName()
   return (
     <>
-      <Row><Badge kind="attention">{CHANGE[p.change]}</Badge><strong>{name(p.agentId)}</strong><span>{p.owner === SHARED ? 'for the whole team' : 'for its own memory'}</span><span className="quiet"><Time at={p.at} /></span>{p.taskId && <Link to={taskAt(p.taskId)}>Task</Link>}</Row>
+      <Row><Badge kind="attention">{CHANGE[p.change]}</Badge><strong>{name(p.agentId)}</strong><span>{p.owner === SHARED ? 'for the whole team' : 'for its own memory'}</span><span className="quiet"><Time at={p.at} /></span>{linked && p.taskId && <Link to={taskAt(p.taskId)}>Task</Link>}</Row>
       {p.title && <p><strong>{p.title}</strong></p>}
       {p.oldText && <><p className="quiet">{p.change === 'remove' ? 'Would be removed:' : 'Now:'}</p><Exact>{p.oldText}</Exact></>}
       {p.text && <>{p.oldText && <p className="quiet">Would become:</p>}<Exact>{p.text}</Exact></>}
@@ -58,7 +58,7 @@ export function ReviewList({ proposals }: { proposals: MemoryProposal[] }) {
         {proposals.map(p => (
           <li key={mark(p)}><Card>
             <label><input type="checkbox" checked={ticked.has(mark(p))} onChange={e => setTicked(old => { const now = new Set(old); if (e.target.checked) now.add(mark(p)); else now.delete(mark(p)); return now })} /> Select</label>
-            <Proposal proposal={p} />
+            <Proposal proposal={p} linked />
           </Card></li>
         ))}
       </ul>

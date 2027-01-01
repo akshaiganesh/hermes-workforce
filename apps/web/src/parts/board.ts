@@ -1,5 +1,5 @@
 /** How the board is read: one column per task, and what the user can do with it. The backend checks every action again. */
-import type { Task, TaskState } from '@workforce/protocol'
+import type { Agent, Task, TaskState } from '@workforce/protocol'
 
 export const COLUMNS = [
   { id: 'needs_you', name: 'Needs you' }, { id: 'approval', name: 'Waits for your approval' }, { id: 'running', name: 'Running' }, { id: 'ready', name: 'Ready' }, { id: 'waiting', name: 'Waiting' },
@@ -26,6 +26,9 @@ export const STATES: Record<TaskState, { name: string; kind: 'good' | 'busy' | '
   done: { name: 'Done', kind: 'good', means: 'It is finished.' },
   archived: { name: 'Archived', kind: 'neutral', means: 'It is off the board.' },
 }
+
+/** In whose chat something is settled: the one it comes from, or the leader for what has no agent here. */
+export const chatOf = (agentId: string | null, agents: Agent[]) => agents.find(a => a.id === agentId) ?? agents.find(a => a.isDefault)
 
 export function actionsFor({ state, assigneeId }: Task) {
   const is = (...states: TaskState[]) => states.includes(state)

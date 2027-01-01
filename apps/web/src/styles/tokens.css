@@ -4,51 +4,69 @@
 
 :root {
   color-scheme: light dark;
-  /* Surfaces */
-  --background: light-dark(#fcfcfc, #161616);
-  --chrome: light-dark(#fdfdfc, #1b1b1c);
-  --raised: light-dark(#ffffff, #212122);
-  --surface: light-dark(#1c1c1c0a, #f5f5f50d);
-  --hover: light-dark(#1c1c1c0d, #f5f5f512);
-  --selected: light-dark(#1c1c1c12, #f5f5f51c);
-  --scrim: light-dark(#00000052, #000000b2);
+  /* Surfaces. Main area, sidebar, and what floats above both. */
+  --background: light-dark(#fcfcfc, #121212);
+  --chrome: light-dark(#f5f5f5, #0e0e0e);
+  --raised: light-dark(#ffffff, #1f1f1f);
+  --raised-hover: light-dark(#f4f4f4, #303030);
+  --attached: light-dark(#ffffff, #252525);
+  --surface: light-dark(#1c1c1c0f, #f5f5f50f);
+  --hover: light-dark(#1c1c1c0d, #f5f5f514);
+  --selected: light-dark(#1c1c1c14, #f5f5f514);
+  --quiet: light-dark(#1c1c1c14, #f5f5f514);
+  --quiet-hover: light-dark(#1c1c1c1f, #f5f5f524);
+  --scrim: light-dark(#00000080, #000000b2);
   /* Lines */
   --line: light-dark(#1c1c1c14, #f5f5f514);
-  --line-strong: light-dark(#1c1c1c24, #f5f5f52b);
-  --line-control: light-dark(#1c1c1c1a, #f5f5f524);
+  --line-strong: light-dark(#1c1c1c1f, #f5f5f51f);
+  --line-control: light-dark(#1c1c1c14, #f5f5f514);
   /* Ink */
   --text: light-dark(#1c1c1c, #f5f5f5);
-  --text-hint: light-dark(#1c1c1c70, #f5f5f570);
-  --text-quiet: light-dark(#1c1c1c9e, #f5f5f5ad);
+  --text-quiet: light-dark(#1c1c1cad, #f5f5f5ad);
   --text-faint: light-dark(#1c1c1c8f, #f5f5f58f);
+  --text-hint: light-dark(#1c1c1c5c, #f5f5f55c);
   --icon: light-dark(#1c1c1ca8, #f5f5f5a8);
+  --icon-strong: light-dark(#1c1c1ceb, #f5f5f5eb);
   /* The strongest button, and what the user says */
-  --primary: light-dark(#141414, #f5f5f5);
-  --primary-hover: light-dark(#363636, #ffffff);
+  --primary: light-dark(#1c1c1c, #f5f5f5);
+  --primary-hover: light-dark(#363636, #dbdbdb);
   --on-primary: light-dark(#ffffff, #161616);
-  --bubble: light-dark(#1010000a, #f5f5f514);
+  --bubble: light-dark(#1c1c1c0f, #f5f5f50a);
+  --bubble-mine: light-dark(#1c1c1c, #f5f5f52e);
+  --on-bubble-mine: light-dark(#ffffff, #f5f5f5);
+  --bubble-edge: light-dark(#1c1c1c00, #f5f5f50d);
   /* Meaning */
-  --focus: light-dark(#0b6dd3, #6cb0ff);
-  --good: light-dark(#10ab61, #2fc97f);
-  --warning: light-dark(#da830e, #f0a53c);
+  --focus: light-dark(#1e86fc, #1f87fc);
+  --accent: light-dark(#1680f3, #1372da);
+  --link: light-dark(#0b6dd3, #71aeff);
+  --good: light-dark(#10ab61, #0d9a57);
+  --warning: light-dark(#da830e, #c8780c);
+  --warning-bright: light-dark(#f59312, #f69412);
   --warning-surface: light-dark(#f593121f, #f5931229);
-  --bad: light-dark(#cd2834, #ff8088);
+  --bad: light-dark(#cd2834, #ff6161);
+  --bad-fill: light-dark(#e72e3b, #d72d38);
   --bad-surface: light-dark(#fb2b3e1a, #fb2b3e2e);
-  /* One colour per agent */
-  --bot-teal: #52b5a4; --bot-purple: #8b5cf6; --bot-pink: #ec4899; --bot-blue: #3b82f6; --bot-green: #55c27a;
-  --bot-orange: #ee6a2c; --bot-red: #ef3340; --bot-yellow: #f5a30b; --bot-brown: #a8703f; --bot-grey: #98989c;
+  /* One colour per agent. The first one is the leader: as strong as the theme allows. */
+  --bot-lead: light-dark(#000000, #ffffff);
+  --bot-teal: #13baa5; --bot-purple: #8b5cf6; --bot-pink: #ec4899; --bot-blue: #1f87fc; --bot-green: #55c27a;
+  --bot-orange: #ee6a2c; --bot-yellow: #f5a30b; --bot-brown: #a36d3a;
+  /* What is behind a face: its eyes are holes. */
+  --behind: var(--background);
 
   --space-1: 4px; --space-2: 8px; --space-3: 12px; --space-4: 16px; --space-5: 24px; --space-6: 40px;
-  --radius: 10px; --radius-card: 16px; --radius-full: 999px;
+  --radius: 8px; --radius-card: 16px; --radius-full: 999px;
   --small: 13px; --tiny: 12px;
   --font: 'Inter Variable', system-ui, 'Noto Sans', sans-serif;
-  --sidebar: 280px; --rail: 88px; --pane: 320px; --bar: 52px;
+  --rail: 88px; --pane: 320px; --column: 768px;
 
-  --shadow-control: 0 0 0 0.5px var(--line-control), 0 1px 2px #0000000f;
-  --shadow-card: 0 0 0 0.5px var(--line-strong), 0 2px 8px #1c1c1c09;
-  --shadow-dock: 0 2px 4px -2px #0000000f, 0 4px 12px -1px #0000000d;
-  --shadow-float: 0 0 0 0.5px var(--line-strong), 0 8px 28px -4px light-dark(#1c1c1c29, #00000080), 0 2px 6px #0000000f;
+  --shadow-control: inset 0 0 0 1px var(--line-control);
+  --shadow-float-control: inset 0 0 0 1px var(--line-strong), 0 4px 12px -1px light-dark(#1c1c1c14, #0000005c), 0 2px 4px -2px light-dark(#1c1c1c0f, #0000003d);
+  --shadow-card: inset 0 0 0 1px var(--line-control);
+  --shadow-attached: 0 0 0 0.5px var(--line-strong), 0 1px 4px light-dark(#1c1c1c0a, #0000003d), 0 6px 12px light-dark(#1c1c1c0a, #0000003d);
+  --shadow-dock: inset 0 0 0 1px var(--line-strong), 0 2px 8px -1px light-dark(#1c1c1c14, #0000003d), 0 1px 2px light-dark(#1c1c1c0f, #0000003d);
+  --shadow-float: 0 0 0 1px light-dark(#1c1c1c1a, #f5f5f529), 0 8px 24px -2px light-dark(#14141412, #0000003d), 0 0 4px light-dark(#14141412, #0000003d);
+  --shadow-modal: 0 0 0 0.5px var(--line-strong), 0 20px 32px -5px light-dark(#1c1c1c29, #0000008f), 0 8px 12px -6px light-dark(#1c1c1c14, #0000005c);
 
-  --fast: 100ms; --normal: 150ms; --slow: 300ms;
-  --ease: cubic-bezier(0.2, 0, 0, 1); --spring: cubic-bezier(0.32, 0.72, 0, 1);
+  --fast: 100ms; --normal: 120ms; --slow: 200ms;
+  --ease: ease-out; --pop: cubic-bezier(0.165, 0.84, 0.44, 1); --spring: cubic-bezier(0.22, 1, 0.36, 1);
 }

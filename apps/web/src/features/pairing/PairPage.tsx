@@ -25,7 +25,7 @@ export function PairPage() {
   }
   return (
     <main className="alone">
-      <title>Pair this device – Workforce</title>
+      <title>Pair this device</title>
       <Avatar id="default" size={72} />
       <h1>Pair this device</h1>
       <p>On the computer running Hermes, open the project folder and run <code>npm run pair</code>. Enter the code it prints. A code works once, for 10 minutes.</p>

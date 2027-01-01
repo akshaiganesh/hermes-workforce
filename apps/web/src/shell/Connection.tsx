@@ -1,8 +1,7 @@
 import { useLive } from '../live/LiveProvider.tsx'
 import type { LiveState } from '../live/connection.ts'
-import { Link } from 'react-router'
 import { useSecurity } from '../api/queries.ts'
-import { describeSecurity } from '../parts/Workforce.tsx'
+import { describeSecurity, StopWorkforce } from '../parts/Workforce.tsx'
 import { Button } from '../ui/Button.tsx'
 import css from './Shell.module.css'
 
@@ -13,10 +12,9 @@ function describe({ link, hermes }: LiveState): { label: string; good: boolean; 
   return { label: 'Connected', good: true }
 }
 
-export function ConnectionLabel() {
-  const { label, good } = describe(useLive())
-  return <p className={css.connection} data-good={good} data-testid="connection">{label}</p>
-}
+export const useConnectionWord = () => describe(useLive()).label
+/** Only read aloud and by tests: the banner shows every problem. */
+export const ConnectionLabel = () => <p className="unseen" data-testid="connection">{useConnectionWord()}</p>
 
 /** Nothing while all is well. The empty region stays, so that screen readers announce what appears in it. */
 export function ConnectionBanner() {
@@ -26,7 +24,7 @@ export function ConnectionBanner() {
   return (
     <div role="status">
       {problem && <div className={css.banner}><span>{problem}</span>{live.link === 'waiting' && <Button onClick={live.retryNow}>Retry now</Button>}</div>}
-      {!problem && blocked && <div className={css.banner}><span><strong>{blocked.name}.</strong> {blocked.why}</span><Link to="/security">Security</Link></div>}
+      {!problem && blocked && <div className={css.banner}><span><strong>{blocked.name}.</strong> {blocked.why}</span>{security?.stoppedAt != null && <StopWorkforce />}</div>}
     </div>
   )
 }

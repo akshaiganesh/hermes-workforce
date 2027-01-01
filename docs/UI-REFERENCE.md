@@ -1,6 +1,6 @@
 # The look of the web app
 
-The web app follows the layout and the behaviour of the Grok Bot desktop app. This page records what was studied, what was measured, where each part is in our code, and where the two differ. The sizes and colours in use are in [`tokens.css`](../apps/web/src/styles/tokens.css).
+The web app copies the interface of the Grok Bot desktop app: its layout, sizes, colours, menus and behaviour. This page records what was studied, what was measured, where each part is in our code, and where the two differ. The sizes and colours in use are in [`tokens.css`](../apps/web/src/styles/tokens.css).
 
 Only the layout and the behaviour are followed. The icons and agent faces are our own drawings. The font is [Inter](../apps/web/src/styles/fonts/LICENSE-Inter.txt) (OFL-1.1). No logo, font, picture or code of Grok Bot is in this project.
 
@@ -13,21 +13,23 @@ Only the layout and the behaviour are followed. The icons and agent faces are ou
 | The style sheet of the installed app, version 1.17.1 | Radii, shadows, timing, breakpoints, menus, search window | Read, not seen on screen |
 | The maker's documentation | Shortcuts, menus, states, flows | Read, not seen on screen |
 | The program of the installed app, version 1.17.1, read from its package without running it | How the faces move: states, durations, easings, how far and how fast | Read, not seen moving |
+| The running app, version 1.17.1, dark, window of 1888 × 1006 px | Every size and colour of the chat, sidebar, menus, search, details pane and settings | Measured on screen |
 
-The running app was not attached to. It was started without a port for a debugger, its switch for attaching one later is off, and the only other way is to close it and start it again, which would interrupt its bots. Screens that only exist after signing in were therefore **never compared side by side**, and the movement of the faces was **never compared on screen**: it follows numbers that were read. The dark colours are partly derived from the light ones.
+The running app was only looked at: menus and panes were opened and closed, nothing was sent or changed. Our app is compared with it picture by picture, with private text painted over on both sides. Those pictures are not in this project. Three things were not opened there, so they follow the rest of the design instead: the steps for a new bot, a voice call and the connection of an app. The movement of the faces follows numbers that were read.
 
 ## Layout
 
 | Part | Size |
 |---|---|
-| Sidebar | 280 px, or 88 px when small |
-| Header | 44 px; a 30 px pill with face and name in the centre, one button on the right |
-| Chat | 20 px at the sides; a bubble is at most 560 px wide |
-| Composer | 46 px pill, 20 px from the sides, 12 px from the bottom, 28 px round buttons |
+| Sidebar | 280 px, from 240 to 420 px by pulling its edge, or 88 px when small |
+| Above the chat | A 40 px pill with face and name in the centre, 10 px from the top; Share on the right, 36 px |
+| Chat | One column of 768 px; a bubble is at most 560 px wide, a short request 420 px |
+| Composer | 44 px pill, 16 px from the bottom, 28 px round buttons |
 | Details pane | 320 px on the right |
-| Search window | 560 px wide, radius 18 px |
+| Search window | 560 × 640 px |
+| Settings | 900 × 700 px, with a list of 216 px on the left |
 
-Sidebar, from the top: round Search and Add buttons (36 px), three pinned agents as tiles (82 × 92 px, gap 4 px), then rows (53 px, one every 55 px, 40 px face, name, time, one line of text). Our sections stand at the bottom, where Grok Bot has Plugins and the account.
+Sidebar, from the top: round Search and New Bot buttons (36 px), the pinned bots as tiles (95 × 92 px), then rows (54 px, one every 58 px, 36 px face, name, one line of text). At the bottom stand the account and the button for apps.
 
 ## Parts and states
 
@@ -35,24 +37,26 @@ Sidebar, from the top: round Search and Add buttons (36 px), three pinned agents
 |---|---|---|
 | Agent face | idle, thinking, writing, working, waiting for you (orange dot), finished, off (grey); looked at, pressed | `parts/Avatar.tsx`, `parts/motion.ts` |
 | Roster | tile, row, hover, selected, hidden, right-click menu | `parts/Roster.tsx` |
-| Name pill | closed, details open | `parts/ChatFrame.tsx` |
-| Bubble | user (dark, right), agent (light, left), run of several, tool line, live answer | `parts/Bubble.tsx`, `features/conversations/Chat.tsx` |
+| Name pill | rest, pointer on it | `parts/ChatFrame.tsx` |
+| Bubble | user (dark, right), agent (light, left), run of several, live answer | `parts/Bubble.tsx`, `features/conversations/Chat.tsx` |
 | Waiting | three moving dots with "Thinking", "Writing" or "Waiting for you" | `parts/Bubble.tsx` |
 | Approval card | waiting, sending, decided, run out | `parts/Decision.tsx` |
-| Composer | empty (microphone), text (send), running (stop), files, offline | `parts/Composer.tsx` |
+| Composer | empty (voice), text (send), running (stop), files, offline | `parts/Composer.tsx` |
 | Details pane | chat, group; over the page on narrow windows | `parts/pane.tsx` |
-| Menu | pointer, arrow keys, Home, End, first letter, Escape | `ui/Menu.tsx` |
+| Settings | General, Account, Usage, Bot, Permissions, Vault | `features/settings/Settings.tsx` |
+| Menu | second menu beside the first, pointer, arrow keys, Home, End, first letter, Escape | `ui/Menu.tsx` |
 | Search and shortcuts | results by kind, nothing found | `shell/Palette.tsx` |
+| Not available yet | a short word at the bottom after a press | `parts/later.tsx` |
 | Loading, empty, error | a quiet line in the place of the content | `ui/`, each page |
 
 Messages of one speaker are 4 px apart and share flat corners (6 px). A change of speaker leaves 16 px. A time is shown at the start, after an hour of silence and on a new day.
 
 ## Type, colour and motion
 
-- Messages are 14/20 px with tracking −0.012 em, small text 13 px, times 12 px. Weights are 400, 500 and 600.
+- Messages are 15/22 px, everything else 14/20 px, small text 13/18 px. Weights are 400 and 500. Letters stand at their normal distance: so set, Inter comes closest to the font of the reference.
 - Ink is one near-black at several strengths. Colour belongs to the agents and to meaning (good, warning, bad), not to decoration.
-- Radii: cards, bubbles and menus 16 px, rows 10 px, buttons and the composer fully round.
-- Hover takes 100 ms, menus 150 ms, panes 300 ms. Everything stands still when the system asks for reduced motion.
+- Radii: cards and menus 16 px, bubbles 19 px, dialogs 20 px, rows 12 px, buttons and the composer fully round.
+- Menus take 100 ms, hover 120 ms, panes and dialogs 200 ms. Everything stands still when the system asks for reduced motion.
 
 ## How the faces move
 
@@ -78,7 +82,13 @@ A face is a flat drawing that behaves like a head. It has a pose: nod, turn and 
 
 ## Narrow windows
 
-At 1100 px and below the details pane lies over the chat. At 640 px and below the sidebar becomes a bar at the bottom, the roster moves to Chats, and the details pane covers the page.
+At 1100 px and below the details pane lies over the chat. At 640 px and below there is either the list of bots or one chat with a button back to the list, and settings and the details pane cover the page.
+
+## What is hidden
+
+The pages this app had before (home, approvals, goals, tasks, memory, activity, security, all agents and chats) have no place in the reference, so nothing leads to them. They still work at their addresses, and `/more` lists them. What needs an answer from the user does not depend on them: requests, questions, notes to keep and tasks that stopped appear in the chat of the bot they come from, plans in the chat of the leader, and requests from a group in the group as well. An orange dot marks the bot or the group in the sidebar. All of this is in `parts/Waiting.tsx`.
+
+"Stop workforce" is in the settings under Permissions. While the workforce is stopped, a bar above every page offers to resume it. A single task is stopped with the stop button in the chat of the bot that works on it.
 
 ## Shortcuts
 
@@ -88,13 +98,13 @@ At 1100 px and below the details pane lies over the chat. At 640 px and below th
 
 | Grok Bot | Here | Reason |
 |---|---|---|
-| One endless chat per bot | Several chats per agent; the name pill shows which one | Hermes keeps separate chats |
-| Voice input | The microphone is there and says that speaking is not connected | No backend for it |
-| A view of the bot's computer, and routines | Not shown | No backend for it |
-| Share button | New agent, in the same place | Nothing to share with |
-| Sidebar sections, unread marks, reactions | Not shown | No backend for them |
-| Last message under every name | The chat's title when Hermes sends no preview | Hermes sends an empty preview for some chats |
+| One endless chat per bot | Several chats per bot; "New chat" is in the right-click menu and the details pane | Hermes keeps separate chats |
+| Voice, sharing, connecting apps, a cloud computer, routines, the vault, usage, upgrading, accent, language | The controls are there and say that they are not available yet | No backend for them |
+| Permissions set in the app | Shown, with the remark that Hermes decides, and the button that stops the workforce | No backend for the rest; the stop has to be within reach |
+| An account with a plan | The name of this device and the state of Hermes | The app has no accounts |
+| The font of its maker | Inter | Their font is theirs |
+| Buttons of the window | None | A browser window has its own |
+| Last message under every name | The chat's title or what the bot is for, when Hermes sends no preview | Hermes sends an empty preview for some chats |
 | Pins, hidden agents and theme follow the account | Kept in this browser only, removed when the device is unpaired (the theme stays) | No backend for it |
 | The face turns into a ring of dots while it waits for something, a radar while it searches, and a ring that fills with progress | Only the three dots for thinking | Hermes does not say which of these it does |
 | The face is a lit, rounded body drawn on a canvas | A flat drawing in SVG | Our own faces stay as they are |
-| Plugins and account at the bottom | Our nine sections | They have to be reachable |

@@ -1,11 +1,13 @@
 /* ---- Buttons ---- */
-.button { letter-spacing: 0; display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 30px; padding: 0 var(--space-3); border: 1px solid var(--line-control); border-radius: var(--radius-full); background: transparent; color: var(--text); font-size: var(--small); line-height: 18px; font-weight: 500; white-space: nowrap; cursor: pointer; transition: background var(--normal) var(--ease), color var(--normal) var(--ease), transform var(--fast) var(--ease); }
+.button { letter-spacing: 0; display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 30px; padding: 0 var(--space-3); border: 0; border-radius: var(--radius-full); background: var(--quiet); color: var(--text); font-size: var(--small); line-height: 18px; font-weight: 400; white-space: nowrap; cursor: pointer; transition: background var(--normal) var(--ease), color var(--normal) var(--ease), transform var(--fast) var(--ease); }
 .button:active:not(:disabled) { transform: scale(0.97); }
 .button:disabled { opacity: 0.4; cursor: default; }
 .link, .link:hover { text-decoration: none; }
-.plain:hover:not(:disabled) { background: var(--hover); }
-.primary { border-color: var(--primary); background: var(--primary); color: var(--on-primary); }
-.primary:hover:not(:disabled) { border-color: var(--primary-hover); background: var(--primary-hover); }
+.plain:hover:not(:disabled) { background: var(--quiet-hover); }
+.primary { background: var(--primary); color: var(--on-primary); }
+.primary:hover:not(:disabled) { background: var(--primary-hover); }
+.alarm { background: var(--bad-fill); color: #fff; }
+.alarm:hover:not(:disabled) { background: color-mix(in srgb, var(--bad-fill) 88%, var(--text)); }
 .danger { color: var(--bad); }
 .danger:hover:not(:disabled) { background: var(--bad-surface); }
 
@@ -13,7 +15,7 @@
 .field { display: grid; gap: 6px; margin-bottom: var(--space-4); min-width: 0; }
 .field label { font-size: var(--small); line-height: 18px; font-weight: 500; }
 .field p { margin: 0; font-size: var(--tiny); line-height: 16px; }
-.field :is(input, textarea, select) { width: 100%; min-height: 36px; padding: 7px var(--space-3); border: 1px solid var(--line-strong); border-radius: var(--radius); background: var(--raised); color: var(--text); font-size: 14px; line-height: 20px; transition: border-color var(--normal) var(--ease), box-shadow var(--normal) var(--ease); }
+.field :is(input, textarea, select) { width: 100%; min-height: 36px; padding: 7px var(--space-3); border: 1px solid var(--line-strong); border-radius: var(--radius); background: none; color: var(--text); font-size: 14px; line-height: 20px; transition: border-color var(--normal) var(--ease), box-shadow var(--normal) var(--ease); }
 .field :is(input, textarea, select)::placeholder { color: var(--text-faint); }
 .field :is(input, textarea, select):focus-visible { border-color: var(--focus); outline: 2px solid color-mix(in srgb, var(--focus) 30%, transparent); outline-offset: 0; }
 .field :is(input, textarea, select):disabled { opacity: 0.55; }
@@ -37,27 +39,46 @@
 .empty button { margin-top: var(--space-3); }
 
 /* ---- Dialogs and menus ---- */
-.dialog { width: min(420px, calc(100vw - 32px)); max-height: calc(100dvh - 32px); padding: 20px; border: 0; border-radius: 20px; background: var(--raised); color: var(--text); box-shadow: var(--shadow-float); overflow-wrap: anywhere; animation: rise var(--slow) var(--spring); }
+.dialog { width: min(420px, calc(100vw - 32px)); max-height: calc(100dvh - 32px); padding: 20px; border: 0; border-radius: 20px; background: var(--background); color: var(--text); box-shadow: var(--shadow-modal); overflow-wrap: anywhere; animation: rise var(--slow) var(--spring); }
 .dialog::backdrop { background: var(--scrim); animation: fade var(--normal) linear; }
-.dialog h2 { margin: 0 0 var(--space-3); font-size: 17px; line-height: 24px; letter-spacing: -0.018em; }
+.dialog h2 { margin: 0 0 var(--space-3); font-size: 17px; line-height: 24px; }
 .dialog form { margin: 0; }
 .wideDialog { width: min(560px, calc(100vw - 32px)); }
 .actions { display: flex; justify-content: flex-end; gap: var(--space-2); margin-top: var(--space-4); }
 @keyframes rise { from { opacity: 0; transform: translateY(8px) scale(0.98); } }
 @keyframes fade { from { opacity: 0; } }
 
-.menu { position: fixed; z-index: 20; min-width: 200px; max-width: min(320px, calc(100vw - 16px)); padding: 6px; border-radius: var(--radius-card); background: var(--raised); box-shadow: var(--shadow-float); animation: pop var(--normal) var(--ease); }
-.menu button { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 32px; padding: 0 10px; border: 0; border-radius: 10px; background: none; color: var(--text); text-align: left; cursor: pointer; }
-.menu button svg { color: var(--icon); }
-.menu button span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.menu button:focus { outline: 0; background: var(--hover); }
-.menu button:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
-.menu button:disabled { opacity: 0.4; cursor: default; }
+.menu { position: fixed; z-index: 20; min-width: 160px; max-width: calc(100vw - 24px); padding: 5px 6px; border-radius: 16px; background: var(--raised); box-shadow: var(--shadow-float); animation: pop var(--fast) var(--pop); }
+.menu button { position: relative; display: flex; align-items: center; gap: 8px; width: 100%; height: 34px; padding: 7px 5px 7px 6px; border: 0; border-radius: 10px; background: none; color: var(--text); font-size: 14px; line-height: 18px; text-align: left; white-space: nowrap; cursor: default; }
+.menu[data-roomy] button { gap: 13px; }
+.menu:focus { outline: 0; }
+.menu button svg { box-sizing: content-box; padding: 0 1px; color: var(--icon); }
+.menu button span + svg { color: var(--text-faint); }
+.menu button span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.menu button small { padding-right: 1px; font-size: 14px; color: var(--text-faint); }
+.menu button:focus, .menu button[aria-expanded='true'] { outline: 0; background: var(--hover); }
+.menu button:disabled { opacity: 0.4; }
 .menu button[data-danger], .menu button[data-danger] svg { color: var(--bad); }
-.menu button[data-apart] { margin-top: 13px; }
-.menu button[data-apart]::before { content: ''; position: absolute; left: 16px; right: 16px; height: 1px; margin-top: -45px; background: var(--line); }
-.menu kbd { font: var(--tiny)/16px var(--font); color: var(--text-faint); }
+.menu button[data-apart] { margin-top: 10.5px; }
+.menu button[data-apart]::before { content: ''; position: absolute; left: 8px; right: 8px; top: -5.5px; height: 0.5px; background: var(--line-strong); }
 @keyframes pop { from { opacity: 0; transform: scale(0.97); } }
+
+/* ---- A choice and a switch ---- */
+.select { display: inline-flex; align-items: center; gap: 2px; height: 32px; padding: 0 4px 0 6px; border: 1px solid var(--line-strong); border-radius: 8px; background: none; color: var(--text); font-size: var(--small); line-height: 18px; letter-spacing: -0.015em; white-space: nowrap; cursor: pointer; transition: background var(--normal) var(--ease); }
+.select:hover, .select[aria-expanded='true'] { background: var(--hover); }
+.select span { display: inline-flex; align-items: center; gap: 6px; padding: 0 2px 2px; }
+/* In a small card its edge is hardly there. */
+.ghost { height: 24px; border-color: var(--line); }
+.ghost span { padding-bottom: 0; }
+.select svg { width: 18px; height: 18px; margin: 0 -2px; color: var(--icon); }
+.switch { appearance: none; position: relative; flex: none; width: 40px; height: 24px; margin: 0; border-radius: 999px; background: var(--quiet); cursor: pointer; transition: background var(--slow) var(--ease); }
+.switch::before { content: ''; position: absolute; top: 2px; left: 2px; width: 20px; height: 20px; border-radius: 50%; background: #f5f5f5; box-shadow: 0 1px 2px #00000029; transition: transform var(--slow) var(--spring); }
+.switch:checked { background: var(--accent); }
+.switch:checked::before { transform: translateX(16px); }
+
+/* ---- One short word about what just happened ---- */
+.toast { position: fixed; z-index: 30; left: 50%; bottom: 76px; max-width: calc(100vw - 32px); padding: 8px 14px; border-radius: 999px; background: var(--raised); box-shadow: var(--shadow-float); color: var(--text); font-size: var(--small); line-height: 18px; transform: translateX(-50%); animation: fade var(--normal) linear; pointer-events: none; }
+.toastPlace { position: absolute; }
 
 /* ---- State ---- */
 .badge { letter-spacing: 0; display: inline-flex; align-items: center; gap: 6px; font-size: var(--small); line-height: 18px; white-space: nowrap; }

@@ -1,6 +1,6 @@
 /** One thing that was said, in the shape every chat uses. */
 import type { ReactNode } from 'react'
-import { formatMoment } from '../ui/Time.tsx'
+import { formatClock, formatMoment } from '../ui/Time.tsx'
 import { Avatar, type Mood } from './Avatar.tsx'
 import ui from '../ui/ui.module.css'
 import css from './parts.module.css'
@@ -20,7 +20,10 @@ export const Moment = ({ at }: { at: number }) => <time className={css.moment} d
 export const Bubble = ({ side, name, at, shown, children }: { side: 'user' | 'agent'; name: string; at?: number | null; /** The name is also visible, where several agents talk. */ shown?: ReactNode; children: ReactNode }) => (
   <>
     {shown}
-    <div className={css.bubble} data-side={side} title={at ? new Date(at).toLocaleString() : undefined}><span className="unseen">{name}{at ? `, ${formatMoment(at)}` : ''}: </span>{children}</div>
+    <div className={css.said} data-side={side}>
+      <div className={css.bubble} data-side={side}><span className="unseen">{name}{at ? `, ${formatMoment(at)}` : ''}: </span>{children}</div>
+      {at ? <time aria-hidden="true" dateTime={new Date(at).toISOString()} title={new Date(at).toLocaleString()}>{formatClock(at)}</time> : null}
+    </div>
   </>
 )
 /** The agent itself shows what it does: three dots while it thinks, its face while it writes or works. */

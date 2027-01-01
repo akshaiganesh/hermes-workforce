@@ -6,24 +6,26 @@ import { errorText } from '../ui/Empty.tsx'
 import { Icon } from '../ui/Icon.tsx'
 import { MenuButton, type MenuItem } from '../ui/Menu.tsx'
 import { Notice } from '../ui/Notice.tsx'
+import { later } from './later.tsx'
+import { usePrefs } from './prefs.ts'
 import css from './parts.module.css'
 
+/** What the button to stop ends. */
+export interface Stop { busy: boolean; onStop: () => void; /** Left out for an answer. */ what?: string }
 interface Props {
   label: string
   onSend: (message: { text: string; attachmentIds: string[] }, requestId: string) => Promise<unknown>
   /** Uploads one file. Left out where files cannot be sent. */
   attach?: (file: File) => Promise<Attachment>
   action?: string
-  /** More in the menu on the left. */
-  more?: MenuItem[]
-  /** While an answer is being written. */
-  stop?: { busy: boolean; onStop: () => void } | undefined
+  /** While the agent is at work. */
+  stop?: Stop | undefined
   /** Write at once, where a keyboard is at hand. */
   ready?: boolean
 }
 
-export function Composer({ label, onSend, attach, action = 'Send', more = [], stop, ready: atOnce }: Props) {
-  const [text, setText] = useState(''), [files, setFiles] = useState<Attachment[]>([]), [silent, setSilent] = useState(false), picker = useRef<HTMLInputElement>(null), box = useRef<HTMLTextAreaElement>(null)
+export function Composer({ label, onSend, attach, action = 'Send', stop, ready: atOnce }: Props) {
+  const [text, setText] = useState(''), [files, setFiles] = useState<Attachment[]>([]), picker = useRef<HTMLInputElement>(null), box = useRef<HTMLTextAreaElement>(null), { spelling, ctrlSends } = usePrefs()
   const send = useAction(onSend), upload = useAction((file: File) => attach!(file)), ready = !!text.trim() && !send.isPending && !upload.isPending
   const submit = () => {
     if (!ready) return
@@ -33,7 +35,7 @@ export function Composer({ label, onSend, attach, action = 'Send', more = [], st
   const add = async (chosen: File[]) => { for (const file of chosen) { const done = await upload.mutateAsync(file).catch(() => null); if (!done) return; setFiles(now => [...now, done]) } }
   // As high as its text, up to the limit in the styles.
   useLayoutEffect(() => { const t = box.current!; t.style.height = '28px'; if (t.scrollHeight > 28) t.style.height = `${t.scrollHeight}px` }, [text])
-  const items: MenuItem[] = [...attach ? [{ name: 'Attach files', icon: 'clip' as const, disabled: upload.isPending, onChoose: () => picker.current!.click() }] : [], ...more]
+  const items: MenuItem[] = [{ name: 'Attach files', icon: 'clip', disabled: upload.isPending, onChoose: attach ? () => picker.current!.click() : later('Attaching files here') }, { name: 'Teach a task', icon: 'record', onChoose: later('Teaching a task') }]
   return (
     <form className={css.composer} onSubmit={e => { e.preventDefault(); submit() }} onDragOver={e => { if (attach) e.preventDefault() }} onDrop={e => { if (attach && e.dataTransfer.files.length) { e.preventDefault(); void add([...e.dataTransfer.files]) } }}>
       {(send.error ?? upload.error) && <Notice kind="error">{errorText(send.error ?? upload.error)}</Notice>}
@@ -44,15 +46,15 @@ export function Composer({ label, onSend, attach, action = 'Send', more = [], st
         </div>
       )}
       <div className={css.entry}>
-        {items.length > 0 && <MenuButton label="Add to this message" icon="plus" items={items} up className={css.round} />}
-        <textarea ref={box} aria-label={label} placeholder={label} rows={1} value={text} autoFocus={atOnce && matchMedia('(hover: hover)').matches} onChange={e => { setText(e.target.value); setSilent(false) }}
-          onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); submit() } }} />
-        {stop && !text.trim() ? <button type="button" className={css.round} data-strong aria-label="Stop this answer" title="Stop this answer" disabled={stop.busy} onClick={stop.onStop}><Icon name="stop" /></button>
+        <MenuButton label="Composer actions" items={items} up shift={-7} width={200} className={css.round}><Icon name="plus" size={18} /></MenuButton>
+        <textarea ref={box} aria-label={label} placeholder={label} rows={1} value={text} spellCheck={spelling} autoFocus={atOnce && matchMedia('(hover: hover)').matches} onChange={e => setText(e.target.value)}
+          onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing && (!ctrlSends || e.ctrlKey || e.metaKey)) { e.preventDefault(); submit() } }} />
+        <button type="button" className={css.round} aria-label="Start voice input" title="Start voice input" onClick={later('Voice input')}><Icon name="mic" size={16} /></button>
+        {stop && !text.trim() ? <button type="button" className={css.round} data-strong aria-label={`Stop ${stop.what ?? 'this answer'}`} title={`Stop ${stop.what ?? 'this answer'}`} disabled={stop.busy} onClick={stop.onStop}><Icon name="stop" /></button>
           : text.trim() || files.length || action !== 'Send' ? <button type="submit" className={css.round} data-strong aria-label={send.isPending ? 'Sending…' : action} title={action} disabled={!ready}><Icon name="up" /></button>
-          : <button type="button" className={css.round} data-strong aria-label="Speak" title="Speak" onClick={() => setSilent(true)}><Icon name="mic" /></button>}
+          : <button type="button" className={css.round} data-strong aria-label="Start voice chat" title="Start voice chat" onClick={later('Voice chat')}><Icon name="wave" size={18} /></button>}
         {attach && <input ref={picker} type="file" multiple hidden data-testid="files" onChange={e => { void add([...e.target.files!]); e.target.value = '' }} />}
       </div>
-      <p className={silent ? css.said : 'unseen'} role="status">{silent && 'Speaking is not connected to Hermes yet. Please type your message.'}</p>
     </form>
   )
 }

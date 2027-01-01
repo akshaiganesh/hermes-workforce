@@ -1,7 +1,7 @@
 /** Every list and item from the backend, shared by all pages. Live events say when one is out of date (see live/refresh.ts). */
 import { useRef } from 'react'
-import { MutationCache, QueryCache, QueryClient, useInfiniteQuery, useMutation, useQuery, useQueryClient, type QueryKey } from '@tanstack/react-query'
-import type { ActivityType, Agent, Task } from '@workforce/protocol'
+import { MutationCache, QueryCache, QueryClient, useInfiniteQuery, useMutation, useQuery, useQueryClient, type InfiniteData, type QueryKey } from '@tanstack/react-query'
+import type { ActivityType, Agent, Conversation, Task } from '@workforce/protocol'
 import { Attempt } from './attempt.ts'
 import { api, ApiError, isNotPaired } from './client.ts'
 
@@ -80,6 +80,8 @@ export const useChats = (agentId: string, filter: { search?: string; archived?: 
   // Typing in the search box keeps the old list until the new one is there, but another agent's chats never stand in.
   placeholderData: (before, query) => query?.queryKey[1] === agentId ? before : undefined,
 })
+/** An address for the chat with an agent that was used last, as far as it is loaded. */
+export const latestChat = (client: QueryClient, agentId: string) => client.getQueryData<InfiniteData<{ conversations: Conversation[] }>>([...keys.chats(agentId), {}])?.pages[0]?.conversations[0]?.id
 export const useMessages = (agentId: string, id: string) => useInfiniteQuery({ queryKey: keys.messages(agentId, id), initialPageParam: first, queryFn: ({ pageParam }) => api.messages(agentId, id, { before: pageParam }), getNextPageParam: page => page.older })
 
 export const useDecisions = () => useQuery({ queryKey: [...keys.decisions, 'open'], queryFn: api.decisions })
@@ -121,6 +123,9 @@ export const stuckIn = (tasks: Task[]): Task[] => tasks.filter(t => t.needsYou &
 /** One place for these counts, so that the menu, the overview and the lists behind them always agree. */
 export function useWaiting() {
   const decisions = useDecisions(), tasks = useTasks(), proposals = useProposals(), board = tasks.data ?? []
-  const open = decisions.data ?? [], plans = plansIn(board), stuck = stuckIn(board), memories = proposals.data ?? []
-  return { decisions: open, plans, stuck, memories, approvals: open.length + plans.length, isPending: decisions.isPending || tasks.isPending || proposals.isPending, error: decisions.error ?? tasks.error ?? proposals.error }
+  const lists = [decisions, tasks, proposals], open = decisions.data ?? [], plans = plansIn(board), stuck = stuckIn(board), memories = proposals.data ?? []
+  return { decisions: open, plans, stuck, memories, approvals: open.length + plans.length, isPending: decisions.isPending || tasks.isPending || proposals.isPending, error: decisions.error ?? tasks.error ?? proposals.error,
+    held: board.filter(t => t.state === 'held'), stopped: board.filter(t => t.state === 'stopped' && !t.needsYou),
+    /** Nothing is known of at least one of them. */
+    failed: lists.find(q => q.error && !q.data)?.error, retry: () => { for (const q of lists) if (q.error) void q.refetch() } }
 }

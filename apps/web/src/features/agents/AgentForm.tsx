@@ -3,7 +3,7 @@ import { Link, useNavigate, useParams } from 'react-router'
 import type { AgentChange, AgentOptions, AgentSetup } from '@workforce/protocol'
 import { api } from '../../api/client.ts'
 import { keys, useAction, useAgentOptions, useSetup } from '../../api/queries.ts'
-import { agentAt } from '../../parts/places.ts'
+import { agentAt, draftAt } from '../../parts/places.ts'
 import { Button } from '../../ui/Button.tsx'
 import { errorText, Failed } from '../../ui/Empty.tsx'
 import { Choices, Field, Select, TextArea } from '../../ui/Field.tsx'
@@ -21,12 +21,12 @@ export function NewAgentPage() {
   const options = useAgentOptions(), go = useNavigate()
   const create = useAction((d: Draft, requestId) => api.createAgent({ ...valuesOf(d), model: d.model || null, enabled: d.enabled, requestId }), keys.agents, keys.memory)
   return (
-    <Page title="New agent">
+    <Page title="New Bot">
       <p>A specialist for Main Hermes's team. Main Hermes stays in charge: it gives the agent work, and you approve each plan.</p>
       {options.isPending ? <Loading /> : !options.data ? <Failed error={options.error} onRetry={() => void options.refetch()} /> : (
         <>
-          {!options.data.canCreate && <Notice kind="warning">No agent can be created right now. {options.data.why} <Link to="/security">Security</Link></Notice>}
-          <AgentForm options={options.data} start={EMPTY} action="Create agent" busy={create.isPending} blocked={!options.data.canCreate} error={create.error} onSubmit={d => create.mutate(d, { onSuccess: made => void go(agentAt(made.id)) })} onCancel={() => void go('/agents')} />
+          {!options.data.canCreate && <Notice kind="warning">No agent can be created right now. {options.data.why}</Notice>}
+          <AgentForm options={options.data} start={EMPTY} action="Create Bot" busy={create.isPending} blocked={!options.data.canCreate} error={create.error} onSubmit={d => create.mutate(d, { onSuccess: made => void go(draftAt(made.id)) })} onCancel={() => void go('/')} />
         </>
       )}
     </Page>
@@ -41,12 +41,12 @@ export function EditAgentPage() {
   const save = useAction((d: Draft) => api.changeAgent(id, { digest: shown!.digest, ...changed(shown!, d) }), keys.agents, keys.setup, keys.memory)
   if (options.isPending || setup.isPending) return <Loading />
   if (!options.data || !shown) return <Page title="Edit agent"><Failed error={options.error ?? setup.error} onRetry={() => { void options.refetch(); void setup.refetch() }} /></Page>
-  if (!shown.editable) return <Page title={shown.name}><p>{shown.why} <Link to={agentAt(id)}>Back</Link></p></Page>
+  if (!shown.editable) return <Page title={shown.name}><p>{shown.why} <Link to={draftAt(id)}>Back to its chat</Link></p></Page>
   const outdated = s && s.digest !== shown.digest && !save.isPending && !save.isSuccess
   return (
-    <Page title={`Edit ${shown.name}`}>
+    <Page title={`Edit ${shown.name}`} actions={<Link to={agentAt(id)}>{shown.deletable ? 'Switch off or delete' : 'Switch off'}</Link>}>
       {outdated && <Notice kind="warning">This agent was changed somewhere else. <Button onClick={() => setFrom(s)}>Show the new version</Button></Notice>}
-      <AgentForm key={shown.digest} options={options.data} start={draftOf(shown)} setup={shown} action="Save changes" busy={save.isPending} error={save.error} onSubmit={d => save.mutate(d, { onSuccess: () => void go(agentAt(id)) })} onCancel={() => void go(agentAt(id))} />
+      <AgentForm key={shown.digest} options={options.data} start={draftOf(shown)} setup={shown} action="Save changes" busy={save.isPending} error={save.error} onSubmit={d => save.mutate(d, { onSuccess: () => void go(draftAt(id)) })} onCancel={() => void go(draftAt(id))} />
     </Page>
   )
 }

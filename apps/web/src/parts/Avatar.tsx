@@ -19,11 +19,11 @@ const SHAPES: ReactNode[] = [
   <rect key="cushion" x="3" y="3" width="34" height="34" rx="12" />,
 ]
 /** Both eyes of each shape, from top to bottom. On round shapes they look up, on the others straight ahead; lower where the shape is narrow on top. */
-const EYES: Strokes[] = [[20.3, 11.1, 23.3, 15.9, 28.9, 7.4, 31.3, 11.6], [18.6, 17.3, 20.9, 22.3, 25.8, 15.4, 28.1, 20.4], [19, 17, 21.3, 22, 26, 15, 28.3, 20], [18.6, 17.2, 20.5, 21.2, 25.4, 15.2, 27.3, 19.2], [18.6, 17.2, 20.5, 21.2, 25.4, 15.2, 27.3, 19.2],
+const EYES: Strokes[] = [[20.3, 11.5, 23.3, 16.4, 28.4, 7.5, 31.9, 12.8], [18.6, 17.3, 20.9, 22.3, 25.8, 15.4, 28.1, 20.4], [19, 17, 21.3, 22, 26, 15, 28.3, 20], [18.6, 17.2, 20.5, 21.2, 25.4, 15.2, 27.3, 19.2], [18.6, 17.2, 20.5, 21.2, 25.4, 15.2, 27.3, 19.2],
   [20.6, 13.8, 22.7, 18, 29, 11.8, 31, 16], [19.2, 14.4, 21.3, 18.7, 26.4, 13, 28.4, 17.2], [19, 19.4, 21, 23.6, 25.6, 18, 27.6, 22.2], [18, 20.4, 20, 24.4, 24.4, 19, 26.3, 23], [20, 12.4, 22.1, 16.7, 27.6, 10.8, 29.7, 15.1]]
 /** These turn like a ball. The others are flat and turn like a coin. */
 const ROUND = new Set([0, 9])
-const COLOURS = ['teal', 'purple', 'pink', 'blue', 'green', 'orange', 'red', 'yellow', 'brown'] as const
+const COLOURS = ['lead', 'purple', 'pink', 'blue', 'green', 'orange', 'teal', 'yellow', 'brown'] as const
 /** The agents every team starts with look different from each other. Everyone else is chosen by the id. */
 const KNOWN: Record<string, [shape: number, colour: number]> = { default: [0, 0], scout: [1, 1], qualifier: [2, 2], writer: [3, 3] }
 
@@ -115,7 +115,7 @@ export function Avatar({ id, size = 36, mood = 'idle' }: { id: string; size?: nu
     <svg ref={svg} className={css.avatar} data-mood={mood} width={size} height={size} viewBox="0 0 40 40" aria-hidden="true" focusable="false" style={{ color: colour }}>
       <g transform={first.body} opacity={first.fade}>
         <g fill="currentColor" stroke="currentColor" strokeWidth="0" strokeLinejoin="round">{SHAPES[shape]}</g>
-        <g stroke="#fff" fill="none" strokeLinecap="round"><path d={first.eyes[0]} strokeWidth={first.widths[0]} /><path d={first.eyes[1]} strokeWidth={first.widths[1]} /></g>
+        <g stroke="var(--behind)" fill="none" strokeLinecap="round"><path d={first.eyes[0]} strokeWidth={first.widths[0]} /><path d={first.eyes[1]} strokeWidth={first.widths[1]} /></g>
       </g>
       <g fill="currentColor" opacity="0"><circle r="0" /><circle r="0" /><circle r="0" /></g>
     </svg>

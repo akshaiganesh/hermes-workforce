@@ -14,6 +14,7 @@ export function formatShort(at: number, now = Date.now(), locale?: string): stri
   if (days === 1) return 'Yesterday'
   return then.toLocaleDateString(locale, days < 7 ? { weekday: 'long' } : { day: 'numeric', month: 'short' })
 }
+export const formatClock = (at: number, locale?: string) => new Date(at).toLocaleTimeString(locale, { hour: 'numeric', minute: '2-digit' })
 /** Between messages: the day and the clock. */
 export function formatMoment(at: number, now = Date.now(), locale?: string): string {
   const then = new Date(at), days = daysAgo(at, now), clock = then.toLocaleTimeString(locale, { hour: 'numeric', minute: '2-digit' })

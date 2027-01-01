@@ -1,11 +1,12 @@
+import type { Page } from '@playwright/test'
 import { connected, expect, pair, test } from './fixtures.ts'
 
 test('an unpaired browser is sent to pairing, then on to the page it wanted', async ({ page, stack }) => {
-  await page.goto('/tasks/some-task')
+  await page.goto('/agents/default')
   await expect(page).toHaveURL('/pair')
   await page.getByLabel('Pairing code').fill(await stack.pairingCode())
   await page.getByRole('button', { name: 'Pair this device' }).click()
-  await expect(page).toHaveURL('/tasks/some-task')
+  await expect(page).toHaveURL('/agents/default')
   await connected(page)
 })
 
@@ -20,7 +21,7 @@ test('pairing lasts after a reload, and scripts cannot read the token', async ({
 
 test('a paired browser has no reason to see the pairing page', async ({ app }) => {
   await app.goto('/pair')
-  await expect(app).toHaveURL('/')
+  await expect(app).toHaveURL('/chats/default')
 })
 
 test('a wrong code is explained and lets nobody in', async ({ page }) => {
@@ -65,26 +66,46 @@ test('pairing works with the keyboard alone', async ({ page, stack }) => {
   await connected(page)
 })
 
-test('settings lists devices; removing another one keeps this one', async ({ app, stack }) => {
+/** The settings, opened from the menu, at the part about this device. */
+async function account(app: Page) {
+  await app.getByRole('button', { name: 'Account' }).click()
+  await app.getByRole('menuitem', { name: 'Settings' }).click()
+  await app.getByRole('dialog', { name: 'Settings' }).getByRole('button', { name: 'Account' }).click()
+  return app.getByRole('region', { name: 'Signed in devices' })
+}
+
+test('settings lists devices; signing out another one keeps this one', async ({ app, stack }) => {
   await stack.otherDevice('Old phone')
-  await app.getByRole('link', { name: 'Settings' }).click()
-  const row = app.getByRole('listitem').filter({ hasText: 'Old phone' })
-  await expect(app.getByRole('listitem').filter({ hasText: 'This device' })).toHaveCount(1)
-  await row.getByRole('button', { name: 'Remove Old phone' }).click()
-  await app.getByRole('dialog').getByRole('button', { name: 'Cancel' }).click()
+  const devices = await account(app), row = devices.getByText('Old phone', { exact: true }), out = devices.getByRole('button', { name: 'Sign out Old phone' }), asked = app.getByRole('dialog', { name: 'Sign out Old phone?' })
   await expect(row).toBeVisible()
-  await row.getByRole('button', { name: 'Remove Old phone' }).click()
-  await app.getByRole('dialog').getByRole('button', { name: 'Remove device' }).click()
+  await expect(devices.getByText('This device', { exact: true })).toHaveCount(1)
+  await out.click()
+  await asked.getByRole('button', { name: 'Cancel' }).click()
+  await expect(asked).toHaveCount(0)
+  await expect(row).toBeVisible()
+  await out.click()
+  await asked.getByRole('button', { name: 'Sign out', exact: true }).click()
   await expect(row).toHaveCount(0)
+  await expect(app.getByRole('dialog', { name: 'Settings' })).toBeVisible()
   await connected(app)
 })
 
-test('unpairing this browser ends its access', async ({ app }) => {
-  await app.getByRole('link', { name: 'Settings' }).click()
-  await app.getByRole('button', { name: 'Unpair this device' }).click()
-  await app.getByRole('dialog').getByRole('button', { name: 'Unpair' }).click()
+test('signing out this browser ends its access', async ({ app }) => {
+  await (await account(app)).getByRole('button', { name: 'Sign out this device' }).click()
+  await app.getByRole('dialog', { name: 'Sign out?' }).getByRole('button', { name: 'Sign out', exact: true }).click()
   await expect(app).toHaveURL('/pair')
   await app.goto('/settings')
+  await expect(app).toHaveURL('/pair')
+})
+
+test('the Account menu names this device and signs it out, after asking', async ({ app }) => {
+  const button = app.getByRole('button', { name: 'Account' }), asked = app.getByRole('dialog', { name: 'Sign out?' }), leave = async () => { await button.click(); await app.getByRole('menuitem', { name: 'Sign out' }).click() }
+  await expect(button).toContainText('Test browser')
+  await leave()
+  await asked.getByRole('button', { name: 'Cancel' }).click()
+  await expect(asked).toHaveCount(0)
+  await leave()
+  await asked.getByRole('button', { name: 'Sign out', exact: true }).click()
   await expect(app).toHaveURL('/pair')
 })
 

@@ -8,16 +8,16 @@ import { Bubble, Moment, needsMoment, runOf, Thinking, type Line } from '../../p
 import { ChatFrame } from '../../parts/ChatFrame.tsx'
 import { Composer } from '../../parts/Composer.tsx'
 import { DecisionCard } from '../../parts/Decision.tsx'
+import { DetailSection } from '../../parts/Details.tsx'
 import { Pane } from '../../parts/pane.tsx'
-import { agentAt, goalAt, groupAt } from '../../parts/places.ts'
+import { chatAt, draftAt, groupAt } from '../../parts/places.ts'
 import { useBottom } from '../../parts/useBottom.ts'
 import { WorkforceNotice } from '../../parts/Workforce.tsx'
 import { Button } from '../../ui/Button.tsx'
 import { ConfirmDialog } from '../../ui/ConfirmDialog.tsx'
 import { Empty, errorText, Failed } from '../../ui/Empty.tsx'
-import { Choices, Field, TextArea } from '../../ui/Field.tsx'
+import { TextArea } from '../../ui/Field.tsx'
 import { FormDialog } from '../../ui/FormDialog.tsx'
-import { Icon } from '../../ui/Icon.tsx'
 import { Loading } from '../../ui/Loading.tsx'
 import { Markdown } from '../../ui/Markdown.tsx'
 import { More } from '../../ui/More.tsx'
@@ -26,6 +26,8 @@ import { Page, Row, Rows } from '../../ui/Page.tsx'
 import { Pages } from '../../ui/Pages.tsx'
 import { Tabs } from '../../ui/Tabs.tsx'
 import { formatShort, Time } from '../../ui/Time.tsx'
+import { GroupForm } from './GroupForm.tsx'
+import details from '../../parts/Details.module.css'
 import parts from '../../parts/parts.module.css'
 import css from './Groups.module.css'
 
@@ -38,28 +40,8 @@ export function GroupsPage() {
       <Pages list={groups} items={p => p.groups} more="Show more" empty={<Empty title="No groups yet">In a group several agents discuss a question. They have no tools there and cannot start work.</Empty>}>
         {all => <Rows label="Groups">{all.map(g => <li key={g.id} className={css.group}><GroupAvatar ids={g.agentIds} size={36} /><div><Row><strong><Link to={groupAt(g.id)}>{g.name}</Link></strong><span className="quiet"><Time at={g.updatedAt} /></span></Row><p className="quiet">{g.agentIds.map(name).join(', ')}</p></div></li>)}</Rows>}
       </Pages>
-      {creating && <Settings onClose={() => create(false)} />}
+      {creating && <GroupForm onClose={() => create(false)} />}
     </Page>
-  )
-}
-
-/** Create or change. Only Main Hermes and the specialists can take part. */
-function Settings({ group, onClose }: { group?: GroupState; onClose: () => void }) {
-  const go = useNavigate(), team = useAgents().data?.filter(a => a.role !== null && (a.enabled || group?.agentIds.includes(a.id))) ?? []
-  const [name, setName] = useState(group?.name ?? ''), [purpose, setPurpose] = useState(group?.purpose ?? ''), [members, setMembers] = useState<string[]>(group?.agentIds ?? [])
-  const save = useAction(async (g: { name: string; purpose: string; agentIds: string[] }, requestId) => {
-    if (!group) return void go(groupAt((await api.createGroup({ requestId, ...g })).id))
-    const same = g.agentIds.length === group.agentIds.length && g.agentIds.every(a => group.agentIds.includes(a))
-    await api.updateGroup(group.id, { requestId, ...(g.name !== group.name && { name: g.name }), ...(g.purpose !== group.purpose && { purpose: g.purpose }), ...(!same && { agentIds: g.agentIds }) })
-  }, keys.groups)
-  return (
-    <FormDialog title={group ? 'Group settings' : 'New group'} action={group ? 'Save' : 'Create group'} busy={save.isPending} disabled={!name.trim() || members.length < 2} error={save.error} onClose={onClose}
-      onSubmit={() => save.mutate({ name: name.trim(), purpose: purpose.trim(), agentIds: members }, { onSuccess: onClose })}>
-      <Field label="Name" maxLength={80} value={name} onChange={e => setName(e.target.value)} />
-      <TextArea label="Purpose" rows={3} maxLength={1000} value={purpose} onChange={e => setPurpose(e.target.value)} hint="Every member reads this." />
-      {team.length < 2 ? <p className="quiet">There are no specialists in this Hermes yet, so there is nobody to put into a group.</p> : <Choices label="Members, at least two" options={team.map(a => ({ value: a.id, name: a.name, about: a.role ?? undefined }))} chosen={members} onChange={setMembers} />}
-      {!members.includes('default') && members.length > 1 && <p className="quiet">Without Main Hermes nobody leads: everyone answers each message.</p>}
-    </FormDialog>
   )
 }
 
@@ -67,30 +49,28 @@ export function GroupPage() {
   const id = useParams().id!, disband = useAction((_: null, requestId) => api.disbandGroup(id, { requestId }), keys.groups), there = !disband.isPending && !disband.isSuccess
   const group = useGroup(id, there), g = group.data, name = useAgentName(), [params, set] = useSearchParams(), [open, setOpen] = useState<'settings' | 'disband' | null>(null), go = useNavigate()
   const stop = useAction((_: null) => api.groupAction(id, 'stop'), keys.groups)
-  if (!g) return <Page title="Group">{group.error ? <><Failed error={group.error} onRetry={() => void group.refetch()} /><p><Link to="/groups">All groups</Link></p></> : <Loading />}</Page>
+  if (!g) return <Page title="Group">{group.error ? <><Failed error={group.error} onRetry={() => void group.refetch()} /><p><Link to="/">Back to the Bots</Link></p></> : <Loading />}</Page>
   const topicId = params.get('topic') ?? g.topics[0]?.id ?? 'new', show = (topic: string) => set({ topic }, { replace: true }), close = () => { setOpen(null); disband.reset() }
   const frame = { group: g, title: g.name, there, stop: g.working ? { busy: stop.isPending, onStop: () => stop.mutate(null) } : undefined, onNew: () => show('new') }
   const more = (
     <>
-      <Pane label="Group details">
-        <div className={parts.face}><GroupAvatar ids={g.agentIds} size={72} /><strong>{g.name}</strong>{g.purpose && <p className="quiet">{g.purpose}</p>}</div>
-        <div className={parts.acts}><Button onClick={() => setOpen('settings')}>Settings</Button><Button kind="danger" onClick={() => setOpen('disband')}>Disband</Button></div>
-        <h2>Members</h2>
-        <ul className={parts.items}>{g.agentIds.map(a => <li key={a}><Link to={agentAt(a)}><Avatar id={a} size={22} mood={g.activeAgentIds.includes(a) ? 'working' : 'idle'} /><span className={parts.words}><span>{name(a)}</span>{a === g.leadAgentId && <span className="quiet">Chooses who speaks in a new topic</span>}</span></Link></li>)}</ul>
-        <h2>Topics</h2>
-        <ul className={parts.items} aria-label="Topics">
-          <li><Link to="?topic=new" replace aria-current={topicId === 'new' ? 'true' : undefined}><Icon name="plus" />New topic</Link></li>
-          {g.topics.map(t => <li key={t.id}><Link to={`?topic=${encodeURIComponent(t.id)}`} replace aria-current={t.id === topicId ? 'true' : undefined}><Icon name="chat" /><span className={parts.words}><span>{t.title || 'Untitled'}</span><span className="quiet">{formatShort(t.createdAt)}</span></span></Link></li>)}
-        </ul>
+      <Pane label="Conversation details" manage={[{ name: 'Group settings', icon: 'gear', onChoose: () => setOpen('settings') }, { name: 'Disband group', icon: 'leave', danger: true, apart: true, onChoose: () => setOpen('disband') }]}>
+        <div className={details.face}><GroupAvatar ids={g.agentIds} size={64} /><strong>{g.name}</strong></div>
+        <div className={details.sections} style={{ paddingTop: 24 }}>
+          {g.purpose && <DetailSection title="About"><div className={details.card}><p>{g.purpose}</p></div></DetailSection>}
+          <DetailSection title="Members"><ul className={details.card}>{g.agentIds.map(a => <li key={a}><Link to={draftAt(a)}><Avatar id={a} size={24} mood={g.activeAgentIds.includes(a) ? 'working' : 'idle'} /><span className={details.words}><span>{name(a)}</span>{a === g.leadAgentId && <span>Chooses who speaks in a new topic</span>}</span></Link></li>)}</ul></DetailSection>
+          <DetailSection title="Chats" action={<button type="button" onClick={() => show('new')}>New chat</button>}>{g.topics.length ? <ul className={details.card} aria-label="Topics">{g.topics.map(t => <li key={t.id}><Link to={`?topic=${encodeURIComponent(t.id)}`} replace aria-current={t.id === topicId ? 'true' : undefined}><span className={details.words}><span>{t.title || 'Untitled'}</span><span>{formatShort(t.createdAt)}</span></span></Link></li>)}</ul> : <div className={details.card}><p className="quiet">No chats yet</p></div>}</DetailSection>
+        </div>
       </Pane>
       {stop.error && <Notice kind="error">{errorText(stop.error)}</Notice>}
-      {open === 'settings' && <Settings group={g} onClose={close} />}
-      {open === 'disband' && <ConfirmDialog title={`Disband ${g.name}?`} action="Disband" busy={disband.isPending} error={disband.error ? errorText(disband.error) : undefined} onClose={close} onConfirm={() => disband.mutate(null, { onSuccess: () => void go('/groups') })}>The discussion ends and cannot be continued. The agents stay.</ConfirmDialog>}
+      {open === 'settings' && <GroupForm group={g} onClose={close} />}
+      {open === 'disband' && <ConfirmDialog title={`Disband ${g.name}?`} action="Disband" busy={disband.isPending} error={disband.error ? errorText(disband.error) : undefined} onClose={close} onConfirm={() => disband.mutate(null, { onSuccess: () => void go('/') })}>The discussion ends and cannot be continued. The agents stay.</ConfirmDialog>}
     </>
   )
   return topicId === 'new' ? (
     <Frame {...frame} dock={<Composer key="new" ready label="Open a topic" action="Start discussion" onSend={async ({ text }, requestId) => show((await api.sendToGroup(id, { requestId, text })).topicId)} />}>
       <div className={parts.hello}><GroupAvatar ids={g.agentIds} size={80} /><strong>{g.name}</strong><p className="quiet">Ask a question to open a topic. {g.leadAgentId ? `${name(g.leadAgentId)} chooses who speaks.` : 'Everyone answers.'} They only talk here: no tools and no tasks.</p></div>
+      {g.decisions.map(d => <DecisionCard key={d.id} decision={d} here />)}
       {more}
     </Frame>
   ) : <Topic key={topicId} {...frame} topicId={topicId}>{more}</Topic>
@@ -98,7 +78,7 @@ export function GroupPage() {
 
 interface FrameProps { group: GroupState; title: string; there: boolean; stop: { busy: boolean; onStop: () => void } | undefined; onNew: () => void; children: ReactNode }
 const Frame = ({ group: g, title, dock, children }: FrameProps & { dock: ReactNode }) => (
-  <ChatFrame title={title} face={<GroupAvatar ids={g.agentIds} size={20} />} details="Group details" dock={dock}><WorkforceNotice />{children}</ChatFrame>
+  <ChatFrame name={title} face={<GroupAvatar ids={g.agentIds} size={24} />} dock={dock}><WorkforceNotice />{children}</ChatFrame>
 )
 
 function Topic({ topicId, children, ...frame }: FrameProps & { topicId: string }) {
@@ -152,7 +132,7 @@ function Said({ message: m, before, after }: { message: GroupMessage; before: Gr
 function FromDiscussion({ groupId, suggested, onClose }: { groupId: string; suggested: string; onClose: () => void }) {
   const [text, setText] = useState(suggested), go = useNavigate(), create = useAction((goal: string, requestId) => api.createGoal({ requestId, text: goal, groupId }), keys.goals, keys.tasks)
   return (
-    <FormDialog title="Make a plan from this discussion" action="Send to Main Hermes" busy={create.isPending} disabled={!text.trim()} error={create.error} onClose={onClose} onSubmit={() => create.mutate(text.trim(), { onSuccess: goal => void go(goalAt(goal.id)) })}>
+    <FormDialog title="Make a plan from this discussion" action="Send to Main Hermes" busy={create.isPending} disabled={!text.trim()} error={create.error} onClose={onClose} onSubmit={() => create.mutate(text.trim(), { onSuccess: goal => void go(chatAt(goal.agentId, goal.id)) })}>
       <Notice kind="warning">Agents wrote this text. Read it and change it until it says what you want.</Notice>
       <TextArea label="Goal" rows={10} value={text} onChange={e => setText(e.target.value)} hint="Main Hermes turns it into tasks. Nothing starts before you approve them." />
     </FormDialog>

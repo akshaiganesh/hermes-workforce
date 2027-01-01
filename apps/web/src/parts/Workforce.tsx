@@ -1,6 +1,5 @@
 /** May the workforce work? Everything here repeats what the backend verified; the backend decides again for every action. */
 import { useState, type ReactNode } from 'react'
-import { Link } from 'react-router'
 import type { SecurityState } from '@workforce/protocol'
 import { api } from '../api/client.ts'
 import { keys, useAction, useSecurity } from '../api/queries.ts'
@@ -24,7 +23,7 @@ export function WorkforceNotice() {
   const { data } = useSecurity()
   if (!data || data.healthy || data.installed) return null
   const { name, why } = describeSecurity(data)
-  return <Notice kind="warning"><strong>{name}.</strong> {why} <Link to="/security">Security</Link></Notice>
+  return <Notice kind="warning"><strong>{name}.</strong> {why}</Notice>
 }
 
 export function StopWorkforce() {

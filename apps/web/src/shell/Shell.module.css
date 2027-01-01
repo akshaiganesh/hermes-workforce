@@ -2,70 +2,62 @@
 .column { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .stage { position: relative; flex: 1; min-height: 0; display: flex; }
 .view { position: relative; flex: 1; min-width: 0; }
-.main { height: 100%; overflow-y: auto; outline-offset: -2px; scroll-padding: 52px 0 80px; }
-.main:focus { outline: 0; }
-.main:focus-visible { outline: 2px solid color-mix(in srgb, var(--focus) 45%, transparent); }
+/* It takes the focus after every change of page, so a ring around it would say nothing. */
+.main { height: 100%; overflow-y: auto; scrollbar-gutter: stable both-edges; outline: 0 !important; scroll-padding: 60px 0 80px; }
 .details { flex: none; }
 
-/* The way to a new agent stands where a desktop chat app has its one action. */
-.top { position: absolute; top: 0; right: 12px; z-index: 3; display: flex; align-items: center; height: 44px; padding-top: 1px; }
-.top a { background: var(--background); }
-.top a:hover:not(:disabled) { background: color-mix(in srgb, var(--text) 5%, var(--background)); }
+/* ---- Above the page ---- */
+.top { position: absolute; top: 12px; right: 12px; z-index: 3; }
+.share { height: 36px; padding: 0 17.5px; border: 0; border-radius: 999px; background: var(--raised); box-shadow: var(--shadow-control); color: var(--text); font-size: 14px; line-height: 20px; cursor: pointer; transition: background var(--normal) var(--ease); }
+.share:hover, .share[aria-expanded='true'] { background: var(--raised-hover); }
+.back { position: absolute; top: 12px; left: 12px; z-index: 3; }
+.view > .back { display: none; }
 
 /* ---- Sidebar ---- */
-.sidebar { flex: none; display: flex; flex-direction: column; width: var(--sidebar); border-right: 1px solid var(--line-strong); background: var(--chrome); transition: width 200ms var(--ease); }
-.tools { flex: none; display: flex; align-items: center; gap: 8px; height: 62px; padding: 0 10px 6px 20px; }
-.brand { flex: 1; font-size: var(--small); font-weight: 500; letter-spacing: -0.005em; }
-.tool { display: grid; place-items: center; width: 36px; height: 36px; padding: 0; border: 0; border-radius: 50%; background: var(--background); color: var(--text); box-shadow: var(--shadow-control); cursor: pointer; transition: background var(--normal) var(--ease), transform var(--fast) var(--ease); }
-.tool:hover, .tool[aria-expanded='true'] { background: color-mix(in srgb, var(--text) 5%, var(--background)); }
-.tool:active { transform: scale(0.95); }
-.people { flex: 1; min-height: 0; overflow-y: auto; }
+.sidebar { position: relative; --behind: var(--chrome); flex: none; display: flex; flex-direction: column; border-right: 1px solid var(--raised); background: var(--chrome); }
+.tools { flex: none; display: flex; justify-content: flex-end; gap: 10px; height: 60px; padding: 12px 12px 12px 16px; }
+.tool { display: grid; place-items: center; width: 36px; height: 36px; padding: 0; border: 0; border-radius: 50%; background: var(--raised); color: var(--icon-strong); box-shadow: var(--shadow-control); cursor: pointer; transition: background var(--normal) var(--ease); }
+.tool:hover, .tool[aria-expanded='true'] { background: var(--raised-hover); }
+.people { flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: none; }
 
-.nav { position: relative; flex: none; padding: 8px 12px 10px; }
-.nav ul { list-style: none; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 2px 4px; margin: 0; padding: 0; }
-.nav a { position: relative; letter-spacing: 0; display: flex; align-items: center; gap: 8px; min-width: 0; height: 34px; padding: 0 8px 0 3px; border-radius: 10px; color: var(--text); font-size: var(--small); line-height: 18px; text-decoration: none; transition: background var(--normal) var(--ease); }
-.nav a:hover { background: var(--hover); }
-.nav a[aria-current] { background: var(--selected); }
-.nav a:focus-visible { outline-offset: -2px; }
-.sign { display: grid; place-items: center; flex: none; width: 28px; height: 28px; border-radius: 50%; background: var(--background); box-shadow: var(--shadow-control); }
+.foot { position: relative; flex: none; display: flex; justify-content: space-between; align-items: center; height: 52px; padding: 0 20px 16px; }
+.account { display: flex; align-items: center; gap: 8px; min-width: 0; max-width: calc(100% - 48px); height: 36px; padding: 0 12px 0 0; border: 0; border-radius: 999px; background: none; color: var(--text); font-size: 14px; line-height: 20px; font-weight: 500; cursor: pointer; transition: background var(--normal) var(--ease); }
+.account:hover, .account[aria-expanded='true'] { background: var(--hover); }
+.initials { flex: none; display: grid; place-items: center; width: 36px; height: 36px; border-radius: 50%; background: var(--quiet); color: var(--text-quiet); font-size: 14px; line-height: 14px; }
 .word { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.count { position: absolute; top: -2px; left: 32px; transform: translateX(-100%); min-width: 18px; padding: 0 4px; border: 1.5px solid var(--chrome); box-sizing: border-box; border-radius: 10px; background: var(--warning); color: #fff; font-size: 10px; line-height: 14px; font-weight: 600; text-align: center; }
-.nav .foot { margin-top: 6px; }
-.connection { position: absolute; right: 20px; bottom: 18px; display: flex; align-items: center; gap: 6px; margin: 0; font-size: var(--tiny); line-height: 18px; color: var(--text-quiet); }
-.connection::before { content: ''; width: 7px; height: 7px; border-radius: 50%; background: var(--warning); }
-.connection[data-good='true']::before { background: var(--good); }
-.small { display: none; }
-.moreLink { display: flex; align-items: center; gap: 10px; }
+/* Its words slide out to the left, over the name. */
+.connect { position: absolute; top: 0; right: 20px; display: flex; align-items: center; justify-content: flex-end; height: 36px; padding: 0 8px; border: 0; border-radius: 999px; background: var(--raised); box-shadow: var(--shadow-control); color: var(--icon-strong); font-size: 14px; line-height: 20px; cursor: pointer; transition: background var(--normal) var(--ease); }
+.connect span { max-width: 0; overflow: hidden; white-space: nowrap; color: var(--text); opacity: 0; transition: max-width var(--slow) var(--spring), margin var(--slow) var(--spring), opacity var(--normal) var(--ease); }
+.connect:is(:hover, :focus-visible) { background: var(--raised-hover); }
+.connect:is(:hover, :focus-visible) span { max-width: 110px; margin: 0 6px 0 4px; opacity: 1; }
+
+.grip { position: absolute; top: 0; bottom: 0; right: -1px; z-index: 4; width: 6px; cursor: col-resize; touch-action: none; }
+.grip::after { content: ''; position: absolute; top: 0; bottom: 0; right: 0; width: 1px; transition: background var(--normal) var(--ease), width var(--normal) var(--ease); }
+.grip:is(:hover, :active, :focus-visible)::after { width: 2px; background: var(--focus); }
+.grip:focus { outline: 0; }
 
 .sidebar[data-compact='true'] { width: var(--rail); }
-.sidebar[data-compact='true'] .brand { display: none; }
-.sidebar[data-compact='true'] .tools { flex-direction: column; height: auto; padding: 10px 0 12px; }
-.sidebar[data-compact='true'] .nav ul { grid-template-columns: 34px 34px; justify-content: center; }
-.sidebar[data-compact='true'] .nav a { padding: 0 3px; }
-.sidebar[data-compact='true'] .word { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-.sidebar[data-compact='true'] .connection { right: 21px; bottom: 23px; font-size: 0; }
+.sidebar[data-compact='true'] .tools { flex-direction: column; align-items: center; height: auto; padding: 12px 0; }
+.sidebar[data-compact='true'] .foot { flex-direction: column; gap: 10px; height: auto; padding: 0 0 16px; }
+.sidebar[data-compact='true'] .account { max-width: none; padding: 0; }
+.sidebar[data-compact='true'] :is(.word, .connect span) { display: none; }
+.sidebar[data-compact='true'] .connect { position: static; }
 
 .banner { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); padding: var(--space-2) 20px; background: var(--warning-surface); font-size: var(--small); }
 .skip { position: absolute; top: 8px; left: 8px; z-index: 10; padding: 8px 14px; border-radius: var(--radius-full); background: var(--primary); color: var(--on-primary); font-size: var(--small); font-weight: 500; transform: translateY(-200%); }
 .skip:focus { transform: none; }
 
+/* On a phone there is either the list or one chat. */
 @media (max-width: 640px) {
-  .large { display: none; }
-  .small { display: block; }
-  .shell { flex-direction: column-reverse; }
+  .shell { flex-direction: column; }
   .column { min-height: 0; }
-  .sidebar, .sidebar[data-compact='true'] { width: auto; border: 0; border-top: 1px solid var(--line); transition: none; }
-  .tools, .people, .connection { display: none !important; } /* the banner reports every problem */
-  .nav { padding: 4px 4px calc(4px + env(safe-area-inset-bottom)); }
-  .nav ul, .sidebar[data-compact='true'] .nav ul { display: flex; gap: 0; }
-  .nav li { flex: 1; min-width: 0; }
-  .nav a, .sidebar[data-compact='true'] .nav a { flex-direction: column; justify-content: center; gap: 2px; height: 48px; padding: 0; font-size: 11px; line-height: 14px; color: var(--text-quiet); }
-  .nav a[aria-current] { background: none; color: var(--text); font-weight: 500; }
-  .sign { width: 22px; height: 22px; background: none; box-shadow: none; }
-  .sidebar[data-compact='true'] .word { position: static; width: auto; height: auto; clip-path: none; }
-  .count { top: 0; left: calc(50% + 4px); transform: none; }
-  .top { left: 12px; justify-content: space-between; pointer-events: none; }
-  .top > * { pointer-events: auto; }
-  .top .tool { display: grid; width: 32px; height: 32px; }
+  .sidebar, .sidebar[data-compact='true'] { display: none; }
+  .sidebar[data-here] { flex: 1; min-height: 0; display: flex; width: 100% !important; border: 0; }
+  /* Above the list only what the app has to say about the connection. */
+  .sidebar[data-here] + .column { order: -1; flex: none; }
+  .sidebar[data-here] + .column > .stage { display: none; }
+  .view > .back { display: grid; }
+  .foot { padding-bottom: calc(16px + env(safe-area-inset-bottom)); height: auto; }
+  .grip { display: none; }
   .banner { padding-inline: var(--space-4); }
 }

@@ -32,6 +32,10 @@ test('npm run lab: the whole team with a verified guard, and nothing left after 
     await expect.poll(async () => (await get('/api/security')).healthy, { timeout: 30_000 }).toBe(true)
     expect((await get('/api/agents')).agents.map((a: { id: string }) => a.id).sort()).toEqual(['default', 'qualifier', 'scout', 'writer'])
 
+    // The app opens in the leader's chat, beside everyone else.
+    await page.goto(`http://localhost:${PORT}/`); await expect(page).toHaveURL(/\/chats\/default$/); await expect(page.getByRole('textbox', { name: 'Message Main Hermes' })).toBeVisible()
+    for (const name of ['Main Hermes', 'scout', 'qualifier', 'writer']) await expect(page.getByRole('navigation', { name: 'Bots' }).getByRole('link', { name })).toBeVisible()
+
     // A second code without starting again.
     run.said = ''; run.child.stdin.write('\n')
     await expect.poll(() => run.said).toMatch(/[A-Z0-9]{4}-[A-Z0-9]{4}/)

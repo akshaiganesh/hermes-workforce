@@ -275,18 +275,20 @@ export function draw(strokes: Strokes, pose: Pose, flat: boolean): Drawing {
   const hx = ((ax - bx) + (cx - dx)) / 4, hy = ((ay - by) + (cy - dy)) / 4, length = Math.hypot(hx, hy) || 1, ux = hx / length, uy = hy / length, rx = -uy, ry = ux
   const [nod, turn, lean] = pose.rot as [number, number, number]
   const one = (e: Eye, sign: number) => {
-    let ex = mx + sign * sx + 5 * Math.sin(turn * RAD), ey = my + sign * sy + 4 * Math.sin(nod * RAD), depth = Math.cos(turn * RAD) * Math.cos(nod * RAD), narrow = 1, low = 1
+    let ex = mx + sign * sx + 5 * Math.sin(turn * RAD), ey = my + sign * sy + 4 * Math.sin(nod * RAD), depth = Math.cos(turn * RAD) * Math.cos(nod * RAD), narrow = 1, low = 1, thick = 1
     if (!flat) {
       // On a round body each eye sits on a ball. Turning the head carries it across the ball, and behind it.
       const down0 = Math.asin(clamp((ey - 20 - 4 * Math.sin(nod * RAD)) / RADIUS, -1, 1)), side0 = Math.asin(clamp((mx + sign * sx - 20) / (RADIUS * Math.cos(down0)), -1, 1)), down = down0 + nod * RAD, side = side0 + turn * RAD
       ex = 20 + RADIUS * Math.sin(side) * Math.cos(down); ey = 20 + RADIUS * Math.sin(down); depth = Math.cos(side) * Math.cos(down)
+      // On a ball the eye near the edge is seen from the side, so it looks thinner.
+      thick = 1.28 * clamp(Math.cos(side), 0.4, 1)
       narrow = clamp(Math.abs(Math.cos(side) / Math.cos(side0)), 0.3, 1.15); low = clamp(Math.abs(Math.cos(down) / Math.cos(down0)), 0.3, 1.15)
     }
     ex -= ux * e.drop * length; ey -= uy * e.drop * length
     const a = e.turn * RAD, px = ux * Math.cos(a) + rx * Math.sin(a), py = uy * Math.cos(a) + ry * Math.sin(a), qx = ux * Math.sin(a) - rx * Math.cos(a), qy = uy * Math.sin(a) - ry * Math.cos(a)
     const half = length * e.half * (1 - 0.92 * pose.lids), bend = 2 * length * e.bend * (1 - pose.lids)
     const point = (along: number, across: number) => `${n(ex + (px * along + qx * across) * narrow)} ${n(ey + (py * along + qy * across) * low)}`
-    return { path: `M${point(half, 0)}Q${point(0, bend)} ${point(-half, 0)}`, seen: n(clamp((depth - 0.12) / 0.25)) }
+    return { path: `M${point(half, 0)}Q${point(0, bend)} ${point(-half, 0)}`, width: n(STROKE * e.width * thick), seen: n(clamp((depth - 0.12) / 0.25)) }
   }
   const left = one(pose.eyes[0], -1), right = one(pose.eyes[1], 1)
   const shrink = 1 - 0.45 * pose.sign, [wide, tall] = pose.squash as [number, number], ground = pose.foot ? 37 : 20
@@ -298,5 +300,5 @@ export function draw(strokes: Strokes, pose: Pose, flat: boolean): Drawing {
     const phase = (pose.clock / 1.4 + 0.12) % 1, away = Math.abs(phase - i / 3), near = Math.exp(-(Math.min(away, 1 - away) ** 2) / 0.045)
     return { x: n(20 + (i - 1) * 15 * pose.sign), y: n(20 - 1.8 * near), r: n(5.3 * (0.84 + 0.22 * near) * pose.sign), o: n((0.5 + 0.5 * near) * pose.sign) }
   }) : []
-  return { body, fade: n(1 - pose.sign), eyes: [left.path, right.path], widths: [n(STROKE * pose.eyes[0].width), n(STROKE * pose.eyes[1].width)], seen: [left.seen, right.seen], dots }
+  return { body, fade: n(1 - pose.sign), eyes: [left.path, right.path], widths: [left.width, right.width], seen: [left.seen, right.seen], dots }
 }

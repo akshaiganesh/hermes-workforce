@@ -43,9 +43,9 @@ test('opening the app stores nothing; a choice is stored and used at the next st
 })
 test('damaged, strange or blocked storage only costs the look', async () => {
   for (const text of ['{', 'null', '{"theme":"url(x)","pinned":"scout","hidden":[1,"writer"]}']) expect((await started(text)).style.colorScheme).toBe('')
-  const strange = await started('{"theme":"x","pinned":"scout","hidden":[1,"writer"]}'); strange.setPrefs({ compact: true }); expect(strange.saved()).toEqual({ theme: 'system', compact: true, pinned: null, hidden: ['writer'] })
+  const strange = await started('{"theme":"x","pinned":"scout","hidden":[1,"writer"]}'); strange.setPrefs({ compact: true }); expect(strange.saved()).toEqual({ theme: 'system', compact: true, pinned: null, hidden: ['writer'], width: 280, spelling: true, ctrlSends: false })
   const none = await started(null, true); none.setPrefs({ theme: 'light' }); expect(none.style.colorScheme).toBe('light')
 })
 test('unpairing forgets which agents were pinned or hidden, and keeps the theme', async () => {
-  const app = await started('{"theme":"dark","pinned":["scout"],"hidden":["writer"]}'); app.forgetPlaces(); expect(app.saved()).toEqual({ theme: 'dark', compact: false, pinned: null, hidden: [] })
+  const app = await started('{"theme":"dark","pinned":["scout"],"hidden":["writer"]}'); app.forgetPlaces(); expect(app.saved()).toEqual({ theme: 'dark', compact: false, pinned: null, hidden: [], width: 280, spelling: true, ctrlSends: false })
 })
