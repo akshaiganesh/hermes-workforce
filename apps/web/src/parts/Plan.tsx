@@ -7,6 +7,7 @@ import { errorText } from '../ui/Empty.tsx'
 import { Exact } from '../ui/Exact.tsx'
 import { Notice } from '../ui/Notice.tsx'
 import { Card } from '../ui/Page.tsx'
+import css from './parts.module.css'
 
 export function PlanCard({ goal, plan }: { goal: Goal; plan: Plan }) {
   const name = useAgentName(), title = (id: string) => plan.tasks.find(t => t.id === id)?.title ?? 'an earlier task'
@@ -14,6 +15,7 @@ export function PlanCard({ goal, plan }: { goal: Goal; plan: Plan }) {
   const approve = useAction((digest: string) => api.approvePlan(goal.id, digest), keys.goals, keys.tasks)
   return (
     <Card label="Plan waiting for your approval">
+      <p className={css.label}>Needs your OK</p>
       <h2>{plan.tasks.length === 1 ? 'Main Hermes planned 1 task' : `Main Hermes planned ${plan.tasks.length} tasks`}</h2>
       <p>Nothing starts before you approve. Read the texts: specialists see exactly this, and the scout may use words from it in web searches.</p>
       <ol>

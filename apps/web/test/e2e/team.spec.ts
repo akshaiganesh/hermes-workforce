@@ -100,7 +100,7 @@ test('a group: Main Hermes leads, the others disagree, its conclusion becomes a 
   await app.getByRole('textbox', { name: 'Open a topic' }).fill('Which clinics first?'); await button(app, 'Start discussion').click(); await expect(messages(app)).toContainText('footer shows an old year', { timeout: 30_000 }); await expect(messages(app)).toContainText('I disagree a little', { timeout: 30_000 })
   await button(app, 'Ask Main Hermes to conclude').click(); await expect(messages(app)).toContainText('Small clinics first', { timeout: 30_000 }); await button(app, 'Make a plan from this').click(); await expect(app.getByRole('dialog').getByLabel('Goal')).toHaveValue(/^Find dental clinics/); await button(app, 'Send to Main Hermes').click()
   await expect(app.getByRole('heading', { name: 'Main Hermes planned 3 tasks' })).toBeVisible({ timeout: 30_000 }); await expect(main(app)).toContainText('contains a group discussion'); await expect(main(app)).toContainText('0 of 3 tasks done')
-  await app.getByRole('link', { name: 'group discussion' }).click(); await button(app, 'Disband').click(); await app.getByRole('dialog').getByRole('button', { name: 'Disband' }).click(); await expect(app).toHaveURL(/\/groups$/); await expect(main(app)).not.toContainText('Planning')
+  await app.getByRole('link', { name: 'group discussion' }).click(); await button(app, 'Group details').click(); await button(app, 'Disband').click(); await app.getByRole('dialog').getByRole('button', { name: 'Disband' }).click(); await expect(app).toHaveURL(/\/groups$/); await expect(main(app)).not.toContainText('Planning')
 })
 
 test.describe('refusals and failures', () => {

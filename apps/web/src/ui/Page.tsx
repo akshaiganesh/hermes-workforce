@@ -1,11 +1,12 @@
 import type { ReactNode } from 'react'
 import css from './ui.module.css'
 
-export function Page({ title, actions, children }: { title: string; actions?: ReactNode; children: ReactNode }) {
-  return <><title>{`${title} – Workforce`}</title><div className={css.head}><h1>{title}</h1>{actions && <div className={css.row}>{actions}</div>}</div>{children}</>
+/** `wide` is for a board. Everything else is easier to read in one narrow column. */
+export function Page({ title, actions, wide, children }: { title: string; actions?: ReactNode; wide?: boolean; children: ReactNode }) {
+  return <div className={`${css.page} ${wide ? css.widePage : ''}`}><title>{`${title} – Workforce`}</title><div className={css.head}><h1>{title}</h1>{actions && <div className={css.row}>{actions}</div>}</div>{children}</div>
 }
 export const Section = ({ title, actions, children }: { title: ReactNode; actions?: ReactNode; children: ReactNode }) =>
-  <section><div className={css.head}><h2>{title}</h2>{actions && <div className={css.row}>{actions}</div>}</div>{children}</section>
+  <section className={css.section}><div className={css.head}><h2>{title}</h2>{actions && <div className={css.row}>{actions}</div>}</div>{children}</section>
 
 /** Things side by side that wrap on a narrow screen. */
 export const Row = ({ children }: { children: ReactNode }) => <div className={css.row}>{children}</div>

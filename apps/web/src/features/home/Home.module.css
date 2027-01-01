@@ -1,0 +1,5 @@
+.home { display: flex; flex-direction: column; min-height: 100%; }
+.home > :first-child { flex: 1; width: 100%; }
+.dock { width: 100%; max-width: 768px; margin: 0 auto; }
+.agent { display: flex; align-items: center; gap: 10px; }
+.agent > div { flex: 1; justify-content: space-between; }

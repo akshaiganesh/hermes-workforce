@@ -3,7 +3,7 @@ import { EditAgentPage, NewAgentPage } from './features/agents/AgentForm.tsx'
 import { AgentPage, AgentsPage } from './features/agents/pages.tsx'
 import { ApprovalsPage } from './features/approvals/pages.tsx'
 import { ActivityPage } from './features/activity/pages.tsx'
-import { ChatPage, ChatsPage } from './features/conversations/pages.tsx'
+import { ChatPage, ChatsPage, DraftPage } from './features/conversations/pages.tsx'
 import { GoalPage, GoalsPage } from './features/goals/pages.tsx'
 import { GroupPage, GroupsPage } from './features/groups/pages.tsx'
 import { HomePage } from './features/home/pages.tsx'
@@ -25,6 +25,7 @@ export const router = createBrowserRouter([
     children: [{ ErrorBoundary: PageError, children: [
       { path: '/', Component: HomePage },
       { path: '/chats', Component: ChatsPage },
+      { path: '/chats/:agentId', Component: DraftPage },
       { path: '/chats/:agentId/:id', Component: ChatPage },
       { path: '/groups', Component: GroupsPage },
       { path: '/groups/:id', Component: GroupPage },

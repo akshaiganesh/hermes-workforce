@@ -4,6 +4,7 @@ import type { Agent, AgentSetup } from '@workforce/protocol'
 import { api } from '../../api/client.ts'
 import { keys, useAction, useActivity, useAgents, useChats, useMemoryPlaces, useSetup, useTasks } from '../../api/queries.ts'
 import { AgentBadge, TaskBadge } from '../../parts/Badges.tsx'
+import { Avatar, moodOf } from '../../parts/Avatar.tsx'
 import { agentAt, chatAt, memoryAt, placeOf, taskAt } from '../../parts/places.ts'
 import { Timeline } from '../../parts/Timeline.tsx'
 import { Button, LinkButton } from '../../ui/Button.tsx'
@@ -14,6 +15,7 @@ import { Loading } from '../../ui/Loading.tsx'
 import { Notice } from '../../ui/Notice.tsx'
 import { Facts, Page, Row, Rows, Section } from '../../ui/Page.tsx'
 import { Time } from '../../ui/Time.tsx'
+import css from './Agents.module.css'
 
 /** What it does now, with a way there. The reason says why it cannot do more. */
 function Now({ agent: a }: { agent: Agent }) {
@@ -29,11 +31,11 @@ export function AgentsPage() {
       {agents.isPending ? <Loading /> : !agents.data ? <Failed error={agents.error} onRetry={() => void agents.refetch()} /> : agents.data.length === 0 ? <Empty title="No agents">Hermes does not report any.</Empty> : (
         <Rows label="Agents">
           {agents.data.map(a => (
-            <li key={a.id}>
-              <Row><strong><Link to={agentAt(a.id)}>{a.name}</Link></strong><AgentBadge status={a.status} />{a.lastActiveAt !== null && <span className="quiet">Last active <Time at={a.lastActiveAt} /></span>}</Row>
+            <li key={a.id} className={css.agent}><Avatar id={a.id} size={40} mood={moodOf(a.status)} /><div>
+              <Row><strong><Link className="named" to={agentAt(a.id)}>{a.name}</Link></strong><AgentBadge status={a.status} />{a.lastActiveAt !== null && <span className="quiet">Last active <Time at={a.lastActiveAt} /></span>}</Row>
               {a.role && <p>{a.role}</p>}
               <p className="quiet"><Now agent={a} /></p>
-            </li>
+            </div></li>
           ))}
         </Rows>
       )}
@@ -48,6 +50,7 @@ export function AgentPage() {
   if (!a) return <Page title="Agent not found"><p>Hermes has no agent with this name. <Link to="/agents">All agents</Link></p></Page>
   return (
     <Page title={a.name} actions={a.enabled && <NewChat agentId={a.id} />}>
+      <div className={css.face}><Avatar id={a.id} size={88} mood={moodOf(a.status)} /></div>
       <Facts facts={[['Status', <><AgentBadge status={a.status} /> <span className="quiet"><Now agent={a} /></span></>], ['Role', a.role], ['About', a.description !== a.role && a.description], ['Kind', KIND[a.kind]], ['Model', a.model], ['Last active', a.lastActiveAt !== null && <Time at={a.lastActiveAt} />], ['Memory', <Remembers owner={a.id} />]]} />
       <Setup id={a.id} />
       <Chats agentId={a.id} />

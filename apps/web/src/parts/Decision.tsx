@@ -13,6 +13,7 @@ import { Notice } from '../ui/Notice.tsx'
 import { Card, Row } from '../ui/Page.tsx'
 import { Time } from '../ui/Time.tsx'
 import { placeOf } from './places.ts'
+import css from './parts.module.css'
 
 export const ENDS: Record<DecisionState, { name: string; kind: 'good' | 'bad' | 'neutral' | 'attention' }> = {
   pending: { name: 'Waiting', kind: 'attention' }, approved: { name: 'Approved', kind: 'good' }, denied: { name: 'Denied', kind: 'neutral' }, answered: { name: 'Answered', kind: 'good' },
@@ -42,10 +43,10 @@ export function DecisionCard({ decision: d, here }: { decision: Decision; here?:
   const over = left === 0, busy = act.isPending || act.isSuccess
   return (
     <Card label={d.kind === 'question' ? `Question from ${name(d.agentId)}` : `Approval for ${name(d.agentId)}`}>
+      <p className={css.label}>{d.kind === 'question' ? 'Needs your answer' : 'Needs your OK'}{left !== null && ` · ${over ? 'Expired' : `${clock(left)} left`}`}</p>
       <Row>
         <strong>{d.kind === 'question' ? `${name(d.agentId)} asks` : `${name(d.agentId)} wants to do this`}</strong>
         {!here && place && <Link to={place.to}>{place.name}</Link>}
-        {left !== null && <span className="quiet">{over ? 'Expired' : `${clock(left)} left`}</span>}
       </Row>
       <Asked decision={d} />
       {act.error && <Notice kind="error">{errorText(act.error)}</Notice>}

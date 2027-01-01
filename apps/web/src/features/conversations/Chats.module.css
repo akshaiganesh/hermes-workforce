@@ -1,0 +1,6 @@
+.chat { display: flex; align-items: center; gap: 12px; }
+.chat > div { flex: 1; min-width: 0; }
+.chat p.preview { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* On a phone there is no sidebar, so the agents are at the top of this page. */
+.people { display: none; margin: 0 -16px var(--space-4); }
+@media (max-width: 640px) { .people { display: block; } }

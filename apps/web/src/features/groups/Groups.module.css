@@ -1,0 +1,5 @@
+.chips { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; margin-bottom: 10px; }
+.chips button { background: var(--background); }
+.notice { margin: 0; font-size: var(--tiny); line-height: 16px; }
+.group { display: flex; align-items: center; gap: 12px; }
+.group > div { flex: 1; min-width: 0; }

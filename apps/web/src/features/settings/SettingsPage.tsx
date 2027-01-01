@@ -2,6 +2,7 @@ import { useState } from 'react'
 import type { Device } from '@workforce/protocol'
 import { useDevices, useMe, useRemoveDevice } from '../../api/queries.ts'
 import { useLive } from '../../live/LiveProvider.tsx'
+import { setPrefs, usePrefs, type Prefs } from '../../parts/prefs.ts'
 import { Button } from '../../ui/Button.tsx'
 import { ConfirmDialog } from '../../ui/ConfirmDialog.tsx'
 import { Loading } from '../../ui/Loading.tsx'
@@ -9,7 +10,22 @@ import { Notice } from '../../ui/Notice.tsx'
 import { Page } from '../../ui/Page.tsx'
 import css from './SettingsPage.module.css'
 
-export const SettingsPage = () => <Page title="Settings"><Connection /><Devices /></Page>
+export const SettingsPage = () => <Page title="Settings"><Look /><Connection /><Devices /></Page>
+
+const THEMES: { value: Prefs['theme']; name: string }[] = [{ value: 'system', name: 'Follow system' }, { value: 'light', name: 'Light' }, { value: 'dark', name: 'Dark' }]
+/** Kept in this browser only. */
+function Look() {
+  const { theme, compact } = usePrefs()
+  return (
+    <section aria-labelledby="look">
+      <h2 id="look">Appearance</h2>
+      <div className={css.sheet}>
+        <div><span id="theme">Theme</span><div role="radiogroup" aria-labelledby="theme" className={css.parts}>{THEMES.map(t => <label key={t.value}><input type="radio" name="theme" checked={theme === t.value} onChange={() => setPrefs({ theme: t.value })} /><span>{t.name}</span></label>)}</div></div>
+        <div><label htmlFor="compact">Small sidebar</label><input id="compact" type="checkbox" role="switch" className={css.switch} checked={compact} onChange={e => setPrefs({ compact: e.target.checked })} /></div>
+      </div>
+    </section>
+  )
+}
 
 function Connection() {
   const { link, hermes } = useLive(), me = useMe()

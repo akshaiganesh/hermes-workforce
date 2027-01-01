@@ -59,6 +59,7 @@ test('chatting works without a workforce, and the chat is found again', async ({
   await app.getByRole('textbox', { name: 'Message Main Hermes' }).fill('Good morning')
   await app.keyboard.press('Enter')
   await expect(app.getByRole('list', { name: 'Messages' }).locator('[data-role=agent]')).toHaveCount(1, { timeout: 30_000 })
+  await app.getByRole('button', { name: 'Chat details' }).click()
   await app.getByRole('button', { name: 'Rename' }).click()
   await app.getByRole('dialog').getByLabel('Name').fill('Morning')
   await app.getByRole('dialog').getByRole('button', { name: 'Save' }).click()
@@ -92,6 +93,20 @@ test('a keyboard user can skip the navigation, and focus is visible', async ({ a
   await app.getByRole('link', { name: 'Tasks' }).focus()
   await app.keyboard.press('Tab')
   expect(await app.evaluate(() => getComputedStyle(document.activeElement!).outlineStyle)).not.toBe('none')
+})
+
+test('menus, search and shortcuts work from the keyboard, and the look survives a reload', async ({ app }) => {
+  await connected(app)
+  const add = app.getByRole('button', { name: 'Add', exact: true }), menu = app.getByRole('menu'), rail = async () => (await app.getByRole('navigation', { name: 'Main' }).boundingBox())!.width
+  await add.focus(); await app.keyboard.press('Enter')
+  await expect(menu.getByRole('menuitem').first()).toBeFocused()
+  await app.keyboard.press('ArrowDown'); await expect(menu.getByRole('menuitem').nth(1)).toBeFocused()
+  await app.keyboard.press('Escape'); await expect(menu).toHaveCount(0); await expect(add).toBeFocused()
+  await app.keyboard.press('Control+k'); await app.keyboard.type('memory'); await app.keyboard.press('Enter')
+  await expect(app.getByRole('heading', { level: 1 })).toHaveText('Memory'); await expect(app.getByRole('dialog')).toHaveCount(0)
+  const wide = await rail(); await app.keyboard.press('Control+b'); await expect.poll(rail).toBeLessThan(wide / 2)
+  await app.goto('/settings'); await app.getByText('Dark', { exact: true }).click(); await app.reload()
+  await expect.poll(rail).toBeLessThan(wide / 2); expect(await app.evaluate(() => document.documentElement.style.colorScheme)).toBe('dark')
 })
 
 test('settings shows the connection as the backend reports it', async ({ app }) => {

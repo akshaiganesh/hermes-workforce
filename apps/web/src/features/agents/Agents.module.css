@@ -1,0 +1,3 @@
+.agent { display: flex; align-items: flex-start; gap: 12px; }
+.agent > div { flex: 1; min-width: 0; }
+.face { display: flex; justify-content: center; margin: 0 0 var(--space-5); }

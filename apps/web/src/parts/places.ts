@@ -1,6 +1,8 @@
 /** Addresses inside the app. Ids come from Hermes and may hold any character. */
 const at = encodeURIComponent
 export const chatAt = (agentId: string, id: string) => `/chats/${at(agentId)}/${at(id)}`
+/** A new chat that is not there yet. */
+export const draftAt = (agentId: string) => `/chats/${at(agentId)}`
 export const groupAt = (id: string) => `/groups/${at(id)}`
 export const taskAt = (id: string) => `/tasks/${at(id)}`
 export const goalAt = (id: string) => `/goals/${at(id)}`

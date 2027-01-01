@@ -2,10 +2,12 @@ import { useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import type { Task } from '@workforce/protocol'
 import { useAgentName, useArchivedTasks, useTasks } from '../../api/queries.ts'
+import { Avatar } from '../../parts/Avatar.tsx'
 import { TaskBadge } from '../../parts/Badges.tsx'
 import { ALWAYS, columnOf, COLUMNS } from '../../parts/board.ts'
 import { taskAt } from '../../parts/places.ts'
 import { WorkforceNotice } from '../../parts/Workforce.tsx'
+import { LinkButton } from '../../ui/Button.tsx'
 import { Empty, Failed } from '../../ui/Empty.tsx'
 import { Loading } from '../../ui/Loading.tsx'
 import { Page, Row, Rows } from '../../ui/Page.tsx'
@@ -19,7 +21,7 @@ export function BoardPage() {
   const tasks = useTasks(), show = useSearchParams()[0].get('show'), archived = useArchivedTasks(show === 'archived'), one = COLUMNS.find(c => c.id === show)
   const list = show === 'archived' ? archived : tasks, name = show === 'archived' ? 'Archived' : one?.name
   return (
-    <Page title={name ? `Tasks: ${name}` : 'Tasks'} actions={<Link to="/tasks/new">New task</Link>}>
+    <Page title={name ? `Tasks: ${name}` : 'Tasks'} actions={<LinkButton kind="primary" to="/tasks/new">New task</LinkButton>} wide={!name}>
       <Tabs label="Kind of work" tabs={[{ to: '/tasks', name: 'Board', current: true }, { to: '/goals', name: 'Goals', current: false }]} />
       <WorkforceNotice />
       {list.isPending ? <Loading /> : !list.data ? <Failed error={list.error} onRetry={() => void list.refetch()} /> : name ? (
@@ -50,7 +52,7 @@ function Cards({ tasks, name: label }: { tasks: Task[]; name: string }) {
     <>
       <Rows label={label}>
         {(all ? tasks : tasks.slice(0, MANY)).map(t => (
-          <li key={t.id}><Link to={taskAt(t.id)}>{t.title}</Link><Row><span className="quiet">{name(t.assigneeId)}</span>{t.state !== columnOf(t) && <TaskBadge state={t.state} />}</Row>{t.blockReason && <p className="quiet">{t.blockReason}</p>}</li>
+          <li key={t.id}><Link to={taskAt(t.id)}>{t.title}</Link><Row>{t.assigneeId && <Avatar id={t.assigneeId} size={18} mood={t.state === 'running' ? 'working' : 'idle'} />}<span className="quiet">{name(t.assigneeId)}</span>{t.state !== columnOf(t) && <TaskBadge state={t.state} />}</Row>{t.blockReason && <p className="quiet">{t.blockReason}</p>}</li>
         ))}
       </Rows>
       {tasks.length > MANY && !all && <button type="button" className={css.all} onClick={() => showAll(true)}>Show all {tasks.length}</button>}

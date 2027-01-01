@@ -1,0 +1,26 @@
+/** One thing that was said, in the shape every chat uses. */
+import type { ReactNode } from 'react'
+import { formatMoment } from '../ui/Time.tsx'
+import { Dots } from './Avatar.tsx'
+import ui from '../ui/ui.module.css'
+import css from './parts.module.css'
+
+export interface Line { side: 'user' | 'agent' | 'other'; who: string | null; at: number | null }
+/** Where a message stands in a run of messages from the same one. */
+export function runOf(now: Line, before: Line | undefined, after: Line | undefined) {
+  const same = (a: Line | undefined) => !!a && a.side === now.side && a.who === now.who
+  return { first: !same(before), last: !same(after) }
+}
+const QUIET_MS = 3_600_000
+/** A time is shown at the start and after a long silence, not at every message. */
+export const needsMoment = (at: number | null, before: number | null | undefined) => at !== null && (before === undefined || before === null || at - before > QUIET_MS || new Date(at).toDateString() !== new Date(before).toDateString())
+export const Moment = ({ at }: { at: number }) => <time className={css.moment} dateTime={new Date(at).toISOString()} title={new Date(at).toLocaleString()}>{formatMoment(at)}</time>
+
+/** The name and the time are read aloud for every message; the side and the colour show them to everyone else. */
+export const Bubble = ({ side, name, at, shown, children }: { side: 'user' | 'agent'; name: string; at?: number | null; /** The name is also visible, where several agents talk. */ shown?: ReactNode; children: ReactNode }) => (
+  <>
+    {shown}
+    <div className={css.bubble} data-side={side} title={at ? new Date(at).toLocaleString() : undefined}><span className="unseen">{name}{at ? `, ${formatMoment(at)}` : ''}: </span>{children}</div>
+  </>
+)
+export const Thinking = ({ id, children }: { id: string; children: ReactNode }) => <p className={css.thinking} role="status"><Dots id={id} /><span className={ui.shimmer}>{children}</span></p>

@@ -1,4 +1,11 @@
-.board { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(220px, 1fr); gap: var(--space-5); overflow-x: auto; }
-.column h2 { margin-top: 0; }
-.all { padding: 0; border: 0; background: none; color: var(--focus); font: inherit; text-decoration: underline; cursor: pointer; }
+.board { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(220px, 1fr); gap: var(--space-3); margin: 0 -4px; padding: 4px 4px var(--space-4); overflow-x: auto; }
+.column { min-width: 0; }
+.column h2 { margin: 0 4px 10px; font-size: var(--small); }
+.column > p { margin: 0 4px; font-size: var(--small); }
+/* On the board each task is a card of its own. */
+.board ul { display: grid; gap: 8px; padding: 0; background: none; box-shadow: none; }
+.board ul > li { padding: 12px 14px; border: 0; border-radius: var(--radius-card); background: var(--raised); box-shadow: var(--shadow-card); }
+.board ul > li > a { display: block; margin-bottom: 6px; font-weight: 500; }
+.board ul > li p { margin-top: 6px; }
+.all { padding: 0 4px; border: 0; background: none; color: var(--focus); font-size: var(--small); cursor: pointer; }
 @media (max-width: 900px) { .board { grid-auto-flow: row; grid-auto-columns: auto; gap: var(--space-4); } }

@@ -12,6 +12,7 @@ import { Notice } from '../ui/Notice.tsx'
 import { Card, Row } from '../ui/Page.tsx'
 import { Time } from '../ui/Time.tsx'
 import { taskAt } from './places.ts'
+import css from './parts.module.css'
 
 const useDecide = () => useAction(({ proposals, accept }: { proposals: MemoryProposal[]; accept: boolean }) => api.decideProposals(proposals, accept), keys.memory)
 const CHANGE = { add: 'New', change: 'Correction', remove: 'Removal' }
@@ -36,6 +37,7 @@ export function SaveCard({ proposal }: { proposal: MemoryProposal }) {
   const decide = useDecide(), problem = decide.error ? errorText(decide.error) : failures(decide.data)
   return (
     <Card label="Save to memory?">
+      <p className={css.label}>Needs your OK</p>
       <h2>Save to memory?</h2>
       <Proposal proposal={proposal} />
       {problem && <Notice kind="error">{problem}</Notice>}
