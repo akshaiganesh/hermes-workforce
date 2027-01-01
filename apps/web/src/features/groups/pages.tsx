@@ -122,7 +122,7 @@ function Topic({ topicId, children, ...frame }: FrameProps & { topicId: string }
           <ol className={parts.messages} aria-label="Messages">{messages.map((m, i) => <Said key={m.id} message={m} before={messages[i - 1]} after={messages[i + 1]} />)}</ol>
         </>
       )}
-      {working && <Thinking id={g.activeAgentIds[0] ?? 'default'}>{g.activeAgentIds.length ? `${g.activeAgentIds.map(name).join(', ')} is speaking` : 'Choosing who speaks'}</Thinking>}
+      {working && <Thinking id={g.activeAgentIds[0] ?? 'default'} mood={g.activeAgentIds.length ? 'writing' : 'thinking'}>{g.activeAgentIds.length ? `${g.activeAgentIds.map(name).join(', ')} is speaking` : 'Choosing who speaks'}</Thinking>}
       {g.decisions.map(d => <DecisionCard key={d.id} decision={d} here />)}
       {g.stuck.length > 0 && <><Notice kind="warning">{g.stuck.map(name).join(', ')} was cut off by a restart. Drop the lost reply, then ask again.</Notice><Button disabled={act.isPending} onClick={() => act.mutate('drop')}>Drop lost reply</Button></>}
       {paused && <Row><span>Hermes paused the discussion at its limit.</span><Button disabled={act.isPending || paused.continuesLeft === 0} onClick={() => act.mutate('continue')}>Continue</Button><span className="quiet">{paused.continuesLeft === 0 ? 'It cannot be continued again. Ask a new question.' : `${paused.continuesLeft} more possible`}</span></Row>}

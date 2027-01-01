@@ -73,8 +73,8 @@ function Chat({ agentId, id }: { agentId: string; id: string }) {
     </>
   )
   return (
-    // Never the preview: it is the last answer, and what an agent writes must not name the page.
-    <ChatFrame title={about?.title || 'Chat'} who={name(agentId)} face={<Avatar id={agentId} size={18} mood={moodOf(agent?.status)} />} details="Chat details" dock={dock}>
+    // Never the preview: it is the last answer. Hermes lets its model write the title too, so the browser tab is named after the agent: what an agent writes must not name the page.
+    <ChatFrame title={about?.title || 'Chat'} tab={name(agentId)} who={name(agentId)} face={<Avatar id={agentId} size={18} mood={state?.running ? 'working' : moodOf(agent?.status)} />} details="Chat details" dock={dock}>
       {state?.workforce && <WorkforceNotice />}
       {history.isPending ? <Loading /> : !history.data ? <Failed error={history.error} onRetry={() => void history.refetch()} /> : (
         <>
@@ -131,7 +131,7 @@ function Turn({ open, agentId, asked, lastAsked }: { open: OpenedConversation; a
         {turn?.tools.map(t => <Tool key={t.id} tool={t} ended={open.ended[t.id]} running={running} />)}
         {open.notes.map((n, i) => <p key={i} className={`quiet ${css.notice}`}>{n}</p>)}
         {turn?.text && <Bubble side="agent" name={agent}><Markdown>{turn.text}</Markdown></Bubble>}
-        {running && <Thinking id={agentId}>{open.state?.decisions.length ? 'Waiting for you' : turn?.text ? 'Writing' : using ? 'Working' : 'Thinking'}</Thinking>}
+        {running && (open.state?.decisions.length ? <Thinking id={agentId} mood="waiting">Waiting for you</Thinking> : turn?.text ? <Thinking id={agentId} mood="writing">Writing</Thinking> : using ? <Thinking id={agentId} mood="working">Working</Thinking> : <Thinking id={agentId}>Thinking</Thinking>)}
       </div>
     </>
   )

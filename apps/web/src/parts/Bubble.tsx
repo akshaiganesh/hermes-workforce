@@ -1,7 +1,7 @@
 /** One thing that was said, in the shape every chat uses. */
 import type { ReactNode } from 'react'
 import { formatMoment } from '../ui/Time.tsx'
-import { Dots } from './Avatar.tsx'
+import { Avatar, type Mood } from './Avatar.tsx'
 import ui from '../ui/ui.module.css'
 import css from './parts.module.css'
 
@@ -23,4 +23,5 @@ export const Bubble = ({ side, name, at, shown, children }: { side: 'user' | 'ag
     <div className={css.bubble} data-side={side} title={at ? new Date(at).toLocaleString() : undefined}><span className="unseen">{name}{at ? `, ${formatMoment(at)}` : ''}: </span>{children}</div>
   </>
 )
-export const Thinking = ({ id, children }: { id: string; children: ReactNode }) => <p className={css.thinking} role="status"><Dots id={id} /><span className={ui.shimmer}>{children}</span></p>
+/** The agent itself shows what it does: three dots while it thinks, its face while it writes or works. */
+export const Thinking = ({ id, mood = 'thinking', children }: { id: string; mood?: Mood; children: ReactNode }) => <p className={css.thinking} role="status"><Avatar id={id} size={40} mood={mood} /><span className={ui.shimmer}>{children}</span></p>
