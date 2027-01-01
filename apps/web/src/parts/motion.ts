@@ -88,7 +88,7 @@ export const FACES: Record<Face, readonly [Eye, Eye]> = {
   sleepy: both(eye(90, 0.75, 0.9, -0.18, 0.25)), squinted: both(eye(90, 0.9)), calm: both(eye(90, 1.1, 0.95)), confused: both(eye(0, 0.95, 0.85, 0.7)), curious: [eye(0, 1.1, 1.3), eye(0, 0.72, 0.9)],
 }
 
-export interface Pose { rot: readonly number[]; pos: readonly number[]; squash: readonly number[]; zoom: number; foot: boolean; lids: number; eyes: readonly [Eye, Eye]; glyph: Glyph | null; /** 0: the face. 1: the sign in its place. */ sign: number; clock: number }
+export interface Pose { rot: readonly number[]; pos: readonly number[]; squash: readonly number[]; zoom: number; foot: boolean; lids: number; eyes: readonly [Eye, Eye]; glyph: Glyph | null; /** 0: the face. 1: the sign in its place. */ sign: number; clock: number; /** Where it looks: to the right, up, and how much it does so. */ gaze: readonly [number, number, number] }
 interface Core { rot: readonly number[]; pos: readonly number[]; squash: readonly number[]; zoom: number }
 const REST: Core = { rot: [0, 0, 0], pos: [0, 0], squash: [1, 1], zoom: 1 }
 
@@ -144,20 +144,23 @@ export class Mascot {
   private said: Face = 'neutral'
   private change: { from: readonly [Eye, Eye]; t: number } | null = null
   private blinking = -1
-  private wide = false
   private pokes: { kind: Poke; t: number }[] = []
   private sign = 0
   private clock = 0
   private aim: readonly [number, number] | null = null
-  private gaze = [0, 0, 0]
+  private gaze: [number, number, number] = [0, 0, 0]
+  /** Full turns that the clip has made. Who looks at the pointer does not turn them back. */
+  private turns = [0, 0, 0]
   private readonly roll: () => number
 
   constructor(seed: number, private readonly small = false, mood: Mood = 'idle') { this.roll = dice(seed); this.enter(mood, true) }
 
   get now(): string { return this.state }
-  /** How often it has to be drawn: 0 when nothing changes, 1 for a slow breath, 2 when something happens. */
-  get pace(): 0 | 1 | 2 {
-    const settled = !this.change && this.blinking < 0 && !this.pokes.length && !this.bridge && (this.aim ? false : this.gaze[2]! < 0.01)
+  /** How often it has to be drawn: 0 when nothing changes, 1 for a slow breath, 2 when something happens, 3 while its eyes follow the pointer. */
+  get pace(): 0 | 1 | 2 | 3 {
+    const [x, y, hold] = this.gaze, to = this.aim
+    if (to ? Math.max(Math.abs(to[0] - x), Math.abs(to[1] - y), 1 - hold) > 0.004 : hold > 0.004) return 3
+    const settled = !this.change && this.blinking < 0 && !this.pokes.length && !this.bridge
     if (!settled || this.sign > 0.01 || WAYS[this.state].glyph || (this.clip && this.name !== 'calm')) return 2
     return this.clip ? 1 : 0
   }
@@ -170,11 +173,9 @@ export class Mascot {
     this.enter(done ? 'done' : mood)
     if (done && !this.small) this.pokes = [{ kind: 'spin', t: 0 }]
   }
-  /** The pointer is on it: it looks up, surprised. */
-  notice(on: boolean) { if (on !== this.wide) { this.wide = on; this.wear() } }
   poke(kind: Poke) { if (this.state !== 'off' && this.pokes.length < 2) this.pokes.push({ kind, t: 0 }) }
   /** Where the pointer is, from -1 to 1 on both sides of the face, or nowhere. */
-  look(to: readonly [number, number] | null) { this.aim = to && [clamp(to[0], -1, 1), clamp(to[1], -1, 1)] }
+  look(to: readonly [number, number] | null) { this.aim = to && this.state !== 'off' ? [clamp(to[0], -1, 1), clamp(to[1], -1, 1)] : null }
 
   private enter(state: State, first = false) {
     this.state = state; this.played = 0; this.spent = 0; this.bag = []
@@ -189,7 +190,8 @@ export class Mascot {
       const other = this.bag.findIndex(n => n !== this.name)
       if (other > 0) [this.bag[0], this.bag[other]] = [this.bag[other]!, this.bag[0]!]
     }
-    const before = unwound(this.core())
+    const was = this.core(), before = unwound(was)
+    this.turns = this.turns.map((v, i) => v - was.rot[i]! + before.rot[i]!)
     this.name = this.bag.shift() ?? ''; this.clip = CLIPS[this.name] ?? null
     // Many faces start at once; they must not all move together.
     this.t = first && this.clip ? this.roll() * this.clip.dur : 0
@@ -199,7 +201,7 @@ export class Mascot {
     this.wear()
   }
   private wear() {
-    const want = this.wide && this.state !== 'off' ? 'surprised' : WAYS[this.state].face ?? this.said
+    const want = WAYS[this.state].face ?? this.said
     if (want === this.face) return
     this.change = { from: this.eyes(), t: 0 }; this.face = want
   }
@@ -224,8 +226,10 @@ export class Mascot {
     if (this.change && (this.change.t += dt) >= MORPH) this.change = null
     if (this.blinking >= 0 && (this.blinking += dt) >= BLINK) this.blinking = -1
     this.pokes = this.pokes.filter(p => (p.t += dt) < POKE_SECONDS[p.kind])
-    const pull = 1 - 0.86 ** (dt * 60), [x, y] = this.aim ?? [0, 0]
-    this.gaze = [this.gaze[0]! + (x - this.gaze[0]!) * pull, this.gaze[1]! + (y - this.gaze[1]!) * pull, this.gaze[2]! + ((this.aim ? 1 : 0) - this.gaze[2]!) * pull]
+    // It turns to the pointer wherever that is when it starts to look, and then follows it.
+    const pull = 1 - 0.86 ** (dt * 60), [gx, gy, hold] = this.gaze, [x, y] = this.aim ?? [gx, gy], ease = hold < 0.004 ? 1 : pull
+    this.gaze = [gx + (x - gx) * ease, gy + (y - gy) * ease, hold + ((this.aim ? 1 : 0) - hold) * pull]
+    if (hold < 0.004 || hold > 0.996) this.turns = this.core().rot.map(v => 360 * Math.round(v / 360))
     if (way.next && way.hold !== undefined && this.spent >= way.hold) return this.enter(way.next)
     if (this.bridge) { if ((this.bridge.t += dt) >= BRIDGE) this.bridge = null; return }
     if (!this.clip) return
@@ -240,23 +244,21 @@ export class Mascot {
   }
 
   pose(): Pose {
-    const core = this.core(), rot = [...core.rot], pos = [...core.pos], squash = [...core.squash]
+    const core = this.core(), own = 1 - this.gaze[2], rot = core.rot.map((v, i) => this.turns[i]! + (v - this.turns[i]!) * own), pos = core.pos.map(v => v * own), squash = [...core.squash]
     for (const p of this.pokes) {
       const u = p.t / POKE_SECONDS[p.kind]
       if (p.kind === 'spin') rot[1]! += 180 * (1 - Math.cos(Math.PI * u))
       else if (p.kind === 'nod') rot[0]! += 16 * bell(u, 0, 1)
       else { const press = bell(u, 0, 0.18) + bell(u, 0.82, 1), air = bell(u, 0.18, 0.82); pos[1]! += 0.3 * Math.sin(Math.PI * clamp((u - 0.14) / 0.72)); squash[0]! *= 1 + 0.08 * press - 0.04 * air; squash[1]! *= 1 - 0.1 * press + 0.06 * air }
     }
-    const [gx, gy, hold] = this.gaze as [number, number, number]
-    if (hold > 0.001) { rot[0]! += (-19 * gy - rot[0]!) * hold * 0.8; rot[1]! += (26 * gx - rot[1]!) * hold * 0.8; pos[0]! += 0.06 * gx * hold; pos[1]! += 0.05 * gy * hold }
     const u = this.blinking < 0 ? 0 : this.blinking / BLINK, lids = u < 0.45 ? smooth(u / 0.45) : 1 - smooth((u - 0.45) / 0.55)
-    return { rot, pos, squash, zoom: core.zoom, foot: this.clip?.foot ?? this.pokes.some(p => p.kind === 'bounce'), lids: this.blinking < 0 ? 0 : lids, eyes: this.eyes(), glyph: WAYS[this.state].glyph ?? (this.sign > 0.01 ? 'dots' : null), sign: this.sign, clock: this.clock }
+    return { rot, pos, squash, zoom: core.zoom, foot: this.clip?.foot ?? this.pokes.some(p => p.kind === 'bounce'), lids: this.blinking < 0 ? 0 : lids, eyes: this.eyes(), glyph: WAYS[this.state].glyph ?? (this.sign > 0.01 ? 'dots' : null), sign: this.sign, clock: this.clock, gaze: this.gaze }
   }
 }
 
 /** A face that does not move, for those who asked for no motion and before the first frame. */
 export function stillPose(mood: Mood): Pose {
-  return { ...REST, foot: false, lids: 0, eyes: FACES[mood === 'off' ? 'sleepy' : mood === 'waiting' ? 'confused' : 'neutral'], glyph: null, sign: 0, clock: 0 }
+  return { ...REST, foot: false, lids: 0, eyes: FACES[mood === 'off' ? 'sleepy' : mood === 'waiting' ? 'confused' : 'neutral'], glyph: null, sign: 0, clock: 0, gaze: [0, 0, 0] }
 }
 
 // ---- From a pose to a drawing. The drawing is 40 wide; its middle is at 20, 20. ----
@@ -268,14 +270,22 @@ export interface Drawing { body: string; fade: number; eyes: readonly [string, s
 const RADIUS = 16.5, REACH = 16, RAD = Math.PI / 180, STROKE = 3.4
 const n = (x: number) => Math.round(x * 100) / 100
 
-export function draw(strokes: Strokes, pose: Pose, flat: boolean): Drawing {
-  const [ax, ay, bx, by, cx, cy, dx, dy] = strokes
+/** Who looks at the pointer faces the user: both eyes upright, side by side, around the middle. */
+function facing(strokes: Strokes, flat: boolean): Strokes {
+  const [ax, ay, bx, by, cx, cy, dx, dy] = strokes, half = (Math.hypot(ax - bx, ay - by) + Math.hypot(cx - dx, cy - dy)) / 4, apart = flat ? Math.min(5, Math.hypot(cx + dx - ax - bx, cy + dy - ay - by) / 4) : 4.9
+  return [20 - apart, 20 - half, 20 - apart, 20 + half, 20 + apart, 20 - half, 20 + apart, 20 + half]
+}
+
+/** `room` is how far the eyes of a shape can go without leaving it. */
+export function draw(strokes: Strokes, pose: Pose, flat: boolean, room = 1): Drawing {
+  const [gx, gy, hold] = pose.gaze, [ax, ay, bx, by, cx, cy, dx, dy] = hold ? mix(strokes, facing(strokes, flat), hold) as unknown as Strokes : strokes
   // The frame of the face: its middle, half the way between the eyes, and which way is up for an eye.
   const mx = (ax + bx + cx + dx) / 4, my = (ay + by + cy + dy) / 4, sx = ((cx + dx) - (ax + bx)) / 4, sy = ((cy + dy) - (ay + by)) / 4
   const hx = ((ax - bx) + (cx - dx)) / 4, hy = ((ay - by) + (cy - dy)) / 4, length = Math.hypot(hx, hy) || 1, ux = hx / length, uy = hy / length, rx = -uy, ry = ux
-  const [nod, turn, lean] = pose.rot as [number, number, number]
+  // A ball rolls its eyes to the pointer. On a flat shape they slide, and the shape only turns a little.
+  const right = gx * hold * room, up = gy * hold * room, lean = pose.rot[2]!, nod = pose.rot[0]! - up * (flat ? 8 : 22), turn = pose.rot[1]! + right * (flat ? 10 : 32), slideX = flat ? 5 * right : 0, slideY = flat ? 4.4 * up : 0
   const one = (e: Eye, sign: number) => {
-    let ex = mx + sign * sx + 5 * Math.sin(turn * RAD), ey = my + sign * sy + 4 * Math.sin(nod * RAD), depth = Math.cos(turn * RAD) * Math.cos(nod * RAD), narrow = 1, low = 1, thick = 1
+    let ex = mx + sign * sx + 5 * Math.sin(turn * RAD) + slideX, ey = my + sign * sy + 4 * Math.sin(nod * RAD) - slideY, depth = Math.cos(turn * RAD) * Math.cos(nod * RAD), narrow = 1, low = 1, thick = 1
     if (!flat) {
       // On a round body each eye sits on a ball. Turning the head carries it across the ball, and behind it.
       const down0 = Math.asin(clamp((ey - 20 - 4 * Math.sin(nod * RAD)) / RADIUS, -1, 1)), side0 = Math.asin(clamp((mx + sign * sx - 20) / (RADIUS * Math.cos(down0)), -1, 1)), down = down0 + nod * RAD, side = side0 + turn * RAD
@@ -290,15 +300,15 @@ export function draw(strokes: Strokes, pose: Pose, flat: boolean): Drawing {
     const point = (along: number, across: number) => `${n(ex + (px * along + qx * across) * narrow)} ${n(ey + (py * along + qy * across) * low)}`
     return { path: `M${point(half, 0)}Q${point(0, bend)} ${point(-half, 0)}`, width: n(STROKE * e.width * thick), seen: n(clamp((depth - 0.12) / 0.25)) }
   }
-  const left = one(pose.eyes[0], -1), right = one(pose.eyes[1], 1)
+  const first = one(pose.eyes[0], -1), second = one(pose.eyes[1], 1)
   const shrink = 1 - 0.45 * pose.sign, [wide, tall] = pose.squash as [number, number], ground = pose.foot ? 37 : 20
   // A flat shape that turns gets narrower, like a coin, and takes its eyes along.
   const coin = flat ? 0.15 + 0.85 * Math.abs(Math.cos(turn * RAD)) : 1, lid = flat ? 0.15 + 0.85 * Math.abs(Math.cos(nod * RAD)) : 1
-  const body = `translate(${n(pose.pos[0]! * REACH + Math.sin(turn * RAD) * 1.2)} ${n(-pose.pos[1]! * REACH + Math.sin(nod * RAD))}) rotate(${n(lean)} 20 20) translate(20 ${ground}) scale(${n(wide * pose.zoom * shrink * coin)} ${n(tall * pose.zoom * shrink * lid)}) translate(-20 ${-ground})`
+  const body = `translate(${n((pose.pos[0]! + 0.03 * right) * REACH + Math.sin(turn * RAD) * 1.2)} ${n(-(pose.pos[1]! + 0.024 * up) * REACH + Math.sin(nod * RAD))}) rotate(${n(lean)} 20 20) translate(20 ${ground}) scale(${n(wide * pose.zoom * shrink * coin)} ${n(tall * pose.zoom * shrink * lid)}) translate(-20 ${-ground})`
   const dots = pose.glyph === 'dots' && pose.sign > 0.01 ? [0, 1, 2].map(i => {
     // A wave runs through the three dots: each rises, grows and darkens in turn.
     const phase = (pose.clock / 1.4 + 0.12) % 1, away = Math.abs(phase - i / 3), near = Math.exp(-(Math.min(away, 1 - away) ** 2) / 0.045)
     return { x: n(20 + (i - 1) * 15 * pose.sign), y: n(20 - 1.8 * near), r: n(5.3 * (0.84 + 0.22 * near) * pose.sign), o: n((0.5 + 0.5 * near) * pose.sign) }
   }) : []
-  return { body, fade: n(1 - pose.sign), eyes: [left.path, right.path], widths: [left.width, right.width], seen: [left.seen, right.seen], dots }
+  return { body, fade: n(1 - pose.sign), eyes: [first.path, second.path], widths: [first.width, second.width], seen: [first.seen, second.seen], dots }
 }

@@ -1,4 +1,4 @@
-import { useCallback, type ReactNode } from 'react'
+import { memo, useCallback, type ReactNode } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { Link, useLocation, useParams } from 'react-router'
 import type { Agent, Message, ToolCall } from '@workforce/protocol'
@@ -100,7 +100,8 @@ function Chat({ agentId, id }: { agentId: string; id: string }) {
 }
 
 const line = (m: Message | undefined): Line | undefined => m && { side: m.role === 'user' || m.role === 'agent' ? m.role : 'other', who: null, at: m.at }
-function Said({ message: m, before, after, agentId }: { message: Message; before: Message | undefined; after: Message | undefined; agentId: string }) {
+/** Drawn again only when it changes itself, not with every word of the answer below it. */
+const Said = memo(({ message: m, before, after, agentId }: { message: Message; before: Message | undefined; after: Message | undefined; agentId: string }) => {
   const name = useAgentName()(agentId), moment = needsMoment(m.at, before && before.at), { first, last } = runOf(line(m)!, moment ? undefined : line(before), line(after))
   return (
     <li data-role={m.role} data-first={first} data-last={last}>
@@ -108,7 +109,7 @@ function Said({ message: m, before, after, agentId }: { message: Message; before
       {m.role === 'notice' ? <p className={`quiet ${css.notice}`}>{m.text}</p> : <Bubble side={m.role === 'user' ? 'user' : 'agent'} name={m.role === 'user' ? 'You' : name} at={m.at}>{m.role === 'user' ? m.text : <Markdown>{m.text}</Markdown>}</Bubble>}
     </li>
   )
-}
+})
 
 /** The turn being answered now, or just finished and not in the history yet. */
 function Turn({ open, agentId, asked, lastAsked }: { open: OpenedConversation; agentId: string; asked: string | undefined; lastAsked: string | undefined }) {

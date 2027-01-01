@@ -2,7 +2,7 @@
 
 The web app copies the interface of the Grok Bot desktop app: its layout, sizes, colours, menus and behaviour. This page records what was studied, what was measured, where each part is in our code, and where the two differ. The sizes and colours in use are in [`tokens.css`](../apps/web/src/styles/tokens.css).
 
-Only the layout and the behaviour are followed. The icons and agent faces are our own drawings. The font is [Inter](../apps/web/src/styles/fonts/LICENSE-Inter.txt) (OFL-1.1). No logo, font, picture or code of Grok Bot is in this project.
+Only the layout and the behaviour are followed. The icons and agent faces are our own drawings. The font is [Inter](../apps/web/src/styles/fonts/LICENSE-Inter.txt) (OFL-1.1). No logo, font, picture or code of Grok Bot is in this repository. Someone who has another font on their own computer can use it there: see [Another font](#another-font).
 
 ## What was studied
 
@@ -61,7 +61,8 @@ Messages of one speaker are 4 px apart and share flat corners (6 px). A change o
 
 ## Type, colour and motion
 
-- Messages are 15/22 px, everything else 14/20 px, small text 13/18 px. Weights are 400 and 500. Letters stand at their normal distance: so set, Inter comes closest to the font of the reference.
+- Messages are 15/22 px, everything else 14/20 px, small text 13/18 px. Weights are 400 and 500. Letters stand at their normal distance, headings closer (-0.015em), and small text one pixel higher: so set, Inter comes closest to the font of the reference.
+- A bubble has a fill and no line around it.
 - Ink is one near-black at several strengths. Colour belongs to the agents and to meaning (good, warning, bad), not to decoration.
 - Radii: cards and menus 16 px, bubbles 19 px, dialogs 20 px, rows 12 px, buttons and the composer fully round.
 - Menus take 100 ms, hover 120 ms, panes and dialogs 200 ms. Everything stands still when the system asks for reduced motion.
@@ -83,10 +84,18 @@ A face is a flat drawing that behaves like a head. It has a pose: nod, turn and 
 - **Choosing.** Each state has a bag of movements. They are played in a shuffled order and never twice in a row. Every face starts somewhere else in its first movement, so a list does not move in step.
 - **Joining.** Between two movements the pose glides for 0.35 s. A full turn counts as no turn, so nothing unwinds.
 - **Eyes.** A blink takes 0.26 s. An expression changes in 0.28 s. There are nine: neutral, happy, surprised, sad, sleepy, squinted, calm, confused and curious.
-- **You.** The pointer on a row, tile or button surprises its face. A press makes it nod (0.5 s). A large face on its own follows the pointer nearby, and a press on it bounces (0.62 s), spins (0.9 s) or nods in turn.
+- **You.** While the pointer is on a row, tile or button, its face turns to the user, sets its eyes upright and follows the pointer with them, most of the way after a third of a second. Half the width of the face is as far as it can look. A face that stands alone does the same when the pointer is on it or close by; a large one (56 px and more) also looks at a pointer further away, less strongly, until that has been still for 2.5 s. A press on a row makes its face nod (0.5 s); a press on a face alone makes it bounce (0.62 s), spin (0.9 s) or nod in turn.
 - **Small faces** (under 32 px) only breathe, blink and show their state, and are drawn at most 15 times a second.
-- **Cost.** One clock drives every face and writes straight into the page: 30 pictures a second while something happens, 15 for a slow breath, 2 while every face sleeps. A face that is scrolled away or in a hidden tab does not move at all. Measured for the whole browser without a graphics card: four idle faces take about 5 % of one processor core, four working ones 7 %, and 1 % when they stand still. Drawing on every frame of the screen cost twice as much and slowed the tests down, so it is not done.
+- **Cost.** One clock drives every face and writes straight into the page: 30 pictures a second while something happens, 15 for a slow breath, 2 while every face sleeps. Only a face whose eyes follow the pointer is drawn on every frame of the screen. While something scrolls, all faces hold still. A face that is scrolled away or in a hidden tab does not move at all. Measured for the whole browser without a graphics card: four idle faces take about 5 % of one processor core, four working ones 7 %, and 1 % when they stand still. Drawing on every frame of the screen cost twice as much and slowed the tests down, so it is not done.
 - **Less motion.** When the system asks for it, no face moves. The state still shows in the eyes: neutral, puzzled or asleep.
+
+## Scrolling
+
+On a screen of normal density the browser paints the whole page again for every step of the wheel, unless it knows that a part will scroll. The chat and the list of agents say so (`will-change: scroll-position`), so the graphics card moves them. Measured on an Intel UHD 630 with 200 messages: from the wheel to the screen 50 ms in the middle instead of 72. A time beside a message appears only when the pointer stays on it, and a message is drawn again only when it changes itself.
+
+## Another font
+
+`apps/web/src/styles/private/` is not in Git. A CSS file in it is loaded after the styles of the app. It can declare a font and set `--font`, `--mono`, `--spacing`, `--tight` and `--lift` in `:root:root`. Without that folder the app uses Inter. A build made with it contains the font: do not publish such a build unless the licence of the font allows it.
 
 ## Making and changing a bot
 
@@ -116,7 +125,7 @@ The pages this app had before (home, approvals, goals, tasks, memory, activity, 
 | Voice, sharing, connecting apps, a cloud computer, routines, the vault, usage, upgrading, accent, language | The controls are there and say that they are not available yet | No backend for them |
 | Permissions set in the app | Shown, with the remark that Hermes decides, and the button that stops the workforce | No backend for the rest; the stop has to be within reach |
 | An account with a plan | The name of this device and the state of Hermes | The app has no accounts |
-| The font of its maker | Inter | Their font is theirs |
+| The font of its maker | Inter, unless the computer has a font of its own | Their font is theirs, so it is not published here |
 | Buttons of the window | None | A browser window has its own |
 | Last message under every name | The chat's title or what the bot is for, when Hermes sends no preview | Hermes sends an empty preview for some chats |
 | Connectors, devices, meetings, references, a generated or uploaded avatar | The same places, which say that there is nothing yet | No backend for them |

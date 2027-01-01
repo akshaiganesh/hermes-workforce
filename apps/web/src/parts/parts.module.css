@@ -6,7 +6,7 @@
 .pill { position: relative; display: flex; align-items: center; gap: 8px; height: 40px; max-width: min(460px, calc(100% - 200px)); padding: 0 12px 0 8px; border-radius: 999px; --behind: var(--raised); background: var(--raised); box-shadow: var(--shadow-float-control); transition: background var(--normal) var(--ease); }
 .pill:hover { --behind: var(--raised-hover); background: var(--raised-hover); }
 .pill button { position: absolute; inset: 0; border: 0; border-radius: inherit; background: none; cursor: pointer; }
-.pill h1 { min-width: 0; margin: 0; font-size: 14px; line-height: 20px; font-weight: 500; letter-spacing: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pill h1 { min-width: 0; margin: 0; font-size: 14px; line-height: 20px; font-weight: 500; letter-spacing: var(--spacing); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pill h1::first-letter, .hello strong::first-letter { text-transform: uppercase; }
 .transcript { flex: 1; display: flex; flex-direction: column; width: 100%; max-width: var(--column); margin: 0 auto; padding: 16px 8px 66px; }
 .transcript:has(.thinking) { padding-bottom: 20px; }
@@ -26,8 +26,9 @@
 .said { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; }
 .said[data-side='user'] { flex-direction: row-reverse; justify-content: flex-start; }
 .said time { flex: none; font-size: var(--tiny); line-height: 12px; font-weight: 500; color: var(--text-faint); opacity: 0; transition: opacity var(--normal) var(--ease); }
-.said:hover time { opacity: 1; }
-.bubble { max-width: min(80%, 560px, 100% - 82px); padding: 8px 14px; border-radius: 19px; background: var(--bubble); box-shadow: inset 0 0 0 1px var(--bubble-edge), inset 0 0.5px 0 var(--bubble-edge); font-size: 15px; line-height: 22px; overflow-wrap: anywhere; animation: arrive var(--slow) var(--spring); }
+/* Not for every message that passes under the pointer while the chat scrolls. */
+.said:hover time { opacity: 1; transition-delay: 90ms; }
+.bubble { max-width: min(80%, 560px, 100% - 82px); padding: 8px 14px; border-radius: 19px; background: var(--bubble); font-size: 15px; line-height: 22px; overflow-wrap: anywhere; animation: arrive var(--slow) var(--spring); }
 .bubble[data-side='user'] { background: var(--bubble-mine); color: var(--on-bubble-mine); white-space: pre-wrap; }
 .bubble[data-side='user'] ::selection { background: #1680f399; }
 @keyframes arrive { from { opacity: 0; transform: translateY(6px); } }

@@ -34,7 +34,6 @@
   --bubble: light-dark(#1c1c1c0f, #f5f5f50a);
   --bubble-mine: light-dark(#1c1c1c, #f5f5f52e);
   --on-bubble-mine: light-dark(#ffffff, #f5f5f5);
-  --bubble-edge: light-dark(#1c1c1c00, #f5f5f50d);
   /* Meaning */
   --focus: light-dark(#1e86fc, #1f87fc);
   --accent: light-dark(#1680f3, #1372da);
@@ -57,6 +56,9 @@
   --radius: 8px; --radius-card: 16px; --radius-full: 999px;
   --small: 13px; --tiny: 12px;
   --font: 'Inter Variable', system-ui, 'Noto Sans', sans-serif;
+  --mono: ui-monospace, 'SF Mono', monospace;
+  /* What Inter needs to stand like the font of the reference: normal distance, closer in headings, small text one pixel higher. */
+  --spacing: 0; --tight: -0.015em; --lift: -1px;
   --rail: 88px; --pane: 320px; --column: 768px;
 
   --shadow-control: inset 0 0 0 1px var(--line-control);

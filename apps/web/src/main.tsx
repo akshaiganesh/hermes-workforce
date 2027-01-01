@@ -8,6 +8,9 @@ import { router } from './routes.tsx'
 import './styles/tokens.css'
 import './styles/base.css'
 
+// A font for this computer only, if there is one. The folder is not in Git.
+import.meta.glob('./styles/private/*.css', { eager: true })
+
 startPrefs()
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

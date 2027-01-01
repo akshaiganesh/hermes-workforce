@@ -228,6 +228,16 @@ test('a face is chosen beside the chat or on the page of the Bot, stays after a 
 })
 
 // The backend of this file has no team, so what waits is made up here. The tests of the team use real tasks.
+test('a face follows the pointer with its eyes, on its row and alone, and not for whoever asked for less motion', async ({ app }) => {
+  const eyes = (face: ReturnType<Page['locator']>) => face.evaluate(svg => { const at = [...svg.querySelectorAll('path[d^="M"]')].slice(-2).map(e => { const r = e.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2] }), box = svg.getBoundingClientRect(); return { x: ((at[0]![0]! + at[1]![0]!) / 2 - box.x) / box.width, y: ((at[0]![1]! + at[1]![1]!) / 2 - box.y) / box.height } })
+  const look = async (face: ReturnType<Page['locator']>, x: number, y: number) => { const box = (await face.boundingBox())!; await app.mouse.move(box.x + box.width * x, box.y + box.height * y, { steps: 3 }); await app.waitForTimeout(700); return eyes(face) }
+  await app.goto('/chats/default')
+  for (const face of [lead(app).locator('svg').first(), app.getByRole('main').locator('svg[width="72"]')]) {
+    const left = await look(face, 0.05, 0.5), right = await look(face, 0.95, 0.5), up = await look(face, 0.5, 0.05), down = await look(face, 0.5, 0.95)
+    expect(right.x - left.x).toBeGreaterThan(0.25); expect(down.y - up.y).toBeGreaterThan(0.2)
+  }
+  await app.emulateMedia({ reducedMotion: 'reduce' }); const face = lead(app).locator('svg').first(); expect(await look(face, 0.05, 0.5)).toEqual(await look(face, 0.95, 0.5))
+})
 test('what waits for the user is in the chat of the agent: a task that failed, and a request from a group', async ({ app }) => {
   const task = { id: 't1', title: 'Count the clinics', body: 'Count them all', status: 'blocked', state: 'failed', needsYou: true, blockReason: 'The page did not load', assigneeId: 'gone', createdBy: null, conversationId: null, priority: 0, summary: null, createdAt: 1, startedAt: 1, completedAt: null }
   const decision = { id: 'd1', agentId: 'default', conversationId: null, groupId: 'g1', taskId: null, kind: 'approval', state: 'pending', action: 'Read a file', args: null, details: null, reason: '', why: '', consequence: 'It reads the file.', choices: ['once', 'deny'], multiSelect: false, hidden: false, createdAt: 1, expiresAt: null, endedAt: null, answer: null, answeredBy: null }

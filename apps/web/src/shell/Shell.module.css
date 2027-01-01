@@ -2,8 +2,8 @@
 .column { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .stage { position: relative; flex: 1; min-height: 0; display: flex; }
 .view { position: relative; flex: 1; min-width: 0; }
-/* It takes the focus after every change of page, so a ring around it would say nothing. */
-.main { height: 100%; overflow-y: auto; scrollbar-gutter: stable both-edges; outline: 0 !important; scroll-padding: 60px 0 80px; }
+/* It takes the focus after every change of page, so a ring around it would say nothing. On a screen of normal density the browser paints the whole page again at every step of the wheel, unless it is told that this will scroll: then the graphics card moves it. The solid background keeps the letters sharp. */
+.main { height: 100%; will-change: scroll-position; background: var(--background); overflow-y: auto; scrollbar-gutter: stable both-edges; outline: 0 !important; scroll-padding: 60px 0 80px; }
 .details { flex: none; }
 
 /* ---- Above the page ---- */
@@ -18,7 +18,7 @@
 .tools { flex: none; display: flex; justify-content: flex-end; gap: 10px; height: 60px; padding: 12px 12px 12px 16px; }
 .tool { display: grid; place-items: center; width: 36px; height: 36px; padding: 0; border: 0; border-radius: 50%; background: var(--raised); color: var(--icon-strong); box-shadow: var(--shadow-control); cursor: pointer; transition: background var(--normal) var(--ease); }
 .tool:hover, .tool[aria-expanded='true'] { background: var(--raised-hover); }
-.people { flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: none; }
+.people { flex: 1; min-height: 0; overflow-y: auto; will-change: scroll-position; background: var(--chrome); scrollbar-width: none; }
 
 .foot { position: relative; flex: none; display: flex; justify-content: space-between; align-items: center; height: 52px; padding: 0 20px 16px; }
 .account { display: flex; align-items: center; gap: 8px; min-width: 0; max-width: calc(100% - 48px); height: 36px; padding: 0 12px 0 0; border: 0; border-radius: 999px; background: none; color: var(--text); font-size: 14px; line-height: 20px; font-weight: 500; cursor: pointer; transition: background var(--normal) var(--ease); }

@@ -1,4 +1,5 @@
-.avatar { display: block; flex: none; overflow: visible; }
+/* A layer of its own: what stands behind a moving face is not painted again. */
+.avatar { display: block; flex: none; overflow: visible; will-change: transform; }
 .avatar[data-mood='off'] { filter: grayscale(1); opacity: 0.45; }
 
 .pair { position: relative; display: block; flex: none; }

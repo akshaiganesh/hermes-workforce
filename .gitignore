@@ -57,6 +57,9 @@ hermes-sbx-*/
 *.sock
 *.pid
 
+# Fonts and styles for this computer only. They are not ours to publish
+/apps/web/src/styles/private/
+
 # Logs, dumps and test output (screenshots and traces can show private chats)
 logs/
 *.log

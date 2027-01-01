@@ -58,10 +58,9 @@ test('waiting for an answer is puzzled first and drowsy after two minutes', () =
   expect(early.clips.has('puzzled')).toBe(true); expect(m.now).toBe('waiting')
   watch(m, 101); expect(m.now).toBe('drowsy'); m.set('waiting'); expect(m.now).toBe('drowsy'); watch(m, 1); expect(m.pose().eyes).toEqual(FACES.sleepy)
 })
-test('a face that is off sleeps and cannot be poked; a look at it surprises the others', () => {
-  const off = new Mascot(1, false, 'off'); off.poke('spin'); off.notice(true); watch(off, 2)
-  expect(off.pose().rot).toEqual([0, 0, 0]); expect(off.pose().eyes).toEqual(FACES.sleepy)
-  const on = new Mascot(1); on.notice(true); watch(on, 0.4); expect(on.pose().eyes).toEqual(FACES.surprised); on.notice(false); watch(on, 0.4); expect(on.pose().eyes).toEqual(FACES.neutral)
+test('a face that is off sleeps: it cannot be poked and does not look at the pointer', () => {
+  const off = new Mascot(1, false, 'off'); off.poke('spin'); off.look([1, 1]); watch(off, 2)
+  expect(off.pose().rot).toEqual([0, 0, 0]); expect(off.pose().eyes).toEqual(FACES.sleepy); expect(off.pose().gaze[2]).toBe(0)
 })
 test('a poke is short and leaves nothing behind', () => {
   const m = new Mascot(6, true), pokes = ['spin', 'bounce', 'nod'] as const, peak = [0, 0, 0]
@@ -72,15 +71,30 @@ test('a poke is short and leaves nothing behind', () => {
   expect(peak[0]).toBeGreaterThan(350); expect(peak[1]).toBeGreaterThan(0.25); expect(peak[2]).toBeGreaterThan(14)
   expect(Math.abs(m.pose().rot[1]! % 360)).toBeLessThan(10); expect(m.pose().squash.map(v => Math.round(v * 100))).toEqual([100, 100])
 })
-test('the pointer pulls the gaze, and letting go gives it back', () => {
-  const m = new Mascot(6, true); m.look([1, 1]); for (let i = 0; i < 60; i++) m.step(STEP)
-  expect(m.pose().rot[1]).toBeGreaterThan(15); expect(m.pose().rot[0]).toBeLessThan(-10)
-  m.look(null); for (let i = 0; i < 90; i++) m.step(STEP); expect(Math.abs(m.pose().rot[1]!)).toBeLessThan(10)
+/** The middle between both eyes, and how far each leans. */
+function eyesOf(m: Mascot, flat: boolean) {
+  const lines = draw(EYES, m.pose(), flat).eyes.map(d => d.match(/-?[\d.]+/g)!.map(Number))
+  return { x: (lines[0]![2]! + lines[1]![2]!) / 2, y: (lines[0]![3]! + lines[1]![3]!) / 2, lean: Math.max(...lines.map(l => Math.abs(l[0]! - l[4]!))) }
+}
+test('the eyes go to the pointer on every side, upright, and come back when it leaves', () => {
+  for (const flat of [false, true]) {
+    const looking = (x: number, y: number) => { const m = new Mascot(6, true); m.look([x, y]); watch(m, 1); return eyesOf(m, flat) }, [right, left, up, down, ahead] = [looking(1, 0), looking(-1, 0), looking(0, 1), looking(0, -1), looking(0, 0)]
+    expect(right!.x - left!.x).toBeGreaterThan(11); expect(down!.y - up!.y).toBeGreaterThan(9); expect(Math.abs(ahead!.x - 20)).toBeLessThan(0.5); expect(Math.abs(ahead!.y - 20)).toBeLessThan(0.5); expect(ahead!.lean).toBeLessThan(0.2)
+  }
+  const m = new Mascot(6, true); m.look([1, 1]); watch(m, 1); m.look(null); watch(m, 1.5); expect(m.pose().gaze[2]).toBeLessThan(0.01); expect(eyesOf(m, false).lean).toBeGreaterThan(2)
+})
+test('the eyes reach a moving pointer within a third of a second and never jump, whatever the face was doing', () => {
+  const m = new Mascot(6, true); m.look([-1, 0]); watch(m, 1); m.look([1, 0]); watch(m, 0.33); expect(m.pose().gaze[0]).toBeGreaterThan(0.85)
+  for (const mood of ['idle', 'working', 'writing'] as const) for (let seed = 1; seed < 6; seed++) {
+    const busy = new Mascot(seed, false, mood)
+    for (let i = 0; i < 12; i++) { busy.look(i % 2 ? null : [Math.sin(i), Math.cos(i)]); expect(watch(busy, 0.7).maxJump, `${mood} ${seed} ${i}`).toBeLessThan(40) }
+  }
 })
 test('it asks to be drawn often only while something happens', () => {
   const off = new Mascot(1, false, 'off'); watch(off, 1); expect(off.pace).toBe(0)
   const small = new Mascot(3, true), paces = new Set<number>(); for (let t = 0; t < 8; t += STEP) { small.step(STEP); paces.add(small.pace) }
   expect([...paces].sort()).toEqual([1, 2]); small.poke('nod'); expect(small.pace).toBe(2)
+  const watching = new Mascot(3, true); watching.look([1, 0]); expect(watching.pace).toBe(3); watch(watching, 2); expect(watching.pace).toBeLessThan(3)
   expect(new Mascot(3, false, 'working').pace).toBe(2); expect(new Mascot(3, false, 'thinking').pace).toBe(2)
 })
 test('a blink and a change of clip take as long as written down', () => { expect([BLINK, BRIDGE]).toEqual([0.26, 0.35]) })

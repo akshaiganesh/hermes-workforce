@@ -9,7 +9,7 @@ export function ChatFrame({ name, face, children, dock }: { /** Who it is with. 
     <div className={css.chat}>
       <title>{name}</title>
       <div className={css.bar}>
-        <div className={css.pill}>
+        <div className={css.pill} data-face>
           {face}<h1>{name}</h1>
           <button type="button" id={OPENER} aria-label="View conversation details" title="View conversation details" aria-expanded={open} onClick={() => setOpen(!open)} />
         </div>

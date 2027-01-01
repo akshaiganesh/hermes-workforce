@@ -35,6 +35,8 @@ export type Shape = keyof typeof BODIES
 export const SHAPES = Object.keys(BODIES) as Shape[]
 /** It turns like a ball. The others are flat and turn like a coin. */
 const ROUND: Shape = 'blob'
+/** Shapes with less room for eyes that look around. */
+const ROOM: Partial<Record<Shape, number>> = { heart: 0.6, wedge: 0.55, snowflake: 0.25 }
 /** In the order in which they are offered. The first is white on dark and black on light. */
 export const COLOURS = { lead: 'White', brown: 'Brown', red: 'Red', orange: 'Orange', yellow: 'Yellow', lemon: 'Lemon', green: 'Green', teal: 'Cyan', blue: 'Blue', purple: 'Violet', pink: 'Magenta', gray: 'Gray' } as const
 export type Colour = keyof typeof COLOURS
@@ -60,9 +62,9 @@ export const moodOf = (status: AgentState | undefined): Mood => status === 'busy
 
 // ---- The stage: one clock for every face on the page. A face that cannot be seen does not move. ----
 
-interface Actor { svg: SVGSVGElement; mascot: Mascot; strokes: Strokes; flat: boolean; /** A small face is never drawn more than fifteen times a second. */ slow: boolean; /** A large one follows the pointer. */ follows: boolean; seen: boolean; owed: number }
+interface Actor { svg: SVGSVGElement; mascot: Mascot; paint: () => void; /** The row or button it stands in. */ host: Element | null; /** The pointer is on that. */ inside: boolean; size: number; seen: boolean; owed: number }
 const actors = new Map<Element, Actor>(), POKES: Poke[] = ['bounce', 'spin', 'nod']
-let frame = 0, before = 0, beat = 0, fast = true, pointer: readonly [number, number] | null = null, watcher: IntersectionObserver | null = null
+let timer = 0, frame = 0, before = 0, moved = -1000, pointer: { x: number; y: number; at: number } | null = null, watcher: IntersectionObserver | null = null
 
 const put = (el: Element, name: string, value: string | number) => { const text = String(value); if (el.getAttribute(name) !== text) el.setAttribute(name, text) }
 function paint(svg: SVGSVGElement, d: Drawing) {
@@ -72,48 +74,59 @@ function paint(svg: SVGSVGElement, d: Drawing) {
   put(dots, 'opacity', d.dots.length ? 1 : 0)
   d.dots.forEach((dot, i) => { const c = dots.children[i]!; put(c, 'cx', dot.x); put(c, 'cy', dot.y); put(c, 'r', dot.r); put(c, 'opacity', dot.o) })
 }
-const show = (a: Actor) => paint(a.svg, draw(a.strokes, a.mascot.pose(), a.flat))
-/** Where the pointer is for this face, if it is near. */
-function aim(svg: SVGSVGElement): readonly [number, number] | null {
-  if (!pointer) return null
-  const box = svg.getBoundingClientRect(), reach = 2 * box.width, x = (pointer[0] - box.left - box.width / 2) / reach, y = (box.top + box.height / 2 - pointer[1]) / reach
-  return Math.hypot(x, y) > 1 ? null : [x, y]
+/** Where a face looks. On its row it follows the pointer closely. One that stands alone also looks at it from afar if it is large, until the pointer has been still for a while. */
+function aim({ svg, host, inside, size }: Actor, now: number): readonly [number, number] | null {
+  if (!pointer || (host && !inside)) return null
+  const box = svg.getBoundingClientRect(), x = pointer.x - box.left - box.width / 2, y = box.top + box.height / 2 - pointer.y, far = Math.hypot(x, y)
+  if (inside || far < Math.max(box.width, 48)) return [2 * x / box.width, 2 * y / box.width]
+  if (size < 56 || now - pointer.at > 2500) return null
+  const near = Math.min(1, far / 240), pull = 0.75 * near * (2 - near) / far
+  return [x * pull, y * pull]
 }
-/** Thirty pictures a second while something happens, fifteen for a slow breath, and almost none while every face sleeps. */
+/** Every picture while eyes follow the pointer, thirty a second while something else happens, fifteen for a small face or a slow breath, and almost none asleep. */
+const wait = (a: Actor) => { const pace = a.mascot.pace; return pace === 3 ? 0 : !pace ? 500 : pace === 2 && a.size >= 32 ? 33 : 66 }
 function run() {
-  frame = 0
-  const now = performance.now(), dt = Math.min(0.1, Math.max(0, (now - before) / 1000)); before = now; beat += 1
-  let busiest = 0
-  for (const a of actors.values()) {
-    if (!a.seen) continue
+  clearTimeout(timer); timer = frame = 0
+  const now = performance.now()
+  if (now - moved < REST) return wake(REST)
+  const dt = Math.min(0.1, Math.max(0, (now - before) / 1000)), seen = [...actors.values()].filter(a => a.seen)
+  before = now
+  // First everything is measured, then everything is painted: the other way round the page would be laid out once for each face.
+  for (const a of seen) a.mascot.look(aim(a, now))
+  let next = 500
+  for (const a of seen) {
     a.owed += dt
-    const pace = a.mascot.pace; busiest = Math.max(busiest, pace)
-    if ((fast && beat % 2 && (pace < 2 || a.slow)) || (!pace && a.owed < 0.5)) continue
-    if (a.follows) a.mascot.look(aim(a.svg))
-    while (a.owed > 0) { a.mascot.step(Math.min(a.owed, 0.05)); a.owed -= 0.05 }
-    a.owed = 0; show(a)
+    if (a.owed * 1000 >= wait(a) - 8) {
+      while (a.owed > 0) { a.mascot.step(Math.min(a.owed, 0.05)); a.owed -= 0.05 }
+      a.owed = 0; a.paint()
+    }
+    next = Math.min(next, wait(a))
   }
-  fast = busiest === 2; wake(fast ? 33 : busiest ? 66 : 500)
+  if (seen.length) wake(next)
 }
-function wake(after = 33) {
+/** While something scrolls the faces hold still, so that the browser has nothing else to do. Nobody sees it. */
+const REST = 140
+function wake(after = 0) {
   if (frame || document.hidden) return
-  for (const a of actors.values()) if (a.seen) { frame = window.setTimeout(run, after); return }
+  if (!after) frame = requestAnimationFrame(run)
+  else timer ||= window.setTimeout(run, after)
 }
 function openStage() {
   watcher = new IntersectionObserver(entries => { for (const e of entries) { const a = actors.get(e.target); if (a) a.seen = e.isIntersecting } wake() })
   document.addEventListener('visibilitychange', () => wake())
-  window.addEventListener('pointermove', e => { pointer = e.pointerType === 'mouse' ? [e.clientX, e.clientY] : null }, { passive: true })
-  document.documentElement.addEventListener('pointerleave', () => { pointer = null })
+  window.addEventListener('pointermove', e => { pointer = e.pointerType === 'mouse' ? { x: e.clientX, y: e.clientY, at: performance.now() } : null; if (performance.now() - moved > REST) wake() }, { passive: true })
+  document.addEventListener('scroll', () => { moved = performance.now() }, { passive: true, capture: true })
+  document.documentElement.addEventListener('pointerleave', () => { pointer = null; wake() })
 }
-/** Puts a face on the stage. It notices the pointer on the row or button it stands in, and reacts to a press. */
-function enter(svg: SVGSVGElement, mascot: Mascot, strokes: Strokes, flat: boolean, size: number): () => void {
+/** Puts a face on the stage. It looks at the pointer on the row or button it stands in, and reacts to a press. */
+function enter(svg: SVGSVGElement, mascot: Mascot, size: number, paint: () => void): () => void {
   if (!watcher) openStage()
-  const actor: Actor = { svg, mascot, strokes, flat, slow: size < 32, follows: size >= 56, seen: false, owed: 0 }, host = svg.closest('a, button, summary') ?? svg
+  const host = svg.closest('a, button, summary, [data-face]'), at = host ?? svg, actor: Actor = { svg, mascot, paint, host, inside: false, size, seen: false, owed: 0 }
   let pokes = 0
-  const on = () => mascot.notice(true), off = () => mascot.notice(false), poke = () => mascot.poke(host === svg ? POKES[pokes++ % POKES.length]! : 'nod')
-  actors.set(svg, actor); watcher!.observe(svg); show(actor)
-  host.addEventListener('pointerenter', on); host.addEventListener('pointerleave', off); host.addEventListener('pointerdown', poke)
-  return () => { actors.delete(svg); watcher!.unobserve(svg); host.removeEventListener('pointerenter', on); host.removeEventListener('pointerleave', off); host.removeEventListener('pointerdown', poke) }
+  const on = (e: Event) => { actor.inside = (e as PointerEvent).pointerType === 'mouse' }, off = () => { actor.inside = false }, poke = () => mascot.poke(host ? 'nod' : POKES[pokes++ % POKES.length]!)
+  actors.set(svg, actor); watcher!.observe(svg); paint()
+  at.addEventListener('pointerenter', on); at.addEventListener('pointerleave', off); at.addEventListener('pointerdown', poke)
+  return () => { actors.delete(svg); watcher!.unobserve(svg); at.removeEventListener('pointerenter', on); at.removeEventListener('pointerleave', off); at.removeEventListener('pointerdown', poke) }
 }
 
 const quiet = typeof matchMedia === 'function' ? matchMedia('(prefers-reduced-motion: reduce)') : null
@@ -133,7 +146,8 @@ function Face({ id, look, size = 36, mood = 'idle' }: FaceProps & { look: Look }
   const [first] = useState(() => draw(strokes, stillPose(mood), flat))
   useLayoutEffect(() => {
     if (still) return
-    const leave = enter(svg.current!, mascot.current = new Mascot(hash(id) ^ Math.floor(Math.random() * 2 ** 32), size < 32, mood), strokes, flat, size)
+    const face = svg.current!, life = mascot.current = new Mascot(hash(id) ^ Math.floor(Math.random() * 2 ** 32), size < 32, mood)
+    const leave = enter(face, life, size, () => paint(face, draw(strokes, life.pose(), flat, ROOM[look.shape])))
     return () => { mascot.current = null; leave() }
     // A new mood does not start a new life: the next effect passes it on.
   }, [id, size, still])
