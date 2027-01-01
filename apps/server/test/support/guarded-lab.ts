@@ -4,6 +4,8 @@ import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { promisify } from 'node:util'
 import Database from 'better-sqlite3'
+import type { BrowsersOptions } from '../../src/browser/browsers.ts'
+import type { Plans } from '../../src/config.ts'
 import { guardOf, homeOf, TEAM } from '../../src/security/files.ts'
 import { id, startApp, type LiveSocket, type TestApp } from './app.ts'
 import { HermesSandbox } from './sandbox.ts'
@@ -14,7 +16,7 @@ import { until } from './until.ts'
 const run = promisify(execFile)
 export { openAi, PERSONAL, personalIn } from './team.ts'
 
-export interface LabOptions extends TeamOptions { env?: string; /** Kept when the backend restarts. */ dataDir?: string; before?: (h: HermesSandbox) => void }
+export interface LabOptions extends TeamOptions { env?: string; /** Kept when the backend restarts. */ dataDir?: string; /** Most tests approve plans, which is the stricter way. */ plans?: Plans; browsers?: Partial<BrowsersOptions>; before?: (h: HermesSandbox) => void }
 
 export class Lab {
   readonly model = new ScriptedModel()
@@ -30,7 +32,7 @@ export class Lab {
     await this.hermes.startGateway()
     return this.startBackend()
   }
-  async startBackend(): Promise<this> { this.app = await startApp({ bin: this.hermes.bin, guarded: true, dataDir: this.o.dataDir }); this.live = await this.app.client.socket(); return this }
+  async startBackend(): Promise<this> { this.app = await startApp({ bin: this.hermes.bin, guarded: true, dataDir: this.o.dataDir, plans: this.o.plans, browsers: this.o.browsers }); this.live = await this.app.client.socket(); return this }
 
   get api() { return this.app.client }
   guard(agent: string) { return guardOf(this.hermes.hermesHome, agent) }

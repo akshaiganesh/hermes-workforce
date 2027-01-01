@@ -46,6 +46,8 @@ const MIGRATIONS = [`
   CREATE TABLE team (
     id TEXT PRIMARY KEY, web INTEGER NOT NULL, todo INTEGER NOT NULL, memory INTEGER NOT NULL, result TEXT NOT NULL, active INTEGER NOT NULL, role TEXT NOT NULL,
     touched REAL, created_at INTEGER NOT NULL);
+`, `
+  CREATE TABLE workforce_settled (id TEXT PRIMARY KEY, at INTEGER NOT NULL);
 `]
 
 export function openDatabase(path: string): Db {

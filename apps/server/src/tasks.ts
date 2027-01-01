@@ -6,6 +6,7 @@ import type { ActivityLog } from './activity.ts'
 import type { Agents } from './agents.ts'
 import { Cursors } from './cursors.ts'
 import type { Db } from './db.ts'
+import type { Plans } from './config.ts'
 import { AppError } from './errors.ts'
 import type { HermesConnection } from './hermes/connection.ts'
 import { TEAM } from './security/files.ts'
@@ -15,6 +16,7 @@ import { ms } from './translate.ts'
 const BOARD = '/api/plugins/kanban'
 const FEED = 'tasks'
 const FRESH_MS = 2000
+const GUARD_LOOKS_MS = 5000
 export const STOPPED_BY_YOU = 'Stopped by you'
 const WORDS: Record<string, string> = {
   created: 'Task created', claimed: 'Task started', completed: 'Task finished', blocked: 'Task stopped', unblocked: 'Task ready again', assigned: 'Task assigned',
@@ -45,7 +47,7 @@ export class Tasks extends EventEmitter<{ changed: [string[]]; events: [{ kind: 
   /** Set by the memory module: what came of a draft. */
   outcomeOf: (taskId: string, draft: string) => string | null = () => null
 
-  constructor(private readonly hermes: HermesConnection, private readonly agents: Agents, private readonly activity: ActivityLog, db: Db, private readonly security: Security) {
+  constructor(private readonly hermes: HermesConnection, private readonly agents: Agents, private readonly activity: ActivityLog, db: Db, private readonly security: Security, private readonly plans: Plans = 'ask') {
     super()
     this.cursors = new Cursors(db)
     hermes.on('state', state => { if (state === 'connected') void this.listen(); else this.feed?.terminate() })
@@ -77,8 +79,17 @@ export class Tasks extends EventEmitter<{ changed: [string[]]; events: [{ kind: 
       summary: t.latest_summary ?? null, createdAt: ms(t.created_at), startedAt: ms(t.started_at), completedAt: ms(t.completed_at),
     }
   }
-  /** Written in one of our chats, on hold, and the user has not approved this exact text yet. */
-  waitsForPlan(t: any): boolean { return t.status === 'triage' && !t.block_recurrences && !!t.session_id && this.security.isWorkforceChat(t.session_id) && this.security.members().some(m => m.id === t.assignee) && !this.security.isAuthorised(exact(t)) }
+  /** Written in one of our chats, on hold, and nobody has released this exact text yet. */
+  private unreleased(t: any): boolean { return t.status === 'triage' && !t.block_recurrences && !!t.session_id && this.security.isWorkforceChat(t.session_id) && this.security.members().some(m => m.id === t.assignee) && !this.security.isAuthorised(exact(t)) }
+  /** It starts by itself: now, or once the guard has looked at it, which takes a moment. */
+  private startsItself(t: any): boolean { if (this.plans !== 'auto') return false; const may = this.security.selfStart(t.id); return may ?? Date.now() - (ms(t.created_at) ?? 0) < GUARD_LOOKS_MS }
+  waitsForPlan(t: any): boolean { return this.unreleased(t) && !this.startsItself(t) }
+  /** What Main Hermes wrote and nobody has to approve. `soon`: there is more that the guard has not looked at yet. */
+  async newWork(): Promise<{ ready: Exact[]; soon: boolean }> {
+    if (this.plans !== 'auto') return { ready: [], soon: false }
+    const on = new Set(this.security.members().filter(m => m.active).map(m => m.id)), rows = (await this.fresh()).filter(t => on.has(t.assignee) && this.unreleased(t) && this.startsItself(t))
+    return { ready: rows.filter(t => this.security.selfStart(t.id)).map(exact), soon: rows.some(t => this.security.selfStart(t.id) === null) }
+  }
 
   private stateOf(t: any): { state: TaskState; blockReason: string | null; needsYou: boolean } {
     const is = (state: TaskState, blockReason: string | null = null, needsYou = false) => ({ state, blockReason, needsYou })
@@ -86,7 +97,7 @@ export class Tasks extends EventEmitter<{ changed: [string[]]; events: [{ kind: 
       case 'archived': case 'done': case 'running': return is(t.status)
       case 'todo': case 'scheduled': return is('waiting')
       case 'ready': return is(t.assignee ? 'ready' : 'held')
-      case 'triage': return t.block_recurrences ? is('needs_you', t.latest_summary ?? 'It got stuck several times.', true) : this.waitsForPlan(t) ? is('approval', null, true) : is(this.security.isAuthorised(exact(t)) ? 'waiting' : 'held')
+      case 'triage': return t.block_recurrences ? is('needs_you', t.latest_summary ?? 'It got stuck several times.', true) : this.waitsForPlan(t) ? is('approval', null, true) : is(this.security.isAuthorised(exact(t)) || this.unreleased(t) ? 'waiting' : 'held')
       default: {
         const why: string | null = t.latest_summary || null
         if (why?.startsWith('Stopped')) return is('stopped', why, !why.startsWith(STOPPED_BY_YOU))
@@ -166,11 +177,13 @@ export class Tasks extends EventEmitter<{ changed: [string[]]; events: [{ kind: 
   /** For the security layer: board rows as Hermes stores them, and letting a held task go. */
   async cards(statuses: string[]): Promise<{ id: string; assignee: string | null; status: string }[]> { return (await this.fresh()).filter(t => statuses.includes(t.status)) }
   raw(id: string): Promise<{ task: any; links: { parents: string[] }; runs: any[] }> { return this.at('GET', id) }
-  /** Approved, but not begun. */
-  async notBegun(): Promise<{ id: string; assignee: string | null; status: string }[]> { return (await this.fresh()).filter(t => ['todo', 'scheduled'].includes(t.status) || t.status === 'triage' && this.security.isAuthorised(exact(t))) }
+  /** Approved or about to start by itself, but not begun. */
+  async notBegun(): Promise<{ id: string; assignee: string | null; status: string }[]> { return (await this.fresh()).filter(t => ['todo', 'scheduled'].includes(t.status) || t.status === 'triage' && (this.security.isAuthorised(exact(t)) || this.unreleased(t) && this.startsItself(t))) }
   async approvedOnHold(): Promise<any[]> { return (await this.fresh()).filter(t => t.status === 'triage' && !t.block_recurrences && t.session_id && this.security.isWorkforceChat(t.session_id) && this.security.isAuthorised(exact(t))) }
   /** A task with inputs goes to `todo`: Hermes starts it when they are done. */
   async release({ id }: { id: string }): Promise<void> { await this.patch(id, { status: (await this.raw(id)).links.parents.length ? 'todo' : 'ready' }) }
+  /** Hermes looks at its board every few seconds; this is the nudge its own app gives after a change. It keeps all of Hermes's limits. Without it the work starts a little later. */
+  async startNow(): Promise<void> { await this.hermes.http('POST', `${BOARD}/dispatch`).catch(() => {}) }
   private async patch(id: string, change: object): Promise<Task> { const { task } = await this.at('PATCH', id, '', change); this.changed([id]); return this.toTask(task) }
   async comment(id: string, text: string): Promise<void> { await this.security.require(); await this.at('POST', id, '/comments', { body: text }) }
 

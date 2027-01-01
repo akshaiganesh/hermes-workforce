@@ -1,20 +1,22 @@
 /** The real server on a random port, plus a small API client. */
 import WebSocket from 'ws'
 import type { ServerEvent } from '@workforce/protocol'
+import type { BrowsersOptions } from '../../src/browser/browsers.ts'
+import type { Plans } from '../../src/config.ts'
 import { buildServer, type WorkforceServer } from '../../src/server.ts'
 import type { Security } from '../../src/security/monitor.ts'
 import { until } from './until.ts'
 
 /** For tests of chats, groups and tasks themselves, on a Hermes without the guard. The security tests use the real monitor. */
 export const NO_GUARD: Security = {
-  guarded: () => false, members: () => [], require: async () => {}, requireAgents: () => {}, isWorkforceChat: () => false, requireChat: async () => {}, addChat: () => {}, chat: () => undefined, goals: () => [], nameGoal: () => {}, withdraw: () => {}, authorise: () => {}, isAuthorised: () => false,
+  guarded: () => false, members: () => [], require: async () => {}, requireAgents: () => {}, isWorkforceChat: () => false, requireChat: async () => {}, addChat: () => {}, chat: () => undefined, goals: () => [], nameGoal: () => {}, withdraw: () => {}, authorise: () => {}, isAuthorised: () => false, selfStart: () => null,
   accepted: () => false, run: () => undefined, note: () => null, received: () => [], asked: () => undefined, outcome: () => undefined,
 }
 
 export interface TestApp { server: WorkforceServer; url: string; client: ApiClient; stop(): Promise<void> }
 
-export async function startApp(options: { bin?: string; dataDir?: string; token?: string; guarded?: boolean } = {}): Promise<TestApp> {
-  const server = await buildServer({ host: '127.0.0.1', port: 0, dataDir: options.dataDir ?? ':memory:', hermesBin: options.bin ?? '/bin/false', origins: ['https://workforce.test'], logLevel: 'silent' }, options.guarded ? {} : { security: NO_GUARD })
+export async function startApp(options: { bin?: string; dataDir?: string; token?: string; guarded?: boolean; plans?: Plans; browsers?: Partial<BrowsersOptions> } = {}): Promise<TestApp> {
+  const server = await buildServer({ host: '127.0.0.1', port: 0, dataDir: options.dataDir ?? ':memory:', hermesBin: options.bin ?? '/bin/false', origins: ['https://workforce.test'], logLevel: 'silent', plans: options.plans ?? 'ask', browser: options.browsers?.engine ?? null }, { browsers: options.browsers, ...options.guarded ? {} : { security: NO_GUARD } })
   const url = await server.listen()
   const client = new ApiClient(url, options.token)
   if (!options.token) client.token = (await client.post('/api/pair', { code: server.auth.createCode(), name: 'Test' })).token

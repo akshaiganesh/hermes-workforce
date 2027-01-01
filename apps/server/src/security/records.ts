@@ -11,6 +11,8 @@ import { TEAM, type Permissions } from './files.ts'
 const LEASE_S = 20
 const KEEP_MS = 90 * 86_400_000
 const GUARD_KEEPS_MS = 29 * 86_400_000
+/** In the guard's note on a task that should not start by itself. The same words stand in the guard. */
+const FOR_THE_USER = 'your saved memory'
 const CHAT = 'id, agent_id AS agentId, goal, group_id AS groupId, created_at AS createdAt'
 
 /** A chat with Main Hermes, as this app knows it. A goal is one the user or its tasks gave a goal. */
@@ -69,9 +71,11 @@ export class Records {
   /** Null: an ordinary chat, which this app does not restrict. */
   chat(id: string): 'open' | 'closed' | null { const row = this.own.prepare('SELECT closed_at AS closedAt FROM workforce_chats WHERE id = ?').get(id) as { closedAt: number | null } | undefined; return row ? row.closedAt === null ? 'open' : 'closed' : null }
   isChat(id: string): boolean { return this.chat(id) === 'open' }
-  /** From a group: marked as untrusted before anything is said in it, so what it saves or shares needs approval. */
-  addChat(agentId: string, id: string, about: { goal?: string; groupId?: string } = {}) {
-    this.own.prepare('INSERT OR IGNORE INTO workforce_chats (id, agent_id, created_at, goal, group_id) VALUES (?, ?, ?, ?, ?)').run(id, agentId, Date.now(), about.goal ?? null, about.groupId ?? null)
+  /** From a group, or the chat other agents write in: marked as untrusted before anything is said in it, so what it saves or shares needs approval.
+   *  Because of that mark the second kind may also go on after the guard's records were replaced. */
+  addChat(agentId: string, id: string, about: { goal?: string; groupId?: string; botChat?: boolean } = {}) {
+    if (about.botChat) this.shared!.db.prepare('INSERT OR IGNORE INTO taint VALUES (?, ?)').run(id, "contains other agents' messages")
+    this.own.prepare(`INSERT INTO workforce_chats (id, agent_id, created_at, goal, group_id) VALUES (?, ?, ?, ?, ?) ON CONFLICT (id) DO ${about.botChat ? 'UPDATE SET closed_at = NULL' : 'NOTHING'}`).run(id, agentId, Date.now(), about.goal ?? null, about.groupId ?? null)
     this.shared!.db.prepare('INSERT OR IGNORE INTO chats VALUES (?)').run(id)
     if (about.groupId) this.shared!.db.prepare('INSERT OR IGNORE INTO taint VALUES (?, ?)').run(id, 'contains a group discussion')
   }
@@ -85,11 +89,18 @@ export class Records {
   stoppedAt(): number | null { return (this.own.prepare('SELECT at FROM workforce_stop').get() as { at: number } | undefined)?.at ?? null }
   setStopped(deviceId: string | null) { this.own.prepare('INSERT OR IGNORE INTO workforce_stop VALUES (1, ?, ?)').run(Date.now(), deviceId) }
   clearStopped() { this.own.prepare('DELETE FROM workforce_stop').run() }
+  /** May this task start by itself? Null: the guard has not looked at it yet. Never one the guard marked for the user, or that was started or taken back before. */
+  selfStart(id: string): boolean | null {
+    if (this.own.prepare('SELECT 1 FROM workforce_settled WHERE id = ?').get(id)) return false
+    return this.read(db => db.prepare('SELECT 1 FROM created WHERE task = ?').get(id)) ? !this.note(id)?.includes(FOR_THE_USER) : null
+  }
+  private settle(id: string) { this.own.prepare('INSERT OR IGNORE INTO workforce_settled VALUES (?, ?)').run(id, Date.now()) }
   authorise(id: string, fingerprint: string) {
+    this.settle(id)
     this.own.prepare('INSERT INTO workforce_tasks VALUES (?, ?, ?) ON CONFLICT (id) DO UPDATE SET fingerprint = excluded.fingerprint, at = excluded.at').run(id, fingerprint, Date.now())
     this.shared!.db.prepare('INSERT OR REPLACE INTO tasks VALUES (?, ?)').run(id, fingerprint)
   }
-  withdraw(id: string) { this.own.prepare('DELETE FROM workforce_tasks WHERE id = ?').run(id); try { this.shared?.db.prepare('DELETE FROM tasks WHERE id = ?').run(id) } catch { /* unreadable: removed as forged by the next check */ } }
+  withdraw(id: string) { this.settle(id); this.own.prepare('DELETE FROM workforce_tasks WHERE id = ?').run(id); try { this.shared?.db.prepare('DELETE FROM tasks WHERE id = ?').run(id) } catch { /* unreadable: removed as forged by the next check */ } }
   isAuthorised(id: string, fingerprint: string): boolean { return !!this.own.prepare('SELECT 1 FROM workforce_tasks WHERE id = ? AND fingerprint = ?').get(id, fingerprint) }
   accepted(id: string): boolean { try { return !!this.shared?.db.prepare('SELECT 1 FROM handoffs WHERE task = ?').get(id) } catch { return false } }
   run(id: number): { code: string; cpuSeconds: number | null; memoryMb: number | null } | undefined {

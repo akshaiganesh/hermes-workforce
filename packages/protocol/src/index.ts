@@ -219,6 +219,20 @@ export const BrowserInput = Type.Union([
 ])
 export type BrowserInput = Static<typeof BrowserInput>
 
+/** Work an agent does on a schedule, also when the user is away. */
+export const Routine = Type.Object({
+  id: Text, agentId: Text, name: Text, prompt: Text, schedule: Type.String({ description: 'As it was given: five cron fields, or words such as "every 2h".' }), says: Type.String({ description: 'The schedule as Hermes shows it.' }), timezone: Nullable(Text),
+  on: Type.Boolean(), running: Type.Boolean(), nextRunAt: Nullable(Time), lastRunAt: Nullable(Time), problem: Nullable(Type.String({ description: 'Why the last run did not work.' })),
+})
+export type Routine = Static<typeof Routine>
+const routineFields = { name: Type.String({ minLength: 1, maxLength: 100 }), prompt: Type.String({ minLength: 1, maxLength: 4000 }), schedule: Type.String({ minLength: 1, maxLength: 100 }), timezone: Type.Optional(Type.String({ maxLength: 64, description: 'Such as Asia/Kolkata. Without it the time of the computer counts.' })) }
+export const RoutineInput = Type.Object({ agentId: Text, ...routineFields })
+export type RoutineInput = Static<typeof RoutineInput>
+export const RoutineChange = Type.Partial(Type.Object(routineFields))
+export type RoutineChange = Static<typeof RoutineChange>
+export const RoutineRun = Type.Object({ id: Text, startedAt: Nullable(Time), endedAt: Nullable(Time), running: Type.Boolean(), status: Nullable(Text), conversationId: Nullable(Type.String({ description: 'The chat in which it ran.' })), text: Text })
+export type RoutineRun = Static<typeof RoutineRun>
+
 export const AuditItem = Type.Object({
   id: Type.Number(), at: Time, agentId: Nullable(Text), surface: Nullable(Text), conversationId: Nullable(Text), taskId: Nullable(Text), tool: Text, decision: AuditDecision, reason: Text,
 })
@@ -258,6 +272,7 @@ export type ServerEvent =
   /** Something about a memory or a proposal changed. */
   | { type: 'memory.changed' }
   | { type: 'browsers.changed' }
+  | { type: 'routines.changed' }
   | { type: 'groups.changed'; groupIds: string[] }
   | { type: 'tasks.changed'; taskIds: string[] }
   | { type: 'activity'; item: Activity }

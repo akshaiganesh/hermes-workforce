@@ -26,7 +26,7 @@ beforeEach(async () => {
   r['profiles.list'] = () => ({ profiles: hermes.agents.map(name => ({ name, is_default: name === 'default' })) }); r['session.create'] = () => ({ session_id: `chat-${++next}` }); r['session.list'] = () => ({ sessions: [] }); r['groups.list'] = () => ({ rooms: [], next_offset: null })
   r['session.resume'] = () => ({ prompts: [], pending: [], replay_epoch: 'e', last_sequence: 0, running: false }); r[`GET ${BOARD}/board`] = () => ({ latest_event_id: 0, columns: [{ tasks: [...rows.values()] }] })
   r['GET /api/sessions'] = () => ({ sessions: [], total: 0 })
-  server = await buildServer({ host: '127.0.0.1', port: 0, dataDir: ':memory:', hermesBin: '/bin/false', origins: ['https://workforce.test'], logLevel: 'silent' }, { hermes: hermes as any, run })
+  server = await buildServer({ host: '127.0.0.1', port: 0, dataDir: ':memory:', hermesBin: '/bin/false', origins: ['https://workforce.test'], logLevel: 'silent', plans: 'ask', browser: null }, { hermes: hermes as any, run })
   api = new ApiClient(await server.listen()); api.token = (await api.post('/api/pair', { code: server.auth.createCode(), name: 'Phone' })).token
   await until(() => server.monitor.state.healthy)
 })

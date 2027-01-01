@@ -3,6 +3,7 @@ import { join } from 'node:path'
 import Database from 'better-sqlite3'
 import { ActivityLog } from '../../src/activity.ts'
 import { Agents } from '../../src/agents.ts'
+import type { Plans } from '../../src/config.ts'
 import { Conversations } from '../../src/conversations.ts'
 import { openDatabase } from '../../src/db.ts'
 import { Decisions } from '../../src/decisions.ts'
@@ -23,9 +24,9 @@ export class Crew {
   readonly monitor = new SecurityMonitor(this.hermes as any, this.db); readonly activity = new ActivityLog(this.db); readonly agents = new Agents(this.hermes as any)
   readonly decisions: Decisions; readonly groups: Groups; readonly tasks: Tasks; readonly chats: Conversations; readonly goals: Goals; readonly memories: Memories; readonly workforce: Workforce
   readonly rows = new Map<string, any>(); private readonly opened: Database.Database[] = []
-  constructor(security?: Security) {
+  constructor(security?: Security, plans: Plans = 'ask') {
     const h = this.hermes as any, s = security ?? this.monitor
-    this.decisions = new Decisions(this.activity, this.db, s); this.groups = new Groups(h, this.agents, this.decisions, this.activity, this.db, s); this.tasks = new Tasks(h, this.agents, this.activity, this.db, s)
+    this.decisions = new Decisions(this.activity, this.db, s); this.groups = new Groups(h, this.agents, this.decisions, this.activity, this.db, s); this.tasks = new Tasks(h, this.agents, this.activity, this.db, s, plans)
     this.chats = new Conversations(h, this.agents, this.decisions, this.activity, s); this.memories = new Memories(h, this.agents, this.activity, s); this.goals = new Goals(this.chats, this.tasks, s)
     this.tasks.outcomeOf = (task, draft) => this.memories.outcomeOf(task, draft)
     this.workforce = new Workforce(this.monitor, this.tasks, this.groups, this.chats, this.activity, { proofMs: 100 })

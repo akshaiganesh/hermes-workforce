@@ -1,5 +1,6 @@
 import { homedir } from 'node:os'
 import { join } from 'node:path'
+import { findEngine, type Engine } from './browser/sandbox.ts'
 
 export interface Config {
   host: string; port: number
@@ -9,7 +10,12 @@ export interface Config {
   /** Addresses the web app is opened at, besides this computer itself. */
   origins: string[]
   logLevel: string
+  /** `auto`: a task that Main Hermes writes starts once the guard has looked at it. `ask`: every plan waits for the user first. */
+  plans: Plans
+  /** The browser for the specialists. Null: there is none, or it is switched off. */
+  browser: Engine | null
 }
+export type Plans = 'auto' | 'ask'
 
 export function loadConfig(env = process.env): Config {
   const port = Number(env.WORKFORCE_PORT ?? 8790)
@@ -20,5 +26,7 @@ export function loadConfig(env = process.env): Config {
     dataDir: env.WORKFORCE_DATA_DIR ?? join(homedir(), '.local/share/hermes-workforce'),
     hermesBin: env.WORKFORCE_HERMES_BIN ?? join(homedir(), '.local/bin/hermes'),
     logLevel: env.WORKFORCE_LOG_LEVEL ?? 'info',
+    plans: env.WORKFORCE_PLANS === 'ask' ? 'ask' : 'auto',
+    browser: env.WORKFORCE_BROWSER === 'off' ? null : findEngine(env),
   }
 }

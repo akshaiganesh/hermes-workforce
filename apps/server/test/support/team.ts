@@ -22,19 +22,20 @@ providers:
 `
 const TEST_ONLY = 'security: {allow_lazy_installs: false, allow_private_urls: true}\ntelemetry:\n  shared_metrics: {enabled: false, send: false}\n'
 
-export interface TeamOptions { model?: (url: string, agent: string) => string; main?: string; realWeb?: boolean }
+export interface TeamOptions { model?: (url: string, agent: string) => string; main?: string; realWeb?: boolean; /** Seconds between two looks at the board. */ interval?: number; /** Agents may write to each other. */ botMode?: boolean }
 
 export function installTeam(hermes: HermesSandbox, modelUrl: string, o: TeamOptions = {}) {
   // Agents are plain folders. `hermes profile create` makes the same ones but copies skills for up to 40 s each.
   for (const agent of [TEAM.main, ...TEAM.specialists]) {
     const home = homeOf(hermes.hermesHome, agent), main = agent === TEAM.main
     mkdirSync(home, { recursive: true })
-    let settings = readFileSync(join(SETTINGS, `${main ? 'main' : agent}.yaml`), 'utf8').replace('enabled: [workforce-guard]', 'enabled: [workforce-guard, testweb]').replace('kanban:\n', 'kanban:\n  dispatch_interval_seconds: 2\n')
+    let settings = readFileSync(join(SETTINGS, `${main ? 'main' : agent}.yaml`), 'utf8').replace('enabled: [workforce-guard]', 'enabled: [workforce-guard, testweb]').replace(/dispatch_interval_seconds: 10/, `dispatch_interval_seconds: ${o.interval ?? 2}`)
     if (!o.realWeb) settings = settings.replace('workforce_provider: free', 'workforce_provider: testweb')
     writeFileSync(join(home, 'config.yaml'), (o.model ?? openAi)(modelUrl, agent) + TEST_ONLY + (main ? EVERYDAY + (o.main ?? '') : '') + settings)
     cpSync(GUARD_FOLDER, guardOf(hermes.hermesHome, agent), { recursive: true, filter: p => !p.includes('__pycache__') })
     cpSync(join(import.meta.dirname, 'testweb'), join(home, 'plugins/testweb'), { recursive: true })
     mkdirSync(join(home, 'memories'), { recursive: true })
+    if (o.botMode) writeFileSync(join(home, 'profile.yaml'), "ui_meta:\n  hermes-bots: {}\n")
     writeFileSync(join(home, 'SOUL.md'), `You are ${agent}. IDENTITY-${agent}\n`)
     if (main) { writeFileSync(join(home, 'memories/MEMORY.md'), `The user has a ${PERSONAL.memory} and carries an injector\n`); writeFileSync(join(home, 'memories/USER.md'), `${PERSONAL.profile} is where the user was born\n`) }
     else writeFileSync(join(home, 'memories/MEMORY.md'), `OWNNOTE-${agent} check the footer first\n`)

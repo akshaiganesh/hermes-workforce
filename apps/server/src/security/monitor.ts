@@ -28,7 +28,7 @@ export interface Security extends GuardNotes {
   isWorkforceChat(id: string): boolean
   /** Before anything is sent to a chat or approved in it. Ordinary chats always pass. */
   requireChat(id: string): Promise<void>
-  addChat(agentId: string, id: string, about?: { goal?: string; groupId?: string }): void
+  addChat(agentId: string, id: string, about?: { goal?: string; groupId?: string; botChat?: boolean }): void
   chat(id: string): WorkforceChat | undefined
   goals(page: { limit: number; before?: number }): WorkforceChat[]
   nameGoal(id: string, goal: string): void
@@ -36,6 +36,8 @@ export interface Security extends GuardNotes {
   /** Takes an approval back. */
   withdraw(taskId: string): void
   isAuthorised(task: Exact): boolean
+  /** May it start without the user? Null: not known yet. */
+  selfStart(taskId: string): boolean | null
   /** What the guard noticed about a task, and what its specialist was given from memory. */
   note(taskId: string): string | null
   received(taskId: string): { source: string; text: string }[]
@@ -160,7 +162,8 @@ export class SecurityMonitor extends EventEmitter<{ changed: [SecurityState]; lo
     if (chat === 'closed') throw new AppError('chat_closed', 409, "This workforce chat was closed because the guard's records were reset. Start a new one.")
     if (chat) await this.require()
   }
-  addChat(agentId: string, id: string, about?: { goal?: string; groupId?: string }) { this.records.addChat(agentId, id, about) }
+  selfStart(taskId: string) { return this.records.selfStart(taskId) }
+  addChat(agentId: string, id: string, about?: { goal?: string; groupId?: string; botChat?: boolean }) { this.records.addChat(agentId, id, about) }
   chat(id: string) { return this.records.workforceChat(id) }
   goals(page: { limit: number; before?: number }) { return this.records.goals(page) }
   nameGoal(id: string, goal: string) { this.records.nameGoal(id, goal) }

@@ -1,5 +1,5 @@
 """The records the guard and the Workforce backend share: one small SQLite file in Hermes's home.
-The backend writes lease, chats, tasks and team. The guard writes the rest."""
+The backend writes lease, chats, tasks, team and routines. The guard writes the rest."""
 import os, sqlite3, threading, time
 
 LEASE_SECONDS = 20
@@ -10,6 +10,7 @@ CREATE TABLE IF NOT EXISTS lease(id INTEGER PRIMARY KEY CHECK(id=1), expires REA
 CREATE TABLE IF NOT EXISTS chats(session TEXT PRIMARY KEY);
 CREATE TABLE IF NOT EXISTS tasks(id TEXT PRIMARY KEY, fingerprint TEXT);
 CREATE TABLE IF NOT EXISTS team(id TEXT PRIMARY KEY, web INTEGER, todo INTEGER, memory INTEGER, result TEXT, active INTEGER, role TEXT);
+CREATE TABLE IF NOT EXISTS routines(job TEXT PRIMARY KEY, agent TEXT);
 CREATE TABLE IF NOT EXISTS loads(pid INTEGER, agent TEXT, code TEXT, at REAL, PRIMARY KEY(pid, agent));
 CREATE TABLE IF NOT EXISTS created(task TEXT PRIMARY KEY, session TEXT);
 CREATE TABLE IF NOT EXISTS runs(run TEXT PRIMARY KEY, task TEXT, agent TEXT, pid INTEGER, code TEXT, started REAL, ended REAL, cpu_s REAL, rss_mb REAL);

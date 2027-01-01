@@ -1,6 +1,9 @@
 /** Direct conversations. Hermes stores them; this follows the ones in use so that streaming, decisions and recovery work.
  *  Nothing here must survive a restart: every field is rebuilt from Hermes. */
+import { randomUUID } from 'node:crypto'
 import { EventEmitter } from 'node:events'
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import type { Conversation, ConversationEvent, ConversationState, LiveTurn, MessagePage } from '@workforce/protocol'
 import type { ActivityLog } from './activity.ts'
 import type { Agents } from './agents.ts'
@@ -35,6 +38,8 @@ interface Events {
 const CLIENT = { name: 'hermes-workforce' }
 /** What Main Hermes has in a chat for the team on top of everything it has anyway: the task board and the team's knowledge. */
 const FOR_THE_TEAM = ['kanban', 'workforce']
+/** Hermes's name for the one chat of an agent in which other agents write to it. */
+const BOT_CHAT = 'Bot Chat'
 const CLOSED = "This chat was closed because the guard's records were reset. Start a new one."
 const IDLE_MS = 10 * 60_000
 /** Conversations started by a person at a local screen. Telegram and scheduled runs are left alone. */
@@ -48,6 +53,8 @@ const needsReopening = (error: unknown) => {
 }
 /** Hermes holds a chat whose answer a crash cut off. It can be released, but then its next answer never comes (seen with Hermes 1.1.2), so this app does not offer that. */
 const CUT_OFF = 'Hermes stopped in the middle of an answer here, so this chat cannot go on. Nothing was repeated. Start a new chat to continue.'
+/** One agent writing to others, as a line for the timeline. */
+const toAgents = (args: unknown) => { const { target = '', message = '' } = (args ?? {}) as Record<string, unknown>; return `Wrote to ${String(target)}: ${String(message).slice(0, 300)}` }
 const notFound = () => new AppError('conversation_not_found', 404, 'That conversation does not exist.')
 
 export class Conversations extends EventEmitter<Events> {
@@ -56,6 +63,8 @@ export class Conversations extends EventEmitter<Events> {
   readonly viewers = new Map<string, number>()
   /** Agents working in a place this app does not show, such as Telegram. */
   private elsewhere = new Map<string, string>()
+  /** Agent → its Bot Chat. These are always followed, so that the timeline shows what agents say to each other. */
+  private readonly botChats = new Map<string, string>()
   private timers: NodeJS.Timeout[] = []
 
   constructor(private readonly hermes: HermesConnection, private readonly agents: Agents, private readonly decisions: Decisions, private readonly activity: ActivityLog, private readonly security: Security) {
@@ -110,13 +119,34 @@ export class Conversations extends EventEmitter<Events> {
     if (workforce && agentId !== TEAM.main) throw new AppError('not_the_leader', 400, 'Only Main Hermes gives work to the team.')
     if (workforce) await this.security.require()
     // Never pass the title here: Hermes would return an existing conversation that has it instead of a new one.
-    // Hermes adds the instruction files of a chat's working folder, by default the user's home. A specialist gets its own folder instead.
-    const place = this.security.members().some(m => m.id === agentId) ? { cwd: homeOf(this.hermes.home!, agentId), cwd_explicit: true } : {}
-    const { session_id: id } = await this.hermes.request<any>('session.create', { profile: agentId, source: 'gui', client: CLIENT, request_id: requestId, ...place, ...(workforce ? { toolsets: await this.teamTools() } : {}) }, 45_000)
+    const { session_id: id } = await this.hermes.request<any>('session.create', { profile: agentId, source: 'gui', client: CLIENT, request_id: requestId, ...this.place(agentId), ...(workforce ? { toolsets: await this.teamTools() } : {}) }, 45_000)
     if (workforce) this.security.addChat(agentId, id, about)
     if (title) await this.rename(agentId, id, requestId, title)
     this.emit('changed', agentId)
     return this.state(agentId, id)
+  }
+
+  /** Hermes adds the instruction files of a chat's working folder, by default the user's home. A specialist gets its own folder instead. */
+  private place(agentId: string) { return this.security.members().some(m => m.id === agentId) ? { cwd: homeOf(this.hermes.home!, agentId), cwd_explicit: true } : {} }
+
+  /** Opens the chat in which other agents write to this one, and makes it when there is none. Hermes finds it by its name; a long one goes on under a new id.
+   *  Made here first, because one that Hermes makes for a first message would work in the user's home folder. */
+  async botChat(agentId: string): Promise<ConversationState> {
+    const main = agentId === TEAM.main, { sessions = [] } = await this.agents.require(agentId).then(() => this.hermes.request<any>('session.list', { profile: agentId, title: BOT_CHAT }))
+    if (main) await this.security.require()
+    const id: string = sessions[0]?.resolved_id ?? sessions[0]?.session_id ?? sessions[0]?.id
+      ?? (await this.hermes.request<any>('session.create', { profile: agentId, source: 'gui', client: CLIENT, request_id: randomUUID(), title: BOT_CHAT, ...this.place(agentId), ...(main ? { toolsets: await this.teamTools() } : { follow_profile_config: true }) }, 45_000)).session_id
+    if (main && !this.security.isWorkforceChat(id)) this.security.addChat(agentId, id, { botChat: true })
+    const before = this.followed.get(this.botChats.get(agentId) ?? '')
+    if (before && before.id !== id) before.usedAt = 0 // it went on under a new id
+    this.botChats.set(agentId, id)
+    return this.state(agentId, id)
+  }
+  /** Hermes lets agents write to each other once one of them is marked for it. */
+  private botMode(): boolean { const { home } = this.hermes; return !!home && [TEAM.main, ...this.security.members().map(m => m.id)].some(a => { try { return readFileSync(join(homeOf(home, a), 'profile.yaml'), 'utf8').includes('hermes-bots') } catch { return false } }) }
+  async followBotChats(): Promise<void> {
+    if (!this.security.guarded() || !this.botMode()) return
+    for (const agent of [TEAM.main, ...this.security.members().filter(m => m.active).map(m => m.id)]) await this.botChat(agent).catch(() => {})
   }
 
   /** Hermes takes a whole list of toolsets or none, so this names the ones Main Hermes has now and adds the team's. */
@@ -159,11 +189,13 @@ export class Conversations extends EventEmitter<Events> {
   /** Replies being written now, and agents busy in a place this app does not show. */
   running(): { agentId: string; id: string }[] { return [...this.followed.values()].filter(c => c.running).map(({ agentId, id }) => ({ agentId, id })) }
   busyElsewhere(): Map<string, string> { return this.elsewhere }
-  /** Stops Main Hermes in every workforce chat where it is working. */
+  /** Stops Main Hermes in every workforce chat where it is working, and every specialist wherever it is answering. Groups are stopped by their own module. */
   async stopAll(): Promise<void> {
-    const { sessions } = await this.hermes.request<any>('session.list', { profile: TEAM.main, scope: 'live', limit: 200 }).catch(() => ({ sessions: [] }))
-    const ids = new Set([...sessions.filter((s: any) => s.running).map((s: any) => s.session_id), ...this.running().map(c => c.id)].filter(id => this.security.isWorkforceChat(id)))
-    await Promise.allSettled([...ids].map(id => this.interrupt(TEAM.main, id)))
+    await Promise.allSettled([TEAM.main, ...this.security.members().map(m => m.id)].map(async agent => {
+      const { sessions = [] } = await this.hermes.request<any>('session.list', { profile: agent, scope: 'live', limit: 200, include_hidden: true }).catch(() => ({ sessions: [] }))
+      const ids = new Set<string>([...sessions.filter((s: any) => s.running && !/bot_room|kanban/.test(s.source ?? '')).map((s: any) => s.session_id), ...this.running().filter(c => c.agentId === agent).map(c => c.id)])
+      await Promise.allSettled([...ids].filter(id => agent !== TEAM.main || this.security.isWorkforceChat(id)).map(id => this.interrupt(agent, id)))
+    }))
   }
 
   async update(agentId: string, id: string, requestId: string, change: { title?: string; archived?: boolean }): Promise<void> {
@@ -367,6 +399,7 @@ export class Conversations extends EventEmitter<Events> {
   private record(c: Followed, event: HermesEvent, change: ConversationEvent) {
     if (event.payload?.text === NO_REPLY) return
     const text = change.kind === 'turn.started' ? change.text && `Started on: ${change.text}`
+      : change.kind === 'tool.started' && change.tool.name === 'message_agent' ? toAgents(change.tool.args)
       : change.kind === 'tool.started' ? `Used ${change.tool.name}${change.tool.summary && `: ${change.tool.summary}`}`
       : change.kind === 'delegation.started' ? `Delegated: ${change.goal}`
       : change.kind === 'delegation.finished' ? `Helper finished (${change.status}): ${change.summary}`
@@ -391,13 +424,14 @@ export class Conversations extends EventEmitter<Events> {
       if (other) elsewhere.set(agent.id, other.source ?? '')
       for (const s of sessions) if (s.running && LOCAL_SOURCES.has(s.source) && !this.followed.has(s.session_id)) await this.follow(agent.id, s.session_id).catch(() => {})
     }
+    await this.followBotChats()
     const same = JSON.stringify([...elsewhere]) === JSON.stringify([...this.elsewhere]); this.elsewhere = elsewhere
     if (!same) this.emit('elsewhere')
   }
 
   private async releaseIdle() {
     for (const c of [...this.followed.values()]) {
-      if (c.running || c.opening || this.viewers.get(c.id) || Date.now() - c.usedAt < IDLE_MS) continue
+      if (c.running || c.opening || this.botChats.get(c.agentId) === c.id || this.viewers.get(c.id) || Date.now() - c.usedAt < IDLE_MS) continue
       this.followed.delete(c.id)
       await this.hermes.request('session.detach', { profile: c.agentId, session_id: c.id, subscription_id: c.subscription }).catch(() => {})
     }

@@ -1,4 +1,4 @@
-/** Starts the tasks the user approved, and stops everything when the user says so or the guard cannot be relied on.
+/** Starts the tasks that were approved or need no approval, and stops everything when the user says so or the guard cannot be relied on.
  *  It never decides what work exists or who does it: that is Main Hermes. */
 import type { ActivityLog } from '../activity.ts'
 import type { Conversations } from '../conversations.ts'
@@ -15,6 +15,9 @@ export class Workforce {
   private stopped = false
   private stopping: Promise<void> | undefined
   private readonly proofMs: number
+  private releasing: Promise<unknown> = Promise.resolve()
+  /** More that ends with everything else, such as the browsers. */
+  readonly alsoStop: (() => unknown)[] = []
   constructor(private readonly monitor: SecurityMonitor, private readonly tasks: Tasks, private readonly groups: Groups, private readonly chats: Conversations, private readonly activity: ActivityLog, options: { proofMs?: number } = {}) {
     this.proofMs = options.proofMs ?? 30_000
     monitor.on('changed', ({ healthy, stoppedAt }) => {
@@ -30,7 +33,7 @@ export class Workforce {
       // One line per agent, place and hour: an agent that keeps trying must not push everything else out of sight.
       if (e.decision === 'block') activity.add({ ...place, key: `refused:${e.agentId}:${e.taskId || e.conversationId}:${Math.floor(e.at / HOUR_MS)}`, kind: 'security.refused', text: `The guard refused ${e.tool || 'a request'}: ${e.reason}` })
     })
-    tasks.on('events', events => { for (const e of events) if (e.kind === 'claimed') void this.proveWorker(e.task_id).catch(() => {}) })
+    tasks.on('events', events => { for (const e of events) if (e.kind === 'claimed') void this.proveWorker(e.task_id).catch(() => {}); if (events.some(e => e.kind === 'created')) void this.releaseWaiting().catch(() => {}); if (events.some(e => e.kind === 'completed') && this.wasHealthy) void tasks.startNow() /* what waited for it */ })
   }
   stop() { this.stopped = true }
 
@@ -52,12 +55,24 @@ export class Workforce {
     if (at !== null) this.activity.add({ key: `workforce:resumed:${at}`, kind: 'workforce.resumed', text: 'You resumed the workforce' })
   }
 
-  /** Tasks the user approved that are still on hold, because this app or the guard stopped in between. */
-  async releaseWaiting(): Promise<void> {
-    for (const task of await this.tasks.approvedOnHold()) {
-      if (!(await this.monitor.check()).healthy) return
+  /** New tasks that need no approval, and approved ones that are still on hold because this app or the guard stopped in between. One round at a time. */
+  releaseWaiting(): Promise<void> { const round = this.releasing.catch(() => {}).then(() => this.release()); this.releasing = round; return round }
+  private async release(): Promise<void> {
+    for (let soon = true; soon && !this.stopped;) {
+      const work = await this.tasks.newWork(); soon = work.soon
+      if (work.ready.length && (await this.monitor.check()).healthy) for (const task of work.ready) this.monitor.authorise(task) // all of them before the first one starts
+      if (await this.startApproved() === false) return
+      if (soon) await new Promise(r => setTimeout(r, 200))
+    }
+  }
+  private async startApproved(): Promise<boolean> {
+    const waiting = await this.tasks.approvedOnHold()
+    for (const task of waiting) {
+      if (!(await this.monitor.check()).healthy) return false
       await this.tasks.release(task)
     }
+    if (waiting.length) await this.tasks.startNow()
+    return true
   }
 
   /** Every worker writes a record when the guard loads in it. No record, no work. */
@@ -85,6 +100,7 @@ export class Workforce {
       this.active(notBegun).then(cards => Promise.allSettled(cards.map(c => this.tasks.stopTask(c.id, reason)))),
       this.groups.stopAll(),
       this.chats.stopAll(),
+      ...this.alsoStop.map(async stop => stop()),
     ]).then(() => { this.stopping = undefined })
   }
 }

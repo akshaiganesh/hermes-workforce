@@ -1,5 +1,6 @@
 /** The HTTP and WebSocket API. Handlers stay thin: check, call one module, answer. */
-import { mkdirSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import swagger from '@fastify/swagger'
 import { Type as T, type TypeBoxTypeProvider } from '@fastify/type-provider-typebox'
@@ -11,6 +12,7 @@ import { AgentStatus } from './agent-status.ts'
 import { Agents } from './agents.ts'
 import { Attachments, MAX_FILE_BYTES } from './attachments.ts'
 import { Auth } from './auth.ts'
+import { Browsers, type BrowsersOptions } from './browser/browsers.ts'
 import type { Config } from './config.ts'
 import { Conversations } from './conversations.ts'
 import { openDatabase } from './db.ts'
@@ -37,7 +39,7 @@ declare module 'fastify' { interface FastifyRequest { deviceId: string } interfa
 export type WorkforceServer = Awaited<ReturnType<typeof buildServer>>
 
 /** `options` is for tests only: main.ts never passes it, so the checks cannot be configured away. */
-export async function buildServer(config: Config, options: { security?: Security; hermes?: HermesConnection; run?: Run } = {}) {
+export async function buildServer(config: Config, options: { security?: Security; hermes?: HermesConnection; run?: Run; browsers?: Partial<BrowsersOptions> } = {}) {
   const temporary = config.dataDir === ':memory:'
   if (!temporary) mkdirSync(config.dataDir, { recursive: true, mode: 0o700 })
   const db = openDatabase(temporary ? ':memory:' : join(config.dataDir, 'workforce.db'))
@@ -47,12 +49,15 @@ export async function buildServer(config: Config, options: { security?: Security
   const agents = new Agents(hermes), decisions = new Decisions(activity, db, security)
   const conversations = new Conversations(hermes, agents, decisions, activity, security)
   const groups = new Groups(hermes, agents, decisions, activity, db, security)
-  const tasks = new Tasks(hermes, agents, activity, db, security)
+  const tasks = new Tasks(hermes, agents, activity, db, security, config.plans)
   const workforce = options.security ? undefined : new Workforce(monitor, tasks, groups, conversations, activity)
   const goals = new Goals(conversations, tasks, security), memories = new Memories(hermes, agents, activity, security)
   const agentStatus = new AgentStatus(hermes, agents, conversations, groups, tasks, decisions, activity, security, () => monitor.state)
   tasks.outcomeOf = (task, draft) => memories.outcomeOf(task, draft)
   const team = new Team(hermes, agents, tasks, conversations, groups, memories, activity, monitor, options.run ?? hermesCommand(config.hermesBin))
+  const browserFiles = temporary ? mkdtempSync(join(tmpdir(), 'wf-browsers-')) : join(config.dataDir, 'browsers')
+  const browsers = new Browsers(decisions, activity, security, { engine: config.browser, dir: browserFiles, ...options.browsers })
+  workforce?.alsoStop.push(() => browsers.stopAll()); team.onGone = id => browsers.forget(id)
   const attachments = new Attachments(db, conversations)
   const live = new Live(conversations, id => !!db.prepare('SELECT 1 FROM devices WHERE id = ?').get(id))
 
@@ -75,6 +80,9 @@ export async function buildServer(config: Config, options: { security?: Security
   agentStatus.on('changed', list => live.broadcast({ type: 'agents.changed', agents: list }))
   monitor.on('changed', state => { app.log.info({ healthy: state.healthy, problems: state.problems.map(p => p.code) }, 'Guard'); live.broadcast({ type: 'security', state }); agentStatus.soon() })
   activity.on('added', item => live.broadcast({ type: 'activity', item }))
+  browsers.on('changed', () => live.broadcast({ type: 'browsers.changed' }))
+  // The guard asks for browsers over a socket file next to its records. The chats in which agents write to each other are opened once the guard is well.
+  monitor.on('changed', ({ healthy }) => { if (healthy && hermes.home) { void browsers.openDoor(join(hermes.home, 'workforce/browser.sock')).catch(error => app.log.error({ err: error }, 'No browsers')); void conversations.followBotChats().catch(() => {}) } })
   // Requests from before a restart are over unless Hermes listed them again, in chats and in groups.
   const listed = new Set<string>(), heard = (from: string) => { listed.add(from); if (listed.size === 2) { listed.clear(); decisions.reconcile() } }
   hermes.on('state', () => listed.clear()); conversations.on('recovered', () => heard('chats')); groups.on('recovered', () => heard('groups'))
@@ -181,6 +189,17 @@ export async function buildServer(config: Config, options: { security?: Security
     api.post('/api/agents/:id/enabled', { schema: { ...describe('Agents', 'Switch an agent on or off. Off: the guard refuses it everything, and its running work ends'), params: AgentId, body: T.Object({ enabled: T.Boolean() }), response: { 200: P.AgentSetup } } },
       async request => changed(await team.setEnabled(request.params.id, request.body.enabled)))
     api.delete('/api/agents/:id', { schema: { ...describe('Agents', 'Delete an agent that was made here. A copy is kept on this computer'), params: AgentId, response: { 200: Ok } } }, async request => { await team.remove(request.params.id); return changed(ok) })
+
+    api.post('/api/agents/:id/bot-chat', { schema: { ...describe('Agents', 'Open the one chat in which other agents write to this agent'), params: AgentId, response: { 200: P.ConversationState } } }, request => conversations.botChat(request.params.id))
+
+    api.get('/api/browsers', { schema: { ...describe('Browsers', "The specialists' own browsers"), response: { 200: T.Object({ engine: T.Union([T.String(), T.Null()]), browsers: T.Array(P.BrowserState) }) } } }, () => ({ engine: browsers.engine, browsers: browsers.list() }))
+    api.get('/api/browsers/:id/screen', { schema: { ...describe('Browsers', 'What the browser shows now, as a JPEG'), params: AgentId } }, async (request, reply) => reply.type('image/jpeg').send(await browsers.screen(request.params.id)))
+    api.get('/api/browsers/:id/pictures/:name', { schema: { ...describe('Browsers', 'A picture the agent took'), params: T.Object({ id: Ref, name: Ref }) } }, async (request, reply) => reply.type('image/jpeg').send(browsers.picture(request.params.id, request.params.name)))
+    api.post('/api/browsers/:id/take', { schema: { ...describe('Browsers', 'Take over the browser, for example to sign in. The agent waits'), params: AgentId, response: { 200: Ok } } }, async request => { await browsers.take(request.params.id); return ok })
+    api.post('/api/browsers/:id/input', { schema: { ...describe('Browsers', 'One step of yours in a browser you took over. It is not written down anywhere'), params: AgentId, body: P.BrowserInput, response: { 200: Ok } } }, async request => { await browsers.input(request.params.id, request.body); return ok })
+    api.post('/api/browsers/:id/give-back', { schema: { ...describe('Browsers', 'Let the agent go on'), params: AgentId, response: { 200: Ok } } }, request => { browsers.giveBack(request.params.id); return ok })
+    api.post('/api/browsers/:id/close', { schema: { ...describe('Browsers', 'Close the browser. It stays signed in'), params: AgentId, response: { 200: Ok } } }, request => { browsers.close(request.params.id); return ok })
+    api.delete('/api/browsers/:id', { schema: { ...describe('Browsers', 'Close the browser and delete its cookies and pictures: signed out everywhere'), params: AgentId, response: { 200: Ok } } }, async request => { await browsers.forget(request.params.id); return ok })
 
     const chats = '/api/agents/:agentId/conversations'
     api.get(chats, { schema: { ...describe('Conversations', 'List conversations, most recent first'), params: AgentRef,
@@ -295,12 +314,12 @@ export async function buildServer(config: Config, options: { security?: Security
   const prune = () => { activity.prune(); decisions.prune(); monitor.records.prune() }
   const pruning = setInterval(prune, 86_400_000).unref()
   return {
-    app, auth, db, hermes, monitor,
+    app, auth, db, hermes, monitor, browsers,
     async listen(): Promise<string> {
       activity.prune(); decisions.prune()
       const url = await app.listen({ host: config.host, port: config.port })
       if (!config.port) allowSelf(Number(new URL(url).port))
-      hermes.start(); conversations.start()
+      hermes.start(); conversations.start(); browsers.start()
       if (!options.security) monitor.start()
       return url
     },
@@ -308,7 +327,8 @@ export async function buildServer(config: Config, options: { security?: Security
     async close() {
       clearInterval(pruning); live.close()
       await app.close()
-      workforce?.stop(); agentStatus.stop(); memories.stop(); monitor.stop(); conversations.stop(); groups.stop(); tasks.stop(); hermes.stop()
+      workforce?.stop(); browsers.stop(); if (temporary) rmSync(browserFiles, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 })
+      agentStatus.stop(); memories.stop(); monitor.stop(); conversations.stop(); groups.stop(); tasks.stop(); hermes.stop()
       db.close()
     },
   }
