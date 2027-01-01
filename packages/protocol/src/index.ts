@@ -206,6 +206,19 @@ export const SecurityState = Type.Object({
 })
 export type SecurityState = Static<typeof SecurityState>
 export const AuditDecision = Type.Union([Type.Literal('allow'), Type.Literal('block'), Type.Literal('approve'), Type.Literal('incident')], { description: 'approve: the user was asked. incident: something about the guard itself.' })
+/** A specialist's own browser. Its cookies and sign-ins are its own; no other agent and no browser of the user's shares them. */
+export const BrowserState = Type.Object({
+  agentId: Text, open: Type.Boolean(), url: Text, title: Text, busy: Nullable(Type.String({ description: 'What the agent is doing in it right now.' })), yours: Type.Boolean({ description: 'You took over. The agent waits.' }),
+  openedAt: Nullable(Time), signedInData: Type.Boolean({ description: 'Cookies and sign-ins are kept for it.' }), pictures: Type.Array(Text, { description: 'Pictures the agent saved, newest first.' }),
+})
+export type BrowserState = Static<typeof BrowserState>
+/** Places are parts of the picture, from 0 to 1. */
+export const BrowserInput = Type.Union([
+  Type.Object({ kind: Type.Literal('click'), x: Type.Number({ minimum: 0, maximum: 1 }), y: Type.Number({ minimum: 0, maximum: 1 }) }), Type.Object({ kind: Type.Literal('text'), text: Type.String({ minLength: 1, maxLength: 4000 }) }),
+  Type.Object({ kind: Type.Literal('key'), key: Type.String({ maxLength: 20 }) }), Type.Object({ kind: Type.Literal('scroll'), down: Type.Boolean() }), Type.Object({ kind: Type.Literal('open'), url: Type.String({ maxLength: 2000 }) }),
+])
+export type BrowserInput = Static<typeof BrowserInput>
+
 export const AuditItem = Type.Object({
   id: Type.Number(), at: Time, agentId: Nullable(Text), surface: Nullable(Text), conversationId: Nullable(Text), taskId: Nullable(Text), tool: Text, decision: AuditDecision, reason: Text,
 })
@@ -244,6 +257,7 @@ export type ServerEvent =
   | { type: 'decision.settled'; id: string }
   /** Something about a memory or a proposal changed. */
   | { type: 'memory.changed' }
+  | { type: 'browsers.changed' }
   | { type: 'groups.changed'; groupIds: string[] }
   | { type: 'tasks.changed'; taskIds: string[] }
   | { type: 'activity'; item: Activity }

@@ -13,7 +13,7 @@ export interface NewActivity {
   agentId?: string | null; conversationId?: string | null; groupId?: string | null; taskId?: string | null
 }
 
-const TYPES: Record<string, ActivityType> = { agent: 'agents', task: 'tasks', group: 'groups', approval: 'approvals', question: 'approvals', memory: 'memory', security: 'security', workforce: 'security', device: 'devices' }
+const TYPES: Record<string, ActivityType> = { agent: 'agents', browser: 'agents', routine: 'tasks', task: 'tasks', group: 'groups', approval: 'approvals', question: 'approvals', memory: 'memory', security: 'security', workforce: 'security', device: 'devices' }
 const typeOf = (kind: string): ActivityType => TYPES[kind.split('.')[0]!] ?? 'chats'
 
 export class ActivityLog extends EventEmitter<{ added: [Activity] }> {
