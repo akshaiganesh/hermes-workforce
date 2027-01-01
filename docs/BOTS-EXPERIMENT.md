@@ -8,7 +8,7 @@ For whoever decides whether this branch goes into use. Branch `test/grok-bot-arc
 | Who gives out work | Main Hermes only, after you approve the plan | Any agent writes to any other; Main Hermes also makes tasks. Nobody waits for a plan |
 | What asks you | Every plan | Only sending to people, forms, signing in, paying, deleting and similar steps outside |
 | At the same time | One task | Three, one per agent |
-| From asked to working | Up to 60 s | About 8 s |
+| From asked to working | Up to 60 s | 7 to 10 s |
 | Websites | Reading only | A browser for each specialist, in a sandbox of its own |
 | On a schedule | No | Routines |
 | Voice | No | Speak a message, have an answer read aloud, with the voice services Hermes is set up for |
@@ -65,11 +65,29 @@ Memory, in our sandbox:
 
 These are Linux's own walls (`bubblewrap`), not a virtual machine: a flaw in the Linux kernel itself would get through.
 
+## Test results
+On commit `14cb7ff`, 2 January 2027. All passed.
+
+| | Tests |
+|---|---|
+| Messages between agents, approvals, routines, attacks, outages, in a real Hermes | 53 |
+| Chats, groups, tasks, recovery, in a real Hermes | 48 |
+| What this app relies on inside Hermes | 26 |
+| Browser sandbox, with a real browser | 17 |
+| Backend rules | 334 |
+| Guard rules | 98 |
+| Web app, in Chrome | 84 |
+| Web app, parts | 143 |
+
+Not tested: a real model, real speech services (only with a stand-in), a phone, a real server.
+
 ## Weak spots
 - Nobody reads a task before it starts. Personal facts that were reworded are not recognised.
 - An address an agent opens can carry a few words to a website.
 - What a page sends over a WebSocket cannot be held back; only the click before it is checked.
 - Hermes counts the four messages over ten minutes. Agents that talk often may meet the limit early; a word from you resets it.
+- A routine can start up to a minute late, because Hermes looks at its schedule once a minute.
+- `hermes pause` does not hold back a task that this app asks Hermes to start at once. Stop in this app does.
 - Everything was tested with a scripted model. How well a real model uses this, and what it costs, is open.
 
 ## Before this goes into use
