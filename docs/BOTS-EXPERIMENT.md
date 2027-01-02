@@ -1,6 +1,6 @@
 # Experiment: agents that work like a team of bots
 
-For whoever decides whether this branch goes into use. Branch `test/grok-bot-architecture`, started from `0754feb`. Everything below ran in throwaway copies of Hermes with a scripted model, never in the real one.
+For whoever decides whether this branch goes into use. Branch `test/grok-bot-architecture`, started from `0754feb`. Everything below ran in throwaway copies of Hermes with a scripted model, except for the one test with a real model under [Test results](#test-results), and never in the real one.
 
 ## What is different
 | | Before | On this branch |
@@ -79,7 +79,16 @@ On commit `14cb7ff`, 2 January 2027. All passed.
 | Web app, in Chrome | 84 |
 | Web app, parts | 143 |
 
-Not tested: a real model, real speech services (only with a stand-in), a phone, a real server.
+### One specialist on a real model, 2 January 2027
+The writer ran on `openai/gpt-oss-120b` at Groq. Main and scout stayed scripted. [The test](../apps/server/test/real/one-bot.test.ts) keeps the key outside the sandbox and stops at a limit set beforehand.
+
+| Step | Result |
+|---|---|
+| Main sends the writer a job, the writer does it, the result reaches Main | Works. 4,116 tokens in, 625 out, 1.3 s for the model, 10.4 s in all, $0.0018. All facts and both sums in the text are right. |
+| The writer writes to scout by itself | Open. Groq refused the request because of a field that Hermes leaves out for Groq but not for the test's own address. The test is corrected and was not repeated. |
+| A board task, from start to accepted result | Open. One request is 8,654 tokens and this plan takes 8,000 a minute. |
+
+Not tested: a board task on a real model, real speech services (only with a stand-in), a phone, a real server.
 
 ## Weak spots
 - Nobody reads a task before it starts. Personal facts that were reworded are not recognised.
@@ -88,7 +97,8 @@ Not tested: a real model, real speech services (only with a stand-in), a phone, 
 - Hermes counts the four messages over ten minutes. Agents that talk often may meet the limit early; a word from you resets it.
 - A routine can start up to a minute late, because Hermes looks at its schedule once a minute.
 - `hermes pause` does not hold back a task that this app asks Hermes to start at once. Stop in this app does.
-- Everything was tested with a scripted model. How well a real model uses this, and what it costs, is open.
+- A real model has done one job that came as a message. How well it handles board tasks and writes to others by itself, and what that costs, is open.
+- The first request of a board task is about 8,700 tokens, before any work. Much of it describes board tools.
 
 ## Before this goes into use
 Nothing of this has been done; each step needs a yes.
