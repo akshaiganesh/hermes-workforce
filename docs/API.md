@@ -6,27 +6,22 @@ Every route, field and limit is in [openapi.json](openapi.json) (regenerate with
 ```bash
 npm install
 npm start          # http://127.0.0.1:8790
-npm run pair       # one-time code, valid for 10 minutes
 ```
 | Setting | Default |
 |---|---|
 | `WORKFORCE_PORT` | 8790 |
 | `WORKFORCE_DATA_DIR` | `~/.local/share/hermes-workforce` |
 | `WORKFORCE_HERMES_BIN` | `~/.local/bin/hermes` |
-| `WORKFORCE_ORIGINS` | none (comma-separated web addresses allowed to use the API) |
+| `WORKFORCE_ORIGINS` | none (other addresses on this computer that may use the API, comma-separated) |
+| `WORKFORCE_WEB_DIR` | none (the built web app, to serve it from here as well) |
 | `WORKFORCE_LOG_LEVEL` | info |
 
-## Sign in
-```bash
-URL=http://127.0.0.1:8790
-TOKEN=$(curl -s $URL/api/pair -H 'content-type: application/json' -d '{"code":"ABCD-2345","name":"Laptop"}' | jq -r .token)
-curl -s $URL/api/agents -H "authorization: Bearer $TOKEN"
-```
-Browsers get the same token as a cookie that scripts cannot read. With the cookie, every change and the WebSocket must carry an allowed `Origin`.
+## Who may call
+Only programs on this computer, without a sign-in. Every change and the WebSocket must carry an allowed `Origin`, such as the address of the app itself. Calls from other websites are refused.
 
 ## Common calls
 ```bash
-A="authorization: Bearer $TOKEN"; J='content-type: application/json'
+URL=http://127.0.0.1:8790; A="origin: $URL"; J='content-type: application/json'
 CHAT=$(curl -s $URL/api/agents/default/conversations -H "$A" -H "$J" -d "{\"requestId\":\"$(uuidgen)\"}" | jq -r .id)
 curl -s $URL/api/agents/default/conversations/$CHAT/messages -H "$A" -H "$J" -d "{\"requestId\":\"$(uuidgen)\",\"text\":\"Hello\"}"
 curl -s "$URL/api/agents/default/conversations/$CHAT/messages?limit=20" -H "$A"
@@ -86,14 +81,13 @@ Connect to `/api/events`, then send `{"type":"watch","agentId":"…","conversati
 | `status` | Show whether Hermes is connected |
 | `security` | Show whether the workforce can run, and why not |
 
-Types are in [packages/protocol](../packages/protocol/src/index.ts). Close codes: 4401 device removed, 1013 too slow, 1001 server stopping.
+Types are in [packages/protocol](../packages/protocol/src/index.ts). Close codes: 1013 too slow, 1001 server stopping.
 
 ## Errors
 Always `{"error":{"code":"…","message":"…"}}`.
 
 | Code | Meaning |
 |---|---|
-| `not_paired` 401 | Pair again |
 | `hermes_unavailable` 503 | Hermes is down; the backend is reconnecting |
 | `hermes_timeout` 504 | Outcome unknown; retry with the same `requestId` |
 | `decision_closed` 410 | Already answered or expired |

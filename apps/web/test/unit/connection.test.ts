@@ -17,11 +17,11 @@ class FakeSocket {
 const latest = () => FakeSocket.all.at(-1)!
 const up = (hermes = 'connected') => latest().says({ type: 'status', hermes })
 
-let paired: boolean, readies: number, live: LiveConnection
+let readies: number, live: LiveConnection
 beforeEach(() => {
   vi.useFakeTimers()
-  FakeSocket.all = []; paired = true; readies = 0
-  live = new LiveConnection({ open: () => new FakeSocket() as never, isPaired: async () => paired, onReady: () => { readies++ }, random: () => 0.5 })
+  FakeSocket.all = []; readies = 0
+  live = new LiveConnection({ open: () => new FakeSocket() as never, onReady: () => { readies++ }, random: () => 0.5 })
   live.start()
   vi.advanceTimersByTime(0)
 })
@@ -60,7 +60,7 @@ test('a dropped link is retried after 1, 2, 4 … and at most 30 seconds', async
 })
 
 test('waits differ between browsers, so they do not all return at once', async () => {
-  const waits = [0, 1].map(r => new LiveConnection({ open: () => new FakeSocket() as never, isPaired: async () => true, onReady() {}, random: () => r }).waitMs(1))
+  const waits = [0, 1].map(r => new LiveConnection({ open: () => new FakeSocket() as never, onReady() {}, random: () => r }).waitMs(1))
   expect(waits).toEqual([750, 1250])
 })
 
@@ -89,19 +89,6 @@ test('retry now skips the wait, and does nothing when connected', async () => {
   expect(FakeSocket.all).toHaveLength(2) // the cancelled wait does not open another
 })
 
-test('being removed stops everything', async () => {
-  up(); latest().drops(4401); await settle(60_000)
-  expect(live.state.link).toBe('unpaired')
-  expect(FakeSocket.all).toHaveLength(1)
-})
-
-test('a refused connection asks whether this device is still paired', async () => {
-  paired = false
-  latest().drops(); await settle(60_000)
-  expect(live.state.link).toBe('unpaired')
-  expect(FakeSocket.all).toHaveLength(1)
-})
-
 test.each([1001, 1013])('close code %i reconnects', async code => {
   up(); latest().drops(code); await settle(1000)
   expect(FakeSocket.all).toHaveLength(2)
@@ -123,7 +110,7 @@ test('stop closes the link and nothing happens afterwards', async () => {
 
 test('stopping before the first attempt opens nothing (React starts twice in development)', async () => {
   FakeSocket.all = []
-  const l = new LiveConnection({ open: () => new FakeSocket() as never, isPaired: async () => true, onReady() {} })
+  const l = new LiveConnection({ open: () => new FakeSocket() as never, onReady() {} })
   l.start(); l.stop(); l.start(); await settle()
   expect(FakeSocket.all).toHaveLength(1)
   l.stop()
@@ -249,9 +236,4 @@ test('switching to another tab and back keeps the link; a background tab with sl
 test('waking while waiting retries at once', async () => {
   up(); latest().drops(); await settle(); live.wake(); await settle()
   expect(FakeSocket.all).toHaveLength(2)
-})
-
-test('waking after this device was removed does nothing', async () => {
-  up(); latest().drops(4401); sleep(3_600_000); live.wake(); await settle(60_000)
-  expect(FakeSocket.all).toHaveLength(1)
 })

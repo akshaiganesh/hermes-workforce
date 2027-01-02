@@ -40,4 +40,4 @@ The **guard** is a plugin inside Hermes. It checks each tool call just before it
 - If Hermes's plugin system fails as a whole, the guard is gone with it. The app notices within seconds and stops workforce work.
 
 ## The app itself
-It listens on this computer only. Each device is paired with a one-time code. Requests from other websites are refused. Everything agents write is shown as plain text; pictures are not loaded.
+It answers this computer only and has no sign-in: whoever uses this computer can use it, and so can every program that runs on it. Requests from other websites are refused. It refuses to start with the address of another computer, because anyone who reached it could run commands through Hermes. **Before it is opened to a phone, a network or a server, it needs a sign-in again.** Everything agents write is shown as plain text; pictures are not loaded.

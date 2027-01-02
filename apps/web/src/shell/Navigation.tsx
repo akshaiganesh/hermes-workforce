@@ -1,11 +1,8 @@
-import { use, useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react'
+import { use, useEffect, useRef, type KeyboardEvent, type PointerEvent } from 'react'
 import { useLocation } from 'react-router'
-import { useDevices, useRemoveDevice } from '../api/queries.ts'
-import { initials } from '../parts/initials.ts'
 import { later } from '../parts/later.tsx'
 import { setPrefs, usePrefs, widthIn, WIDTHS } from '../parts/prefs.ts'
 import { Roster } from '../parts/Roster.tsx'
-import { ConfirmDialog } from '../ui/ConfirmDialog.tsx'
 import { Icon } from '../ui/Icon.tsx'
 import { MenuButton } from '../ui/Menu.tsx'
 import { PHONE, useMedia } from '../ui/useMedia.ts'
@@ -33,28 +30,23 @@ export function Sidebar() {
   )
 }
 
-/** The app has no accounts: who is signed in is the device that was paired. */
+/** The app has no accounts and no sign-in: whoever uses this computer is the user. */
 function Account() {
-  const devices = useDevices(), me = devices.data?.find(d => d.current), show = use(OverContext), remove = useRemoveDevice(), [leaving, leave] = useState(false), word = useConnectionWord(), close = () => { leave(false); remove.reset() }
-  const name = me?.name ?? ''
+  const show = use(OverContext), word = useConnectionWord()
   return (
-    <>
-      <MenuButton label="Account" up shift={-3} gap={4} width={228} className={css.account} items={[
-        { name: 'Hermes', icon: 'gauge', end: word, onChoose: () => show('settings') },
-        { name: 'Upgrade to Super', icon: 'upgrade', onChoose: later('Upgrading') },
-        { name: 'Settings', icon: 'gear', apart: true, onChoose: () => show('settings') },
-        { name: 'More', icon: 'more', more: [
-          { name: 'Changelog', icon: 'notes', onChoose: later('The changelog') },
-          { name: 'Help center', icon: 'help', apart: true, onChoose: later('The help center') },
-          { name: 'Keyboard shortcuts', icon: 'keys', onChoose: () => show('keys') },
-          { name: 'Send feedback', icon: 'chat', onChoose: later('Sending feedback') },
-          { name: 'About', icon: 'info', onChoose: () => show('about') },
-        ] },
-        { name: 'Add account', icon: 'personPlus', apart: true, onChoose: later('Adding an account') },
-        { name: 'Sign out', icon: 'leave', disabled: !me, onChoose: () => leave(true) },
-      ]}><span className={css.initials} aria-hidden="true">{initials(name)}</span><span className={css.word}>{name}</span></MenuButton>
-      {leaving && me && <ConfirmDialog title="Sign out?" action="Sign out" busy={remove.isPending} error={remove.error?.message} onClose={close} onConfirm={() => remove.mutate(me.id, { onSuccess: close })}>This browser needs a new pairing code to use the app again.</ConfirmDialog>}
-    </>
+    <MenuButton label="Account" up shift={-3} gap={4} width={228} className={css.account} items={[
+      { name: 'Hermes', icon: 'gauge', end: word, onChoose: () => show('settings') },
+      { name: 'Upgrade to Super', icon: 'upgrade', onChoose: later('Upgrading') },
+      { name: 'Settings', icon: 'gear', apart: true, onChoose: () => show('settings') },
+      { name: 'More', icon: 'more', more: [
+        { name: 'Changelog', icon: 'notes', onChoose: later('The changelog') },
+        { name: 'Help center', icon: 'help', apart: true, onChoose: later('The help center') },
+        { name: 'Keyboard shortcuts', icon: 'keys', onChoose: () => show('keys') },
+        { name: 'Send feedback', icon: 'chat', onChoose: later('Sending feedback') },
+        { name: 'About', icon: 'info', onChoose: () => show('about') },
+      ] },
+      { name: 'Add account', icon: 'personPlus', apart: true, onChoose: later('Adding an account') },
+    ]}><span className={css.initials} aria-hidden="true">Y</span><span className={css.word}>You</span></MenuButton>
   )
 }
 

@@ -140,6 +140,6 @@ The pages this app had before (home, approvals, goals, tasks, memory, activity, 
 | Last message under every name | The chat's title or what the bot is for, when Hermes sends no preview | Hermes sends an empty preview for some chats |
 | Connectors, devices, meetings, references, a generated or uploaded avatar | The same places, which say that there is nothing yet | No backend for them |
 | The chosen face belongs to the bot | Kept in this browser; other devices show the face that follows from the name in Hermes | Hermes has no faces |
-| Pins, hidden agents and theme follow the account | Kept in this browser only, removed when the device is unpaired (the theme stays) | No backend for it |
+| Pins, hidden agents and theme follow the account | Kept in this browser only | No backend for it |
 | The face turns into a ring of dots while it waits for something, a radar while it searches, and a ring that fills with progress | Only the three dots for thinking | Hermes does not say which of these it does |
 | The face is a lit, rounded body drawn on a canvas | A flat drawing in SVG | Our own faces stay as they are |

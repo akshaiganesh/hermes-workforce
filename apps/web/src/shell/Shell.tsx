@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { Link, Outlet, useLocation, useMatch, useNavigate } from 'react-router'
-import { useDevices } from '../api/queries.ts'
 import { NewBot } from '../features/agents/NewBot.tsx'
 import { GroupForm } from '../features/groups/GroupForm.tsx'
 import { Settings } from '../features/settings/Settings.tsx'
@@ -30,7 +29,6 @@ export function Shell() {
   const [place, setPlace] = useState<HTMLElement | null>(null), [open, setOpen] = useState(false), [filled, setFilled] = useState(false), pane = useMemo(() => ({ place, open, setOpen, setFilled }), [place, open])
   const chat = [useMatch('/chats/:agentId'), useMatch('/chats/:agentId/:id'), useMatch('/groups/:id')].some(Boolean)
   const covered = useMedia(NARROW) && open && filled // the details cover the chat
-  useDevices() // the sidebar names this device: ask once, early
 
   // A new page is not a page load here, so move the focus there for keyboard and screen reader users.
   useEffect(() => {

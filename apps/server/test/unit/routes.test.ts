@@ -27,7 +27,7 @@ beforeEach(async () => {
   r['session.resume'] = () => ({ prompts: [], pending: [], replay_epoch: 'e', last_sequence: 0, running: false }); r[`GET ${BOARD}/board`] = () => ({ latest_event_id: 0, columns: [{ tasks: [...rows.values()] }] })
   r['GET /api/sessions'] = () => ({ sessions: [], total: 0 })
   server = await buildServer({ host: '127.0.0.1', port: 0, dataDir: ':memory:', hermesBin: '/bin/false', origins: ['https://workforce.test'], logLevel: 'silent', plans: 'ask', browser: null }, { hermes: hermes as any, run })
-  api = new ApiClient(await server.listen()); api.token = (await api.post('/api/pair', { code: server.auth.createCode(), name: 'Phone' })).token
+  api = new ApiClient(await server.listen())
   await until(() => server.monitor.state.healthy)
 })
 afterEach(async () => { await server.close(); home.remove() })
@@ -49,7 +49,7 @@ test('agents of the user: options, make once, look, change, switch, delete; ever
   await until(() => socket.events.some(e => e.type === 'agents.changed' && e.agents.some(a => a.id === 'analyst'))); const now = await api.get('/api/agents/analyst/setup'); expect(await api.patch('/api/agents/analyst', { digest: now.digest, role: 'Compares' })).toMatchObject({ role: 'Compares' })
   await expect(api.patch('/api/agents/analyst', { digest: now.digest, role: 'x' })).rejects.toMatchObject({ code: 'agent_changed' }); await expect(api.patch('/api/agents/analyst', { digest: now.digest, terminal: true })).rejects.toMatchObject({ status: 400 })
   expect(await api.post('/api/agents/analyst/enabled', { enabled: false })).toMatchObject({ enabled: false }); expect((await api.get('/api/agents')).agents.at(-1)).toMatchObject({ status: 'disabled' }); await api.delete('/api/agents/analyst'); await expect(api.get('/api/agents/analyst/setup')).rejects.toMatchObject({ status: 404 })
-  expect((await api.get('/api/activity?type=agents')).items.map((i: any) => i.kind)).toEqual(['agent.deleted', 'agent.disabled', 'agent.changed', 'agent.created']); api.token = ''; await expect(api.post('/api/agents', body)).rejects.toMatchObject({ status: 401 })
+  expect((await api.get('/api/activity?type=agents')).items.map((i: any) => i.kind)).toEqual(['agent.deleted', 'agent.disabled', 'agent.changed', 'agent.created'])
 }, 15_000)
 test('a goal: created once, planned, approved with the fingerprint, listed', async () => {
   const requestId = id(), goal = await api.post('/api/goals', { requestId, text: 'Find clinics' }); expect(goal).toMatchObject({ id: 'chat-1', plan: null }); task('t_1')
@@ -61,11 +61,11 @@ test('tasks: starting needs the fingerprint of what was shown; archive; the resu
   const { digest } = await api.get('/api/tasks/t_1'); expect(await api.post('/api/tasks/t_1/start', { digest })).toMatchObject({ state: 'ready' }); expect(await api.post('/api/tasks/t_1/archive')).toMatchObject({ state: 'archived' }); expect((await api.get('/api/tasks?archived=true')).tasks).toHaveLength(1)
   await api.post('/api/tasks/t_1/outcomes', { name: 'Clinic A', text: 'replied' }); expect((await api.get('/api/memories/writer?kind=outcome')).memories).toMatchObject([{ title: 'Clinic A', text: 'replied' }])
 })
-test('decisions: open ones, an answer bound to what was shown, and the history with the device', async () => {
+test('decisions: open ones, an answer bound to what was shown, and the history', async () => {
   hermes.replies['groups.state'] = () => ({ room: room(), driver_status: { working: true, pending_actions: [{ kind: 'approval', member_id: 'scout', task_id: 't', request_id: 'r', approval: { prompt_id: 'p', command: 'ls', choices: ['once', 'session', 'deny'] } }] } }); hermes.replies['groups.log'] = () => ({ events: [] })
   hermes.replies['groups.approve'] = () => ({ result: { status: 'resolved' } }); const { decisions: [d] } = await api.get('/api/groups/g'); expect(d).toMatchObject({ choices: ['once', 'deny'], state: 'pending' }); await expect(api.post(`/api/decisions/${d.id}`, { choice: 'once' })).rejects.toMatchObject({ status: 400 })
   await expect(api.post(`/api/decisions/${d.id}`, { digest: 'x', choice: 'once' })).rejects.toMatchObject({ code: 'decision_changed' }); await api.post(`/api/decisions/${d.id}`, { digest: d.digest, choice: 'once' }); expect((await api.get('/api/decisions')).decisions).toEqual([])
-  expect(await api.get('/api/decisions/history')).toMatchObject({ decisions: [{ state: 'approved', answer: 'once', answeredBy: 'Phone' }], before: null }); expect((await api.get('/api/activity?type=approvals')).items.map((i: any) => i.kind)).toEqual(['approval.approved', 'approval.asked'])
+  expect(await api.get('/api/decisions/history')).toMatchObject({ decisions: [{ state: 'approved', answer: 'once', answeredBy: 'this computer' }], before: null }); expect((await api.get('/api/activity?type=approvals')).items.map((i: any) => i.kind)).toEqual(['approval.approved', 'approval.asked'])
 })
 test('groups: create with a purpose, topics, change, conclude, continue, drop, disband', async () => {
   let made: any; const r = hermes.replies; r['groups.create'] = p => { made = p; return { room: room() } }; r['groups.state'] = () => ({ room: room(), context: { purpose: 'Plan', routing: 'lead', lead_member_id: 'default' }, driver_status: {} }); r['groups.log'] = () => ({ events: [] })

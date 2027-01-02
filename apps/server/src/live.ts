@@ -11,20 +11,20 @@ const PING_MS = 25_000
 
 /** `open` is false until the browser has the first full state: events before it would have nothing to add to. */
 interface Watch { open: boolean }
-interface Browser { ws: WebSocket; deviceId: string; watching: Map<string, Watch>; alive: boolean }
+interface Browser { ws: WebSocket; watching: Map<string, Watch>; alive: boolean }
 
 export class Live {
   private readonly browsers = new Set<Browser>()
   private readonly timer: NodeJS.Timeout
 
-  constructor(private readonly conversations: Conversations, private readonly stillPaired: (deviceId: string) => boolean) {
+  constructor(private readonly conversations: Conversations) {
     conversations.on('event', (c, event) => this.toWatchers(c.id, { type: 'conversation.event', agentId: c.agentId, conversationId: c.id, event }))
     conversations.on('reset', c => this.toWatchers(c.id, { type: 'conversation.state', state: conversations.describe(c) }))
     this.timer = setInterval(() => this.checkAll(), PING_MS).unref()
   }
 
-  add(ws: WebSocket, deviceId: string, first: ServerEvent) {
-    const browser: Browser = { ws, deviceId, watching: new Map(), alive: true }
+  add(ws: WebSocket, first: ServerEvent) {
+    const browser: Browser = { ws, watching: new Map(), alive: true }
     this.browsers.add(browser)
     ws.on('pong', () => { browser.alive = true })
     ws.on('error', () => {})
@@ -34,8 +34,6 @@ export class Live {
   }
 
   broadcast(event: ServerEvent) { for (const b of this.browsers) this.send(b, event) }
-
-  disconnect(deviceId: string) { for (const b of this.browsers) if (b.deviceId === deviceId) b.ws.close(4401, 'Device removed') }
 
   close() {
     clearInterval(this.timer)
@@ -83,8 +81,7 @@ export class Live {
 
   private checkAll() {
     for (const b of this.browsers) {
-      if (!this.stillPaired(b.deviceId)) b.ws.close(4401, 'Device removed')
-      else if (!b.alive) b.ws.terminate()
+      if (!b.alive) b.ws.terminate()
       else { b.alive = false; b.ws.ping() }
     }
   }

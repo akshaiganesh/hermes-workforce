@@ -1,12 +1,11 @@
 /** Everything the web app needs, for real: the unmodified Phase 1 backend started from its own `main.ts`, a Hermes gateway
  *  in its sandbox with a fake model, and the web app behind the same proxy used in development. Nothing here can reach
  *  the user's Hermes or data. */
-import { execFile, spawn, type ChildProcess } from 'node:child_process'
+import { spawn, type ChildProcess } from 'node:child_process'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { createServer } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { promisify } from 'node:util'
 import { startFakeModel } from '../../../server/test/support/fake-model.ts'
 import { HermesSandbox } from '../../../server/test/support/sandbox.ts'
 import { ScriptedModel } from '../../../server/test/support/scripted-model.ts'
@@ -56,19 +55,11 @@ export class Stack {
   }
   async stopApi() { await end(this.api) }
 
-  /** A one-time code, from the same command the user runs. */
-  async pairingCode(): Promise<string> {
-    const { stdout } = await promisify(execFile)(process.execPath, ['--import', 'tsx', 'src/cli/pair.ts'], { cwd: SERVER, env: this.env })
-    return /[A-Z0-9]{4}-[A-Z0-9]{4}/.exec(stdout)![0]
-  }
-
-  /** Another paired device, calling the backend directly. */
-  async otherDevice(name: string) {
+  /** Someone else at work in the same app, calling the backend directly. */
+  other() {
     const api = `http://127.0.0.1:${this.apiPort}`
-    const paired = await fetch(`${api}/api/pair`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ code: await this.pairingCode(), name }) })
-    const { token } = await paired.json() as { token: string }
     return async (method: string, path: string, body?: object) => {
-      const answer = await fetch(api + path, { method, headers: { authorization: `Bearer ${token}`, ...(body && { 'content-type': 'application/json' }) }, ...(body && { body: JSON.stringify(body) }) }), text = await answer.text()
+      const answer = await fetch(api + path, { method, headers: { origin: api, ...(body && { 'content-type': 'application/json' }) }, ...(body && { body: JSON.stringify(body) }) }), text = await answer.text()
       return text ? JSON.parse(text) : null
     }
   }

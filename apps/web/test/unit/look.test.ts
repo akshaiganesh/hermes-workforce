@@ -51,9 +51,6 @@ test('damaged, strange or blocked storage only costs the look', async () => {
   const strange = await started('{"theme":"x","pinned":"scout","hidden":[1,"writer"]}'); strange.setPrefs({ compact: true }); expect(strange.saved()).toEqual({ theme: 'system', compact: true, pinned: null, hidden: ['writer'], looks: {}, width: 280, spelling: true, ctrlSends: false })
   const none = await started(null, true); none.setPrefs({ theme: 'light' }); expect(none.style.colorScheme).toBe('light')
 })
-test('unpairing forgets which agents were pinned or hidden, and keeps the theme', async () => {
-  const app = await started('{"theme":"dark","pinned":["scout"],"hidden":["writer"],"looks":{"scout":{"shape":"star","colour":"red"}}}'); app.forgetPlaces(); expect(app.saved()).toEqual({ theme: 'dark', compact: false, pinned: null, hidden: [], looks: {}, width: 280, spelling: true, ctrlSends: false })
-})
 test('a chosen face is stored by agent, can be taken back, and strange ones are dropped', async () => {
   const app = await started('{"looks":{"scout":{"shape":"star","colour":"red"},"writer":{"shape":1},"x":null}}'); app.setLook('qualifier', { shape: 'hex', colour: 'blue' })
   expect(app.saved()!.looks).toEqual({ scout: { shape: 'star', colour: 'red' }, qualifier: { shape: 'hex', colour: 'blue' } }); app.setLook('scout', null); expect(app.saved()!.looks).toEqual({ qualifier: { shape: 'hex', colour: 'blue' } })

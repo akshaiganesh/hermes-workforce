@@ -87,7 +87,7 @@ export const Decision = Type.Object({
   reason: Text, why: Text,
   details: Type.Unknown({ description: 'Everything else Hermes said about the action, such as where it runs and a file diff.' }),
   choices: Type.Array(Text), multiSelect: Type.Boolean(), createdAt: Nullable(Time), expiresAt: Nullable(Time),
-  endedAt: Nullable(Time), answer: Nullable(Text), answeredBy: Nullable(Type.String({ description: 'The device that answered.' })),
+  endedAt: Nullable(Time), answer: Nullable(Text), answeredBy: Nullable(Type.String({ description: 'Where it was answered.' })),
 })
 export type Decision = Static<typeof Decision>
 
@@ -238,8 +238,6 @@ export const AuditItem = Type.Object({
 })
 export type AuditItem = Static<typeof AuditItem>
 
-export const Device = Type.Object({ id: Text, name: Text, createdAt: Time, lastSeenAt: Time, current: Type.Boolean() })
-export type Device = Static<typeof Device>
 
 export const ErrorBody = Type.Object({ error: Type.Object({ code: Text, message: Text }) })
 export type ErrorBody = Static<typeof ErrorBody>

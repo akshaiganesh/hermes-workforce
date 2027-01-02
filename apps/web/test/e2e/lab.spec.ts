@@ -21,12 +21,10 @@ test('npm run lab: the whole team with a verified guard, and nothing left after 
   test.setTimeout(120_000)
   const run = lab(PORT)
   try {
-    await expect.poll(() => run.said, { timeout: 60_000 }).toMatch(/[A-Z0-9]{4}-[A-Z0-9]{4}/)
+    await expect.poll(() => run.said, { timeout: 60_000 }).toContain('Practice app:')
     const folder = /\/tmp\/hermes-sbx-\w+/.exec(run.said)![0]
     expect(using(folder).length).toBeGreaterThan(0)
-    await page.goto(`http://localhost:${PORT}/pair`)
-    await page.getByLabel('Pairing code').fill(/[A-Z0-9]{4}-[A-Z0-9]{4}/.exec(run.said)![0])
-    await page.getByRole('button', { name: 'Pair this device' }).click()
+    await page.goto(`http://localhost:${PORT}/`)
     await expect(page.getByTestId('connection')).toHaveText('Connected')
     const get = (path: string) => page.evaluate(async path => (await fetch(path)).json(), path)
     await expect.poll(async () => (await get('/api/security')).healthy, { timeout: 30_000 }).toBe(true)
@@ -35,10 +33,6 @@ test('npm run lab: the whole team with a verified guard, and nothing left after 
     // The app opens in the leader's chat, beside everyone else.
     await page.goto(`http://localhost:${PORT}/`); await expect(page).toHaveURL(/\/chats\/default$/); await expect(page.getByRole('textbox', { name: 'Message Main Hermes' })).toBeVisible()
     for (const name of ['Main Hermes', 'scout', 'qualifier', 'writer']) await expect(page.getByRole('navigation', { name: 'Bots' }).getByRole('link', { name })).toBeVisible()
-
-    // A second code without starting again.
-    run.said = ''; run.child.stdin.write('\n')
-    await expect.poll(() => run.said).toMatch(/[A-Z0-9]{4}-[A-Z0-9]{4}/)
 
     run.child.kill('SIGINT')
     expect(await run.ended).toBe(0)

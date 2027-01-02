@@ -2,7 +2,7 @@ import { test as base, expect, type Page } from '@playwright/test'
 import type { ConversationState, MessagePage } from '@workforce/protocol'
 import type { LiveConnection } from '../../src/live/connection.ts'
 import type { OpenConversation } from '../../src/live/conversation.ts'
-import { pair } from './fixtures.ts'
+import { enter } from './fixtures.ts'
 import { Stack } from './stack.ts'
 
 /** The live link itself, in Chrome, against the real backend and a throwaway Hermes. The development server is used because
@@ -21,7 +21,7 @@ async function begin(page: Page): Promise<string> {
     const { LiveConnection } = await from('/src/live/connection.ts'), { OpenConversation } = await from('/src/live/conversation.ts')
     const created = await fetch('/api/agents/default/conversations', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ requestId: crypto.randomUUID() }) })
     const { id } = await created.json() as ConversationState
-    const live: LiveConnection = new LiveConnection({ open: () => new WebSocket('/api/events'), isPaired: async () => true, onReady() {} })
+    const live: LiveConnection = new LiveConnection({ open: () => new WebSocket('/api/events'), onReady() {} })
     const mine: InPage = (window as any).mine = { live, drawn: [], reloads: 0, open: new OpenConversation(live, 'default', id, { reloadMessages: () => { mine.reloads++ } }) }
     mine.open.subscribe(() => { const { state } = mine.open.getSnapshot(); if (state?.live) mine.drawn.push(state.live.text) })
     live.start()
@@ -46,7 +46,7 @@ async function endsWhole(page: Page, id: string) {
   expect(history.messages.filter(m => m.role === 'agent').map(m => m.text.trim())).toEqual([whole.trim()])
 }
 
-test.beforeEach(async ({ page, stack }) => { await pair(page, stack) })
+test.beforeEach(async ({ page, stack }) => { await enter(page, stack) })
 
 test('the backend restarts in the middle of an answer: nothing is lost or doubled', async ({ page, stack }) => {
   const id = await begin(page)

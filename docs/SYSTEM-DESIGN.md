@@ -26,7 +26,7 @@ Hermes gateway ── agents, conversations, groups, task board, approvals
 | History of checked work, shared knowledge | `knowledge.db`, written by the guard and by this app. Separate from the guard's records, so a reset of those does not erase it |
 | The team and its permissions, one-time tickets, approval details, the guard's decisions | `guard.db`, inside the Hermes folder. This app keeps its own copy of the team and puts back a changed entry |
 | Copies of Main Hermes's settings before each change, deleted agents | `workforce/` inside the Hermes folder |
-| Paired devices (hashes only), approved tasks, workforce chats, approval history (90 days), security audit (90 days), timeline (90 days), retry keys (24 h), upload records, feed positions | SQLite |
+| Approved tasks, workforce chats, approval history (90 days), security audit (90 days), timeline (90 days), retry keys (24 h), upload records, feed positions | SQLite |
 | Scheduled work and its runs | Hermes's scheduler. This app keeps only which jobs were made here |
 | Each specialist's cookies, sign-ins and pictures | `browsers/` in this app's data folder, one folder per agent, which no agent can read |
 | Running text, open decisions, who is watching | Memory, rebuilt from Hermes after a restart |
@@ -111,7 +111,7 @@ Each folder in `features/` is one section of the app and never imports another o
 
 An approval, a plan and a memory proposal carry a fingerprint of what was on screen. The backend refuses an answer to anything else. The web app enforces nothing; it shows what the backend checked.
 
-The link retries after 1, 2, 4 … 30 seconds. Whenever it opens, or Hermes returns, everything on screen loads again, because events may have been missed. A browser cannot see why a WebSocket was refused, so the app asks `/api/me` whether it is still paired. After the device slept, the link is replaced even if it looks alive.
+The link retries after 1, 2, 4 … 30 seconds. Whenever it opens, or Hermes returns, everything on screen loads again, because events may have been missed. After the device slept, the link is replaced even if it looks alive.
 
 Text from agents is untrusted (`ui/Markdown.tsx`): HTML is shown as text, pictures become links that load nothing, and only full web and mail addresses can be clicked.
 

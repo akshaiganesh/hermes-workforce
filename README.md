@@ -2,7 +2,7 @@
 
 A private, chat-first app for a team of Hermes agents. They write to each other, work at the same time and on schedules, and ask you only before steps with consequences. Hermes does the orchestration; this shows it and passes on what you do.
 
-> This branch is an experiment: [what it changes and how it did](docs/BOTS-EXPERIMENT.md). Not in use anywhere yet.
+It runs on one computer, for whoever uses that computer: it has no sign-in and answers nobody else. How the team works, and how it was tested: [Agents that work like a team of bots](docs/BOTS-EXPERIMENT.md).
 
 **Main Hermes** is your unrestricted assistant and leads. **Specialists** do one job each with few rights: Scout finds, Qualifier judges, Writer drafts, and you can make more with the **New agent** button.
 
@@ -33,12 +33,17 @@ npm run lab   # the app with a throwaway Hermes, the whole team and a scripted m
 ```
 It opens at http://localhost:8891, beside your own app. It refuses to start if it would touch your real Hermes, data or ports.
 
-## Web app
-Three terminals, in this folder:
+## Use it with your own Hermes
+```bash
+npm run build:web && npm run app   # open http://localhost:8791
+```
+For goals, tasks and the team, put the guard in first: [Installation](docs/INSTALLATION.md). To have it run on its own, use [the service](deploy/hermes-workforce.service).
+
+## Work on the web app
+Two terminals, in this folder, with the app itself stopped:
 ```bash
 npm run dev:api   # the backend, allowing the web app's address
 npm run dev:web   # the web app: open http://localhost:8791
-npm run pair      # prints a one-time code to enter there
 ```
 ```bash
 npm run test:web  # unit tests, then Chrome against the real backend and a sandboxed Hermes (about 10 minutes, heavy)

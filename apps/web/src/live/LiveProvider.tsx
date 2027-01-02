@@ -1,7 +1,5 @@
 import { createContext, use, useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
-import { api, isNotPaired } from '../api/client.ts'
-import { keys } from '../api/queries.ts'
 import type { ServerEvent } from '@workforce/protocol'
 import { LiveConnection } from './connection.ts'
 import { OpenConversation } from './conversation.ts'
@@ -14,21 +12,19 @@ export function LiveProvider({ children }: { children: ReactNode }) {
   const client = useQueryClient()
   const [live] = useState(() => new LiveConnection({
     open: () => new WebSocket('/api/events'),
-    isPaired: () => api.me().then(() => true, error => !isNotPaired(error)),
     onReady: () => void client.invalidateQueries(),
   }))
 
   useEffect(() => {
     const refresher = new Refresher(client), quiet = live.onEvent(refresher.hear)
     const wake = () => { if (document.visibilityState === 'visible') live.wake() }
-    const unsubscribe = live.subscribe(() => { if (live.state.link === 'unpaired') void client.invalidateQueries({ queryKey: keys.me }) })
     live.start()
     window.addEventListener('online', wake)
     document.addEventListener('visibilitychange', wake)
     return () => {
       window.removeEventListener('online', wake)
       document.removeEventListener('visibilitychange', wake)
-      unsubscribe(); quiet(); refresher.stop()
+      quiet(); refresher.stop()
       live.stop()
     }
   }, [live, client])

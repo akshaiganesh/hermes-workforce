@@ -1,6 +1,6 @@
-# Experiment: agents that work like a team of bots
+# Agents that work like a team of bots
 
-For whoever decides whether this branch goes into use. Branch `test/grok-bot-architecture`, started from `0754feb`. Everything below ran in throwaway copies of Hermes with a scripted model, except for the one test with a real model under [Test results](#test-results), and never in the real one.
+For whoever works on this app. Branch `test/grok-bot-architecture`, started from `0754feb`. **In use in a real Hermes since 2 January 2027.** The tests below ran before that, in throwaway copies of Hermes with a scripted model, except for the one test with a real model under [Test results](#test-results).
 
 ## What is different
 | | Before | On this branch |
@@ -107,12 +107,7 @@ Not tested: Main or scout on a real model, several agents at once on a real mode
 - A model that has nothing to add answers `[SILENT]`. Hermes hides that in Telegram; this app has no such filter, so the word would stand in the chat (read in the code, not seen on screen).
 - On Groq's small plan only one request of a board task fits into a minute, so a task with ten steps takes ten minutes.
 
-## Before this goes into use
-Nothing of this has been done; each step needs a yes.
-1. Back up Hermes and this app's data folder.
-2. Install `bubblewrap` and headless Chromium.
-3. Replace the guard for Main Hermes and every agent, and add the lines of [the settings](../guard/settings/main.yaml) and of `profile.yaml`: see [Installation](INSTALLATION.md).
-4. Restart the Hermes gateway. Telegram is silent for about a minute.
-5. Start with one agent and a harmless task, then a form on a test page.
+## In a real Hermes
+Installed on 2 January 2027 as in [Installation](INSTALLATION.md): the guard for Main Hermes and every agent, the three board settings and the `hermes-bots` lines. Seen there: Hermes connected, the guard healthy, all agents listed, the web app connected. Not seen there yet: a message between agents, several tasks at once, a browser at work, a routine.
 
-Going back: the old guard and settings from the backup, and the old version of this app.
+Going back: the old guard, board settings and `profile.yaml` files from the backup, with Hermes stopped, and the old version of this app.

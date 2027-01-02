@@ -6,7 +6,6 @@
   "scripts": {
     "dev": "tsx watch src/main.ts",
     "start": "tsx src/main.ts",
-    "pair": "tsx src/cli/pair.ts",
     "openapi": "tsx src/cli/openapi.ts",
     "typecheck": "tsc --noEmit -p .",
     "test": "vitest run --project unit --project hermes",

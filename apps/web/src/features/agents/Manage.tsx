@@ -3,7 +3,7 @@ import { use, useState, type ReactNode } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { Link, useNavigate, useParams } from 'react-router'
 import type { AgentChange, AgentSetup } from '@workforce/protocol'
-import { useAgentOptions, useAgents, useChangeAgent, useDevices, useSetup } from '../../api/queries.ts'
+import { useAgentOptions, useAgents, useChangeAgent, useSetup } from '../../api/queries.ts'
 import { Avatar, inkOf, isPinned, moodOf, useLook } from '../../parts/Avatar.tsx'
 import { useComputer } from '../../parts/Computer.tsx'
 import { FaceButton } from '../../parts/FaceButton.tsx'
@@ -68,14 +68,13 @@ export const Row = ({ title, about, icon, onOpen, open, tall, children }: RowPro
 }
 
 function Settings({ s, more, onMore, life }: { s: AgentSetup; more: boolean; onMore: () => void; life: ReturnType<typeof useLife> }) {
-  const device = useDevices().data?.find(d => d.current), show = use(OverContext), computer = useComputer(s.id, s.name)
+  const computer = useComputer(s.id, s.name)
   return (
     <>
       <Part title="Bot's connectors" action={<button type="button" onClick={later('Connecting apps')}>Connect apps</button>}><Row icon="plug" title="No apps are connected to this Bot yet" /></Part>
       <Part title="Devices" action={<button type="button" onClick={later('Adding a device')}>Add</button>}>
         <Row tall title="Bot's computer" about={computer.words} {...(computer.able && { onOpen: computer.open })}><span className={css.computer}><Avatar id={s.id} size={28} mood={computer.mood} /></span></Row>
         {computer.window}
-        {device && <Row title={device.name} about="This device"><MenuButton label="More about this device" end className={css.dots} items={[{ name: 'All devices', icon: 'gear', onChoose: () => show('settings') }]}><Icon name="more" /></MenuButton></Row>}
       </Part>
       <Part low title="Meetings"><Row title="Interactive by default" about="Anyone in a meeting can talk to your Bot"><Switch label="Interactive by default" on={false} onChange={later('Joining meetings')} /></Row></Part>
       <Part low title="Voice chat"><Row title="Voice"><Select label="Voice" value="none" options={[{ value: 'none', name: 'None' }]} onChange={later('Voice chat')} /></Row></Part>

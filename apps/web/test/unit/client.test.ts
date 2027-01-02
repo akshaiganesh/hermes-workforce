@@ -15,8 +15,8 @@ async function serve(handler: RequestListener): Promise<string> {
 const json = (status: number, body: unknown): RequestListener => (_, res) => res.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify(body))
 
 test('returns the body of a successful answer', async () => {
-  const api = createApi({ base: await serve(json(200, { deviceId: 'd1', hermes: 'connected', hermesTested: true })) })
-  expect(await api.me()).toEqual({ deviceId: 'd1', hermes: 'connected', hermesTested: true })
+  const api = createApi({ base: await serve(json(200, { hermes: 'connected', hermesTested: true })) })
+  expect(await api.me()).toEqual({ hermes: 'connected', hermesTested: true })
 })
 
 test('sends a change as JSON', async () => {
@@ -25,32 +25,27 @@ test('sends a change as JSON', async () => {
     let body = ''
     req.on('data', d => { body += d }).on('end', () => { seen = { method: req.method, url: req.url, type: req.headers['content-type'], body: JSON.parse(body) }; json(200, {})(req, res) })
   })
-  await createApi({ base }).pair('ABCD-2345', 'Laptop')
-  expect(seen).toEqual({ method: 'POST', url: '/api/pair', type: 'application/json', body: { code: 'ABCD-2345', name: 'Laptop' } })
-})
-
-test('pairing never hands the token to the rest of the app', async () => {
-  const api = createApi({ base: await serve(json(200, { deviceId: 'd1', token: 'secret' })) })
-  expect(await api.pair('ABCD-2345', 'Laptop')).toBeUndefined()
+  await createApi({ base }).enableAgent('scout', true)
+  expect(seen).toEqual({ method: 'POST', url: '/api/agents/scout/enabled', type: 'application/json', body: { enabled: true } })
 })
 
 test('a request without a body does not claim to have one', async () => {
   let type: string | undefined = 'unset'
   const base = await serve((req, res) => { type = req.headers['content-type']; json(200, { ok: true })(req, res) })
-  await createApi({ base }).removeDevice('a/b')
+  await createApi({ base }).deleteAgent('a/b')
   expect(type).toBeUndefined()
 })
 
 test('ids are escaped in the address', async () => {
   let url = ''
   const base = await serve((req, res) => { url = req.url!; json(200, { ok: true })(req, res) })
-  await createApi({ base }).removeDevice('a/b')
-  expect(url).toBe('/api/devices/a%2Fb')
+  await createApi({ base }).deleteAgent('a/b')
+  expect(url).toBe('/api/agents/a%2Fb')
 })
 
 test('a refusal keeps the code, status and words of the backend', async () => {
-  const api = createApi({ base: await serve(json(401, { error: { code: 'bad_code', message: 'That code is wrong.' } })) })
-  await expect(api.pair('X', 'Y')).rejects.toMatchObject({ code: 'bad_code', status: 401, message: 'That code is wrong.' })
+  const api = createApi({ base: await serve(json(409, { error: { code: 'agent_changed', message: 'It was changed.' } })) })
+  await expect(api.enableAgent('scout', true)).rejects.toMatchObject({ code: 'agent_changed', status: 409, message: 'It was changed.' })
 })
 
 test('the proxy answering for a stopped backend counts as unreachable', async () => {

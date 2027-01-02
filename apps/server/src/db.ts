@@ -1,11 +1,11 @@
-/** Local storage for what Hermes does not keep: devices, the activity timeline, retry keys, upload records and feed positions.
+/** Local storage for what Hermes does not keep: the activity timeline, retry keys, upload records and feed positions.
  *  Chats, tasks and groups stay in Hermes. */
 import { chmodSync } from 'node:fs'
 import Database from 'better-sqlite3'
 
 export type Db = Database.Database
 
-/** Append only: each entry runs once, in order. */
+/** Append only: each entry runs once, in order. `devices` and `pairing_codes` are from when the app had a sign-in; nothing uses them. */
 const MIGRATIONS = [`
   CREATE TABLE devices (id TEXT PRIMARY KEY, name TEXT NOT NULL, token_hash TEXT NOT NULL UNIQUE, created_at INTEGER NOT NULL, last_seen_at INTEGER NOT NULL);
   CREATE TABLE pairing_codes (code_hash TEXT PRIMARY KEY, expires_at INTEGER NOT NULL, wrong_guesses INTEGER NOT NULL DEFAULT 0);

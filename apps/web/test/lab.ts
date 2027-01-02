@@ -1,7 +1,6 @@
 /** `npm run lab`: the app with a throwaway Hermes to click through. It has the guard, the whole team and a scripted stand-in
  *  for the AI model, costs nothing and cannot reach your own Hermes. Everything is deleted when it stops. */
 import { createServer } from 'node:net'
-import { createInterface } from 'node:readline'
 import { requireSeparate } from '../../server/test/support/separate.ts'
 import { Stack } from './e2e/stack.ts'
 import { PracticeTeam, TRY } from './practice.ts'
@@ -35,9 +34,6 @@ try {
   stack = await Stack.start({ mode: 'dev', team, ports })
 } catch (error) { if (stopping) process.exit(0); fail(error) }
 
-const showCode = async () => console.log(`\n  Pairing code:  ${await stack!.pairingCode()}   (once, for 10 minutes. Press Enter for a new one)`)
 if (stopping) { stopping = false; await stop() }
 console.log(`\n  Practice app:  ${stack.url}\n  Its Hermes:    ${stack.hermes.root}  (separate from yours, deleted at the end)`)
-await showCode()
 console.log(`  Try these words:\n${TRY.map(([where, words]) => `    ${`to ${where}:`.padEnd(28)}${words}`).join('\n')}\n\n  Stop:          Ctrl+C\n`)
-createInterface({ input: process.stdin }).on('line', () => void showCode().catch(error => console.error(error)))

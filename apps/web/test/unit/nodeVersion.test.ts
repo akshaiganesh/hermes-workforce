@@ -24,7 +24,7 @@ test.each(['22.0.0', '22.23.2', '24.1.0', '100.0.0'])('Node %s passes silently',
   expect(checkOn(version)).toEqual({ status: 0, stderr: '' })
 })
 
-test.each(['start', 'dev', 'pair'])('"npm run %s" checks first', name => {
+test.each(['start', 'dev'])('"npm run %s" checks first', name => {
   const { scripts } = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'))
   expect(scripts[`pre${name}`]).toBe('node scripts/check-node.mjs')
 })

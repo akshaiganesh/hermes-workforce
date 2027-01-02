@@ -2,7 +2,7 @@ import { existsSync, readFileSync, renameSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Page } from '@playwright/test'
 import { PracticeTeam } from '../practice.ts'
-import { connected, expect, pair, test as base } from './fixtures.ts'
+import { connected, expect, enter, test as base } from './fixtures.ts'
 import { Stack } from './stack.ts'
 
 /** The whole workforce in Chrome: the real backend, a throwaway Hermes with the guard and four agents, and scripted answers. One Hermes for all
@@ -72,7 +72,7 @@ test('an approval: seen on two devices, the first answer counts, the second devi
   await plan(app); await app.getByRole('link', { name: /^Chat with/ }).click(); await say(app, 'Tell the team that we only work with small clinics'); await expect(messages(app)).toContainText('The whole team can read that now', { timeout: 20_000 })
   const here = app.url(); await app.goto('/approvals'); await button(app, 'Approve this plan').click(); await expect(app.getByText('Nothing waits for you', { exact: true })).toBeVisible(); await app.goto(here) // the page with all approvals works as well
   await expect(messages(app)).toContainText('The work is finished.', { timeout: 100_000 }) // from here on the chat holds results from other agents
-  const phone = await (await browser.newContext({ baseURL: stack.url })).newPage(); await pair(phone, stack, 'Phone'); await phone.setViewportSize({ width: 390, height: 844 }); await phone.goto('/'); await expect(bot(phone, 'Main Hermes')).toBeVisible()
+  const phone = await (await browser.newContext({ baseURL: stack.url })).newPage(); await enter(phone, stack); await phone.setViewportSize({ width: 390, height: 844 }); await phone.goto('/'); await expect(bot(phone, 'Main Hermes')).toBeVisible()
 
   await say(app, 'Remember that I prefer short answers'); const card = app.getByRole('article', { name: /^Approval for/ }), there = phone.getByRole('main')
   await expect(card).toContainText('The user says: I prefer short answers', { timeout: 20_000 }); await expect(bot(phone, CALLS)).toBeVisible(); await phone.goto('/approvals'); await expect(card).toContainText('If you approve:'); await expect(there).toContainText('The user says: I prefer short answers'); await expect(button(app, /Always|this chat/)).toHaveCount(0)
@@ -132,7 +132,7 @@ test('a group: Main Hermes leads, the others disagree, its conclusion becomes a 
 test.describe('refusals and failures', () => {
   test.use({ allowProblems: true }) // Chrome logs every refused request
   test('a plan that changed after it was shown is not approved', async ({ app, stack }) => {
-    await plan(app); const other = await stack.otherDevice('Script'), id = app.url().split('/').at(-1), { tasks } = await other('GET', `/api/goals/${id}`)
+    await plan(app); const other = stack.other(), id = app.url().split('/').at(-1), { tasks } = await other('GET', `/api/goals/${id}`)
     // The browser is slow to hear of the change, so the user clicks on what is no longer there.
     await app.route(`**/api/goals/${id}`, route => new Promise(r => setTimeout(r, 3000)).then(() => route.continue())); await other('PATCH', `/api/tasks/${tasks[0].id}`, { digest: (await other('GET', `/api/tasks/${tasks[0].id}`)).digest, body: 'Look only at Market Street Dental' })
     await button(app, 'Approve this plan').click(); await expect(app.getByText('The plan is not the one you were shown')).toBeVisible(); await expect(main(app)).toContainText('Look only at Market Street Dental'); await expect(main(app)).toContainText('0 of 3 tasks done')
@@ -165,7 +165,7 @@ test.describe('refusals and failures', () => {
 })
 
 test('every page with real content fits on a phone and can be used with the keyboard alone', async ({ app, stack }) => {
-  await plan(app); const device = await stack.otherDevice('Script'), { goals } = await device('GET', '/api/goals'), { tasks } = await device('GET', '/api/tasks'); await app.setViewportSize({ width: 390, height: 844 })
+  await plan(app); const device = stack.other(), { goals } = await device('GET', '/api/goals'), { tasks } = await device('GET', '/api/tasks'); await app.setViewportSize({ width: 390, height: 844 })
   await app.goto('/'); await expect(bot(app, CALLS)).toBeVisible(); expect(await app.evaluate(() => document.documentElement.scrollWidth - innerWidth), 'the list of Bots overflows').toBeLessThanOrEqual(0)
   for (const path of ['/home', '/chats', '/chats/writer', `/chats/default/${goals.at(-1).id}`, '/tasks', `/tasks/${tasks.at(-1).id}`, '/goals', `/goals/${goals.at(-1).id}`, '/approvals', '/agents', '/agents/scout', '/memory', '/memory/scout', '/activity', '/security?show=all', '/groups', '/more']) {
     await app.goto(path); await expect(app.getByRole('heading', { level: 1 })).toBeVisible(); await expect(main(app).getByText('Loading')).toHaveCount(0); expect(await app.evaluate(() => [document.documentElement, document.querySelector('main')!].map(e => e.scrollWidth - e.clientWidth)), `${path} overflows`).toEqual([0, 0])

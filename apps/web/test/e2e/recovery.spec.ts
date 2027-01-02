@@ -30,11 +30,10 @@ test('it also recovers by itself', async ({ app, stack }) => {
 test('after a lost connection, what is on screen is loaded again', async ({ app, stack }) => {
   await app.goto('/settings')
   await app.getByRole('dialog').getByRole('button', { name: 'Account' }).click()
-  await expect(app.getByRole('region', { name: 'Signed in devices' })).toContainText('This device')
   await connected(app)
   await stack.stopApi()
   await expect(banner(app)).toBeVisible()
-  const reloaded = app.waitForResponse(r => r.url().endsWith('/api/devices') && r.ok())
+  const reloaded = app.waitForResponse(r => r.url().endsWith('/api/me') && r.ok())
   await stack.startApi()
   await reloaded
 })
@@ -94,12 +93,11 @@ test('a message that could not be sent is explained and stays in the box', async
   await expect(box).toHaveValue('')
 })
 
-test('pairing while the backend is down says so and keeps what was typed', async ({ page, stack }) => {
-  await page.goto('/pair')
-  await page.getByLabel('Pairing code').fill('ABCD-2345')
+test('opening the app while the backend is down says so, and it opens once the backend is back', async ({ page, stack }) => {
   await stack.stopApi()
-  await page.getByRole('button', { name: 'Pair this device' }).click()
+  await page.goto('/')
+  await expect(page.getByRole('heading', { name: 'Not connected' })).toBeVisible()
   await expect(page.getByRole('alert')).toContainText('The backend is not reachable')
-  await expect(page.getByLabel('Pairing code')).toHaveValue('ABCD-2345')
   await stack.startApi()
+  await connected(page)
 })

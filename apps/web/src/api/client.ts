@@ -1,6 +1,6 @@
-/** Every call to the backend. Sign-in is a cookie that scripts cannot read, so nothing here ever handles a token. */
+/** Every call to the backend. */
 import type {
-  Activity, ActivityType, Agent, AgentChange, AgentInput, AgentOptions, AgentSetup, Attachment, AuditItem, BrowserInput, BrowserState, Conversation, ConversationState, Decision, Device, ErrorBody, Goal, GoalDetail, Group, GroupMessage, GroupState,
+  Activity, ActivityType, Agent, AgentChange, AgentInput, AgentOptions, AgentSetup, Attachment, AuditItem, BrowserInput, BrowserState, Conversation, ConversationState, Decision, ErrorBody, Goal, GoalDetail, Group, GroupMessage, GroupState,
   Memory, MemoryPlace, MemoryProposal, MessagePage, Routine, RoutineChange, RoutineInput, RoutineRun, SecurityState, Task, TaskDetail,
 } from '@workforce/protocol'
 
@@ -10,7 +10,7 @@ export class ApiError extends Error {
   constructor(readonly code: string, readonly status: number, message: string) { super(message) }
 }
 
-export interface Me { deviceId: string; hermes: 'connected' | 'disconnected'; hermesTested: boolean }
+export interface Me { hermes: 'connected' | 'disconnected'; hermesTested: boolean }
 export type Api = ReturnType<typeof createApi>
 /** `before` or `older` of the last answer, to load the next page. */
 type Page = { limit?: number; before?: string | number | null }
@@ -46,10 +46,6 @@ export function createApi({ base = '', readTimeoutMs = 15_000, changeTimeoutMs =
 
   return {
     me: () => call<Me>('GET', '/api/me'),
-    /** The answer also holds a token, meant for other kinds of client. It is dropped here. */
-    pair: async (code: string, name: string) => { await call('POST', '/api/pair', { code, name }) },
-    devices: async () => (await call<{ devices: Device[] }>('GET', '/api/devices')).devices,
-    removeDevice: async (id: string) => { await call('DELETE', `/api/devices/${at(id)}`) },
 
     agents: async () => (await call<{ agents: Agent[] }>('GET', '/api/agents')).agents,
     agentOptions: () => call<AgentOptions>('GET', '/api/agents/options'),
@@ -148,4 +144,3 @@ const routine = (id: string) => `/api/routines/${at(id)}`
 const memory = (m: Memory) => `/api/memories/${at(m.owner)}/${at(m.id)}`
 
 export const api = createApi()
-export const isNotPaired = (error: unknown) => error instanceof ApiError && error.code === 'not_paired'

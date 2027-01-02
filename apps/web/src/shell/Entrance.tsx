@@ -1,5 +1,3 @@
-import { Navigate, useLocation } from 'react-router'
-import { isNotPaired } from '../api/client.ts'
 import { useMe } from '../api/queries.ts'
 import { LiveProvider } from '../live/LiveProvider.tsx'
 import { Button } from '../ui/Button.tsx'
@@ -7,10 +5,9 @@ import { Loading } from '../ui/Loading.tsx'
 import { Notice } from '../ui/Notice.tsx'
 import { Shell } from './Shell.tsx'
 
-/** Decides what an address leads to: the app, pairing, or the reason neither is possible. */
-export function PairedOnly() {
-  const me = useMe(), location = useLocation()
-  if (isNotPaired(me.error)) return <Navigate to="/pair" replace state={{ from: location }} />
+/** The app, or the reason it cannot be shown. */
+export function Entrance() {
+  const me = useMe()
   if (me.data) return <LiveProvider><Shell /></LiveProvider>
   if (me.isPending) return <Loading />
   return (

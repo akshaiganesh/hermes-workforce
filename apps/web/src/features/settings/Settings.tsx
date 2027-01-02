@@ -1,7 +1,6 @@
 /** Settings lie over the chat, in six parts. What the app can really do is connected; the rest is drawn and says so when it is used. */
 import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react'
-import type { Device } from '@workforce/protocol'
-import { useDevices, useMe, useRemoveDevice, useSecurity } from '../../api/queries.ts'
+import { useMe, useSecurity } from '../../api/queries.ts'
 import { useLive } from '../../live/LiveProvider.tsx'
 import { initials } from '../../parts/initials.ts'
 import { later, LaterPlace } from '../../parts/later.tsx'
@@ -69,20 +68,9 @@ function General() {
   )
 }
 
-const when = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' })
 function Account() {
-  const { link, hermes } = useLive(), devices = useDevices(), remove = useRemoveDevice(), [asking, ask] = useState<Device | null>(null), close = () => { ask(null); remove.reset() }
-  return (
-    <>
-      <Group title="Signed in devices">
-        {devices.data && <ul aria-label="Signed in devices">{devices.data.map(d => <Line key={d.id} as="li" lead={<span className={css.initials} aria-hidden="true">{initials(d.name)}</span>} name={<>{d.name}{d.current && <em>This device</em>}</>} about={`Last used ${when.format(d.lastSeenAt)}`}><Button aria-label={d.current ? 'Sign out this device' : `Sign out ${d.name}`} onClick={() => ask(d)}>Sign out</Button></Line>)}</ul>}
-        {devices.error && !devices.data && <Line name={<Notice kind="error">{devices.error.message}</Notice>}><Button onClick={() => void devices.refetch()}>Retry</Button></Line>}
-      </Group>
-      <Group title="Connection"><Line name="Hermes" about={link !== 'open' ? 'This app is not connected, so the state is unknown' : hermes === 'connected' ? 'Connected' : 'Offline'} /></Group>
-      <p className={css.note}>A signed in device can make Bots run commands on the computer running Hermes. Sign out any you do not recognise.</p>
-      {asking && <ConfirmDialog title={asking.current ? 'Sign out?' : `Sign out ${asking.name}?`} action="Sign out" busy={remove.isPending} error={remove.error?.message} onClose={close} onConfirm={() => remove.mutate(asking.id, { onSuccess: close })}>{asking.current ? 'This browser needs a new pairing code to use the app again.' : 'It loses access at once and needs a new pairing code to return.'}</ConfirmDialog>}
-    </>
-  )
+  const { link, hermes } = useLive()
+  return <Group title="Connection"><Line name="Hermes" about={link !== 'open' ? 'This app is not connected, so the state is unknown' : hermes === 'connected' ? 'Connected' : 'Offline'} /></Group>
 }
 
 function Usage() {

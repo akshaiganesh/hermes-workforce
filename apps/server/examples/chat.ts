@@ -1,32 +1,31 @@
-/** A complete client in one file: pair, start a conversation, send a message, print the reply as it streams, answer approvals.
- *    npm run pair                                   (prints a code)
- *    npx tsx examples/chat.ts CODE "your message"   (sends a real prompt: it uses your model allowance)
+/** A complete client in one file: start a conversation, send a message, print the reply as it streams, answer approvals.
+ *    npx tsx examples/chat.ts "your message"   (sends a real prompt: it uses your model allowance)
  *  WORKFORCE_URL changes the address. */
 import WebSocket from 'ws'
 import type { ServerEvent } from '@workforce/protocol'
 import { createInterface } from 'node:readline/promises'
 
 const url = process.env.WORKFORCE_URL ?? 'http://127.0.0.1:8790'
-const [code, text] = process.argv.slice(2)
-if (!code || !text) { console.error('Usage: chat.ts CODE "message"'); process.exit(2) }
+const text = process.argv[2]
+if (!text) { console.error('Usage: chat.ts "message"'); process.exit(2) }
 
-let token = ''
+/** Every change, and the live connection, must say which page it comes from. */
+const headers = { origin: url }
 async function call(method: string, path: string, body?: object): Promise<any> {
   const response = await fetch(url + path, {
-    method, headers: { ...(token && { authorization: `Bearer ${token}` }), ...(body && { 'content-type': 'application/json' }) }, body: body && JSON.stringify(body),
+    method, headers: { ...headers, ...(body && { 'content-type': 'application/json' }) }, body: body && JSON.stringify(body),
   })
   const json: any = await response.json()
   if (!response.ok) throw new Error(`${json.error.code}: ${json.error.message}`)
   return json
 }
 
-token = (await call('POST', '/api/pair', { code, name: 'Example client' })).token
 const { agents } = await call('GET', '/api/agents')
 const agentId = agents.find((a: any) => a.isDefault).id
 const base = `/api/agents/${agentId}/conversations`
 const { id } = await call('POST', base, { requestId: crypto.randomUUID() })
 
-const socket = new WebSocket(url.replace('http', 'ws') + '/api/events', { headers: { authorization: `Bearer ${token}` } })
+const socket = new WebSocket(url.replace('http', 'ws') + '/api/events', { headers })
 await new Promise(resolve => socket.once('open', resolve))
 socket.on('message', async data => {
   const e = JSON.parse(String(data)) as ServerEvent

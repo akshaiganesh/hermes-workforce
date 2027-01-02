@@ -11,7 +11,6 @@ import { ActivityLog } from './activity.ts'
 import { AgentStatus } from './agent-status.ts'
 import { Agents } from './agents.ts'
 import { Attachments, MAX_FILE_BYTES } from './attachments.ts'
-import { Auth } from './auth.ts'
 import { Browsers, type BrowsersOptions } from './browser/browsers.ts'
 import type { Config } from './config.ts'
 import { Conversations } from './conversations.ts'
@@ -34,10 +33,10 @@ import { Voice } from './voice.ts'
 import { Tasks } from './tasks.ts'
 import { hermesCommand, Team, type Run } from './team.ts'
 
-const COOKIE = 'workforce_device'
-const COOKIE_LIFE_S = 180 * 86_400
+/** There is no sign-in: the app answers this computer only. Kept with answers, stops and retry keys, as the name of who gave them. */
+const HERE = { id: 'this-computer', name: 'this computer' }
 
-declare module 'fastify' { interface FastifyRequest { deviceId: string } interface FastifyContextConfig { open?: boolean } }
+declare module 'fastify' { interface FastifyContextConfig { open?: boolean } }
 
 export type WorkforceServer = Awaited<ReturnType<typeof buildServer>>
 
@@ -46,7 +45,7 @@ export async function buildServer(config: Config, options: { security?: Security
   const temporary = config.dataDir === ':memory:'
   if (!temporary) mkdirSync(config.dataDir, { recursive: true, mode: 0o700 })
   const db = openDatabase(temporary ? ':memory:' : join(config.dataDir, 'workforce.db'))
-  const auth = new Auth(db), activity = new ActivityLog(db), once = new Once(db)
+  const activity = new ActivityLog(db), once = new Once(db)
   const hermes = options.hermes ?? new HermesConnection({ bin: config.hermesBin })
   const monitor = new SecurityMonitor(hermes, db), security = options.security ?? monitor
   const agents = new Agents(hermes), decisions = new Decisions(activity, db, security)
@@ -63,12 +62,12 @@ export async function buildServer(config: Config, options: { security?: Security
   const routines = new Routines(hermes, activity, monitor, () => conversations.teamTools()), voice = new Voice(hermes)
   workforce?.alsoStop.push(() => browsers.stopAll(), () => routines.stopAll()); team.onGone = id => { routines.forget(id); return browsers.forget(id) }
   const attachments = new Attachments(db, conversations)
-  const live = new Live(conversations, id => !!db.prepare('SELECT 1 FROM devices WHERE id = ?').get(id))
+  const live = new Live(conversations)
 
   const app = Fastify({
     bodyLimit: 1024 * 1024, forceCloseConnections: true, requestTimeout: 120_000,
     ajv: { customOptions: { removeAdditional: false } }, // a field that is not allowed is refused, not dropped in silence
-    logger: { level: config.logLevel, redact: ['req.headers.authorization', 'req.headers.cookie', 'res.headers["set-cookie"]'],
+    logger: { level: config.logLevel, redact: ['req.headers.authorization', 'req.headers.cookie'],
       // The path only: a query can hold search words.
       serializers: { req: (r: FastifyRequest) => ({ method: r.method, path: r.url.split('?')[0] }), err: (e: Error) => ({ type: e.name, message: redact(e.message), stack: redact(e.stack ?? '') }) as any } },
   }).withTypeProvider<TypeBoxTypeProvider>()
@@ -99,7 +98,6 @@ export async function buildServer(config: Config, options: { security?: Security
   const allowSelf = (port: number) => { for (const h of ['127.0.0.1', 'localhost']) { allowedHosts.add(`${h}:${port}`); allowedOrigins.add(`http://${h}:${port}`) } }
   if (config.port) allowSelf(config.port)
 
-  app.decorateRequest('deviceId', '')
   app.addHook('onRequest', async (request, reply) => {
     reply.headers({ 'cache-control': 'private, no-store', 'x-content-type-options': 'nosniff', 'referrer-policy': 'no-referrer' })
     // Stops other websites reaching this server through a name they control, or through the user's browser.
@@ -107,14 +105,12 @@ export async function buildServer(config: Config, options: { security?: Security
     const { origin } = request.headers
     if (origin !== undefined && !allowedOrigins.has(origin)) throw new AppError('wrong_origin', 403, 'Requests from that website are not allowed.')
     if (request.routeOptions.config.open) return
-    const bearer = /^Bearer (.+)$/.exec(request.headers.authorization ?? '')?.[1]
-    const cookie = new RegExp(`(?:^|; )${COOKIE}=([^;]+)`).exec(request.headers.cookie ?? '')?.[1]
-    const deviceId = auth.authenticate(bearer ?? cookie ?? '')
-    if (!deviceId) throw new AppError('not_paired', 401, 'This device is not paired.')
-    // A browser sends the cookie by itself, so a change (or a live connection) must prove which page asked.
+    // Nothing but these checks stands between another website and Hermes. Browsers say which page asks: `none` is the user typing the address.
+    const site = request.headers['sec-fetch-site']
+    if (site !== undefined && site !== 'same-origin' && site !== 'none') throw new AppError('wrong_origin', 403, 'Requests from other websites are not allowed.')
+    // A change, or a live connection, must name the page it comes from.
     const changes = !['GET', 'HEAD'].includes(request.method) || request.headers.upgrade !== undefined
-    if (!bearer && changes && origin === undefined) throw new AppError('wrong_origin', 403, 'The Origin header is missing.')
-    request.deviceId = deviceId
+    if (changes && origin === undefined) throw new AppError('wrong_origin', 403, 'The Origin header is missing.')
   })
 
   // Node stops tracking a socket once it asks for an upgrade. If we refused it, close it, or shutdown would wait for it.
@@ -135,8 +131,7 @@ export async function buildServer(config: Config, options: { security?: Security
 
   await app.register(swagger, {
     openapi: {
-      info: { title: 'Hermes Workforce', version: '0.1.0', description: 'Private API of the Hermes workforce app. Live events use the WebSocket at /api/events; see docs/API.md.' },
-      components: { securitySchemes: { device: { type: 'http', scheme: 'bearer' } } }, security: [{ device: [] }],
+      info: { title: 'Hermes Workforce', version: '0.1.0', description: 'Private API of the Hermes workforce app. It answers this computer only and has no sign-in. Live events use the WebSocket at /api/events; see docs/API.md.' },
     },
     hideUntagged: true,
   })
@@ -156,30 +151,14 @@ export async function buildServer(config: Config, options: { security?: Security
   await app.register(async scope => {
     const api = scope.withTypeProvider<TypeBoxTypeProvider>()
 
-    api.get('/healthz', { config: { open: true }, schema: { ...describe('Server', 'Is the server running'), security: [], response: { 200: Ok } } }, () => ok)
-    api.get('/readyz', { config: { open: true }, schema: { ...describe('Server', 'Is Hermes connected'), security: [], response: { 200: Ok, 503: Ok } } },
+    api.get('/healthz', { config: { open: true }, schema: { ...describe('Server', 'Is the server running'), response: { 200: Ok } } }, () => ok)
+    api.get('/readyz', { config: { open: true }, schema: { ...describe('Server', 'Is Hermes connected'), response: { 200: Ok, 503: Ok } } },
       async (_, reply) => { reply.status(hermes.connected ? 200 : 503); return { ok: hermes.connected } })
     api.get('/api/openapi.json', { schema: { hide: true } }, () => app.swagger())
-    api.get('/api/me', { schema: { ...describe('Server', 'This device and the Hermes connection'), response: { 200: T.Object({
-      deviceId: T.String(), hermes: T.Union([T.Literal('connected'), T.Literal('disconnected')]),
+    api.get('/api/me', { schema: { ...describe('Server', 'The Hermes connection'), response: { 200: T.Object({
+      hermes: T.Union([T.Literal('connected'), T.Literal('disconnected')]),
       hermesTested: T.Boolean({ description: 'False when Hermes was updated after this app was last tested against it.' }) }) } } },
-      request => ({ deviceId: request.deviceId, hermes: status(), hermesTested: hermes.codeSha === undefined || hermes.codeSha === TESTED_HERMES }))
-
-    api.post('/api/pair', { config: { open: true }, schema: { ...describe('Devices', 'Exchange a one-time code for a device token'), security: [],
-      body: T.Object({ code: T.String({ maxLength: 40 }), name: T.String({ minLength: 1, maxLength: 60 }) }), response: { 200: T.Object({ deviceId: T.String(), token: T.String() }) } } },
-      async (request, reply) => {
-        const paired = auth.pair(request.body.code, request.body.name)
-        activity.add({ key: `device:${paired.deviceId}`, kind: 'device.paired', text: `Paired a device: ${request.body.name}` })
-        reply.header('set-cookie', `${COOKIE}=${paired.token}; Path=/; HttpOnly; SameSite=Strict; Secure; Max-Age=${COOKIE_LIFE_S}`)
-        return paired
-      })
-    api.get('/api/devices', { schema: { ...describe('Devices', 'Paired devices'), response: { 200: T.Object({ devices: T.Array(P.Device) }) } } },
-      request => ({ devices: auth.devices(request.deviceId) }))
-    api.delete('/api/devices/:id', { schema: { ...describe('Devices', 'Remove a device and close its connections'), params: ItemRef, response: { 200: Ok } } }, request => {
-      if (!auth.revoke(request.params.id)) throw new AppError('device_not_found', 404, 'That device is not paired.')
-      live.disconnect(request.params.id)
-      return ok
-    })
+      () => ({ hermes: status(), hermesTested: hermes.codeSha === undefined || hermes.codeSha === TESTED_HERMES }))
 
     api.get('/api/agents', { schema: { ...describe('Agents', 'Agents Hermes serves'), response: { 200: T.Object({ agents: T.Array(P.Agent) }) } } }, async () => ({ agents: await agentStatus.list() }))
 
@@ -187,7 +166,7 @@ export async function buildServer(config: Config, options: { security?: Security
     api.get('/api/agents/options', { schema: { ...describe('Agents', 'What a new agent can be given'), response: { 200: P.AgentOptions } } }, () => team.options())
     api.post('/api/agents', { schema: { ...describe('Agents', 'Create a specialist. It gets exactly what is chosen here, and never a terminal, files or the right to give out work'),
       body: T.Object({ ...P.AgentInput.properties, requestId: P.RequestId }, { additionalProperties: false }), response: { 200: P.AgentSetup } } },
-      async request => { const { requestId, ...input } = request.body; return changed(await once.run(request.deviceId, requestId, ['agent', input], () => team.create(input))) })
+      async request => { const { requestId, ...input } = request.body; return changed(await once.run(HERE.id, requestId, ['agent', input], () => team.create(input))) })
     api.get('/api/agents/:id/setup', { schema: { ...describe('Agents', 'How an agent is set up, and what it may do'), params: AgentId, response: { 200: P.AgentSetup } } }, request => team.setup(request.params.id))
     api.patch('/api/agents/:id', { schema: { ...describe('Agents', 'Change an agent of the team, as it was shown'), params: AgentId, body: T.Object({ ...P.AgentChange.properties, digest: T.String() }, { additionalProperties: false }), response: { 200: P.AgentSetup } } },
       async request => { const { digest, ...change } = request.body; return changed(await team.change(request.params.id, digest, change)) })
@@ -209,7 +188,7 @@ export async function buildServer(config: Config, options: { security?: Security
     const RoutineRef = { params: ItemRef }, aRoutine = { 200: P.Routine }
     api.get('/api/routines', { schema: { ...describe('Routines', 'What agents do on a schedule. Only what was made here; other scheduled jobs in Hermes are not shown'), response: { 200: T.Object({ routines: T.Array(P.Routine) }) } } }, async () => ({ routines: await routines.list() }))
     api.post('/api/routines', { schema: { ...describe('Routines', 'Put work on a schedule. It runs without you; steps with consequences still ask'), body: T.Object({ ...P.RoutineInput.properties, requestId: P.RequestId }, { additionalProperties: false }), response: aRoutine } },
-      request => { const { requestId, ...input } = request.body; return once.run(request.deviceId, requestId, ['routine', input], () => routines.create({ requestId, ...input })) })
+      request => { const { requestId, ...input } = request.body; return once.run(HERE.id, requestId, ['routine', input], () => routines.create({ requestId, ...input })) })
     api.patch('/api/routines/:id', { schema: { ...describe('Routines', 'Change a routine'), ...RoutineRef, body: P.RoutineChange, response: aRoutine } }, request => routines.change(request.params.id, request.body))
     api.delete('/api/routines/:id', { schema: { ...describe('Routines', 'Delete a routine and end its run. Its chats stay'), ...RoutineRef, response: { 200: Ok } } }, async request => { await routines.remove(request.params.id); return ok })
     api.post('/api/routines/:id/pause', { schema: { ...describe('Routines', 'Pause it'), ...RoutineRef, response: aRoutine } }, request => routines.pause(request.params.id))
@@ -257,7 +236,7 @@ export async function buildServer(config: Config, options: { security?: Security
     api.get('/api/decisions/history', { schema: { ...describe('Decisions', 'How earlier requests ended, newest first. Kept for 90 days'), querystring: T.Object({ limit: Limit(50, 200), before: Before }), response: { 200: T.Object({ decisions: T.Array(P.Decision), before: More }) } } }, request => decisions.history(request.query))
     api.post('/api/decisions/:id', { schema: { ...describe('Decisions', 'Answer once: a choice for an approval, or text for a question. Counts only for exactly what was shown'), params: ItemRef,
       body: T.Object({ digest: T.String(), choice: T.Optional(T.String()), answer: T.Optional(T.String({ maxLength: 10_000 })) }), response: { 200: Ok } } },
-      async request => { await decisions.answer(request.params.id, request.body, { id: request.deviceId, name: auth.nameOf(request.deviceId) }); return ok })
+      async request => { await decisions.answer(request.params.id, request.body, HERE); return ok })
 
     api.get('/api/groups', { schema: { ...describe('Groups', 'List groups'), querystring: T.Object({ limit: Limit(50, 100), offset: T.Integer({ minimum: 0, default: 0 }) }),
       response: { 200: T.Object({ groups: T.Array(P.Group), nextOffset: T.Union([T.Number(), T.Null()]) }) } } }, request => groups.list(request.query))
@@ -297,7 +276,7 @@ export async function buildServer(config: Config, options: { security?: Security
     api.post('/api/tasks/:id/outcomes', { schema: { ...describe('Tasks', 'Record what came of a draft. The writer remembers it'), params: ItemRef, body: T.Object({ name: T.String({ minLength: 1, maxLength: 500 }), text: T.String({ minLength: 1, maxLength: 4000 }) }), response: { 200: Ok } } },
       async request => { await memories.outcome(request.params.id, request.body.name, request.body.text); tasks.changed([request.params.id]); return ok })
     api.post('/api/tasks/:id/comments', { schema: { ...describe('Tasks', 'Comment on a task'), params: ItemRef, body: T.Object({ requestId: P.RequestId, text: Body }), response: { 200: Ok } } },
-      request => once.run(request.deviceId, request.body.requestId, [request.params.id, request.body.text], async () => { await tasks.comment(request.params.id, request.body.text); return ok }))
+      request => once.run(HERE.id, request.body.requestId, [request.params.id, request.body.text], async () => { await tasks.comment(request.params.id, request.body.text); return ok }))
 
     api.get('/api/goals', { schema: { ...describe('Goals', 'Goals, newest first'), querystring: T.Object({ limit: Limit(50, 200), before: T.Optional(T.Number()) }), response: { 200: T.Object({ goals: T.Array(P.Goal), before: More }) } } }, request => goals.list(request.query))
     api.post('/api/goals', { schema: { ...describe('Goals', 'Give Main Hermes a goal, in a chat of its own. It writes a plan; nothing starts before you approve it'), response: { 200: P.GoalDetail },
@@ -310,7 +289,7 @@ export async function buildServer(config: Config, options: { security?: Security
     api.get('/api/memories/:owner', { schema: { ...describe('Memory', 'What an agent remembers, or with `shared` what the team knows'), params: Owner,
       querystring: T.Object({ limit: Limit(50, 200), before: Before, search: T.Optional(T.String({ maxLength: 200 })), kind: T.Optional(P.Memory.properties.kind) }), response: { 200: T.Object({ memories: T.Array(P.Memory), before: More }) } } }, request => memories.list(request.params.owner, request.query))
     api.post('/api/memories/shared', { schema: { ...describe('Memory', 'Tell the whole team something'), body: T.Object({ requestId: P.RequestId, kind: T.Union([T.Literal('fact'), T.Literal('rule')]), title: Heading, text: Words, source: T.Optional(T.String({ maxLength: 500 })) }), response: { 200: P.Memory } } },
-      request => { const { requestId, ...entry } = request.body; return once.run(request.deviceId, requestId, ['share', entry], () => memories.share(entry)) })
+      request => { const { requestId, ...entry } = request.body; return once.run(HERE.id, requestId, ['share', entry], () => memories.share(entry)) })
     api.patch('/api/memories/:owner/:id', { schema: { ...describe('Memory', 'Correct a memory'), params: MemoryRef, body: T.Object({ title: T.Optional(Heading), text: Words }), response: { 200: Ok } } }, async request => { await memories.edit(request.params.owner, request.params.id, request.body); return ok })
     api.delete('/api/memories/:owner/:id', { schema: { ...describe('Memory', 'Delete a memory with its earlier versions'), params: MemoryRef, response: { 200: Ok } } }, async request => { await memories.remove(request.params.owner, request.params.id); return ok })
     api.post('/api/memories/:owner/:id/confirm', { schema: { ...describe('Memory', 'It is still true: counts as checked today'), params: MemoryRef, response: { 200: Ok } } }, async request => { await memories.confirm(request.params.owner, request.params.id); return ok })
@@ -319,7 +298,7 @@ export async function buildServer(config: Config, options: { security?: Security
       response: { 200: T.Object({ done: T.Number(), failed: T.Array(T.Object({ id: T.String(), message: T.String() })) }) } } }, request => memories.decide(request.body.items, request.body.accept))
 
     const guardedOnly = () => { if (!workforce) throw new AppError('no_workforce', 409, 'There is no workforce here.'); return workforce }
-    api.post('/api/workforce/stop', { schema: { ...describe('Security', 'Stop all workforce work, until you resume it'), response: { 200: P.SecurityState } } }, async request => { await guardedOnly().stopByUser(request.deviceId); return monitor.state })
+    api.post('/api/workforce/stop', { schema: { ...describe('Security', 'Stop all workforce work, until you resume it'), response: { 200: P.SecurityState } } }, async () => { await guardedOnly().stopByUser(HERE.id); return monitor.state })
     api.post('/api/workforce/resume', { schema: { ...describe('Security', 'Allow new work again after a fresh check. Stopped work stays stopped'), response: { 200: P.SecurityState } } }, async () => { await guardedOnly().resume(); return monitor.state })
     api.get('/api/security', { schema: { ...describe('Security', 'Is the guard healthy, and if not, why'), response: { 200: P.SecurityState } } }, () => monitor.state)
     api.get('/api/security/audit', { schema: { ...describe('Security', 'What the guard allowed, refused or asked about, newest first'), querystring: T.Object({ limit: Limit(50, 200), before: Before, decision: T.Optional(P.AuditDecision), taskId: T.Optional(Ref) }),
@@ -328,7 +307,7 @@ export async function buildServer(config: Config, options: { security?: Security
     api.get('/api/activity', { schema: { ...describe('Activity', 'Timeline, newest first'), querystring: T.Object({ limit: Limit(50, 200), before: Before, agentId: T.Optional(Ref), type: T.Optional(P.ActivityType) }),
       response: { 200: T.Object({ items: T.Array(P.Activity), before: T.Union([T.Number(), T.Null()]) }) } } }, request => activity.page(request.query))
 
-    api.get('/api/events', { websocket: true, schema: { hide: true } }, (socket, request) => live.add(socket, request.deviceId, { type: 'status', hermes: status() }))
+    api.get('/api/events', { websocket: true, schema: { hide: true } }, socket => live.add(socket, { type: 'status', hermes: status() }))
   })
 
   if (config.webDir) servePages(app, config.webDir)
@@ -336,7 +315,7 @@ export async function buildServer(config: Config, options: { security?: Security
   const prune = () => { activity.prune(); decisions.prune(); monitor.records.prune() }
   const pruning = setInterval(prune, 86_400_000).unref()
   return {
-    app, auth, db, hermes, monitor, browsers,
+    app, db, hermes, monitor, browsers,
     async listen(): Promise<string> {
       activity.prune(); decisions.prune()
       const url = await app.listen({ host: config.host, port: config.port })

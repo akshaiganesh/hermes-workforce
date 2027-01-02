@@ -15,22 +15,21 @@ export const NO_GUARD: Security = {
 
 export interface TestApp { server: WorkforceServer; url: string; client: ApiClient; stop(): Promise<void> }
 
-export async function startApp(options: { bin?: string; dataDir?: string; token?: string; guarded?: boolean; plans?: Plans; browsers?: Partial<BrowsersOptions> } = {}): Promise<TestApp> {
+export async function startApp(options: { bin?: string; dataDir?: string; guarded?: boolean; plans?: Plans; browsers?: Partial<BrowsersOptions> } = {}): Promise<TestApp> {
   const server = await buildServer({ host: '127.0.0.1', port: 0, dataDir: options.dataDir ?? ':memory:', hermesBin: options.bin ?? '/bin/false', origins: ['https://workforce.test'], logLevel: 'silent', plans: options.plans ?? 'ask', browser: options.browsers?.engine ?? null }, { browsers: options.browsers, ...options.guarded ? {} : { security: NO_GUARD } })
   const url = await server.listen()
-  const client = new ApiClient(url, options.token)
-  if (!options.token) client.token = (await client.post('/api/pair', { code: server.auth.createCode(), name: 'Test' })).token
+  const client = new ApiClient(url)
   if (options.bin) await server.hermes.ready(20_000)
   return { server, url, client, stop: () => server.close() }
 }
 
 export class ApiClient {
-  constructor(readonly url: string, public token = '') {}
+  constructor(readonly url: string) {}
 
   async call(method: string, path: string, body?: unknown, headers: Record<string, string> = {}): Promise<any> {
     const raw = Buffer.isBuffer(body)
     const response = await fetch(this.url + path, {
-      method, headers: { ...(this.token && { authorization: `Bearer ${this.token}` }), ...(body !== undefined && { 'content-type': raw ? 'application/octet-stream' : 'application/json' }), ...headers },
+      method, headers: { origin: this.url, ...(body !== undefined && { 'content-type': raw ? 'application/octet-stream' : 'application/json' }), ...headers },
       body: body === undefined ? undefined : raw ? new Uint8Array(body as Buffer) : JSON.stringify(body),
     })
     const json = await response.json().catch(() => null) as any
@@ -45,7 +44,7 @@ export class ApiClient {
   answer(decision: { id: string; digest: string }, answer: { choice?: string; answer?: string }) { return this.post(`/api/decisions/${decision.id}`, { digest: decision.digest, ...answer }) }
 
   async socket(): Promise<LiveSocket> {
-    const ws = new WebSocket(this.url.replace('http', 'ws') + '/api/events', { headers: { authorization: `Bearer ${this.token}` } })
+    const ws = new WebSocket(this.url.replace('http', 'ws') + '/api/events', { headers: { origin: this.url } })
     const live = new LiveSocket(ws)
     await new Promise((resolve, reject) => { ws.once('open', resolve); ws.once('error', reject) })
     return live

@@ -29,8 +29,6 @@ export function setPrefs(change: Partial<Prefs>) {
   try { localStorage.setItem(KEY, JSON.stringify(next)) } catch { /* it holds until the page is closed */ }
   show(next)
 }
-/** Whoever pairs next must not see which agents the last one had. */
-export function forgetPlaces() { if (now.pinned || now.hidden.length || Object.keys(now.looks).length) setPrefs({ pinned: null, hidden: [], looks: {} }) }
 /** Null: back to the face that follows from the id. */
 export function setLook(id: string, look: Prefs['looks'][string] | null) { setPrefs({ looks: looks({ ...now.looks, [id]: look }) }) }
 export const usePrefs = () => useSyncExternalStore(l => { listeners.add(l); return () => { listeners.delete(l) } }, () => now, () => NONE)

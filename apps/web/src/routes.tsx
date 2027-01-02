@@ -1,4 +1,4 @@
-import { createBrowserRouter } from 'react-router'
+import { createBrowserRouter, Navigate } from 'react-router'
 import { ManagePage } from './features/agents/Manage.tsx'
 import { NewBotRoute } from './features/agents/NewBot.tsx'
 import { AgentPage, AgentsPage } from './features/agents/pages.tsx'
@@ -9,20 +9,19 @@ import { GoalPage, GoalsPage } from './features/goals/pages.tsx'
 import { GroupPage, GroupsPage } from './features/groups/pages.tsx'
 import { HomePage } from './features/home/pages.tsx'
 import { MemoriesPage, MemoryPage } from './features/memory/pages.tsx'
-import { PairPage } from './features/pairing/PairPage.tsx'
 import { SecurityPage } from './features/security/pages.tsx'
 import { SettingsRoute } from './features/settings/SettingsRoute.tsx'
 import { BoardPage, NewTaskPage, TaskPage } from './features/tasks/pages.tsx'
 import { MorePage } from './shell/More.tsx'
+import { Entrance } from './shell/Entrance.tsx'
 import { PageError } from './shell/PageError.tsx'
-import { PairedOnly } from './shell/PairedOnly.tsx'
 import { Start } from './shell/Start.tsx'
 import { Page } from './ui/Page.tsx'
 
 export const router = createBrowserRouter([
-  { path: '/pair', Component: PairPage, ErrorBoundary: PageError },
+  { path: '/pair', element: <Navigate to="/" replace /> }, // an old bookmark
   {
-    Component: PairedOnly, ErrorBoundary: PageError,
+    Component: Entrance, ErrorBoundary: PageError,
     // A page that breaks is replaced on its own; the navigation around it stays.
     children: [{ ErrorBoundary: PageError, children: [
       { path: '/', Component: Start },

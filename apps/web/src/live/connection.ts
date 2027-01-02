@@ -3,21 +3,18 @@ import type { ClientEvent, ServerEvent } from '@workforce/protocol'
 
 export interface LiveState {
   /** `waiting` lasts from losing the link until it works again, retries included. */
-  link: 'connecting' | 'open' | 'waiting' | 'unpaired'
+  link: 'connecting' | 'open' | 'waiting'
   /** The last thing the backend said about Hermes. Null until it has spoken. */
   hermes: 'connected' | 'disconnected' | null
 }
 
 interface Options {
   open: () => WebSocket
-  /** A browser cannot see why a connection was refused, so ask. Must answer true when it cannot tell. */
-  isPaired: () => Promise<boolean>
   /** The link works, or Hermes is back: anything on screen may be out of date. */
   onReady: () => void
   random?: () => number
 }
 
-const REMOVED = 4401
 const LONGEST_WAIT_S = 30
 const GIVE_UP_MS = 10_000
 const TICK_MS = 15_000
@@ -96,19 +93,17 @@ export class LiveConnection {
 
   private connect() {
     const socket = this.socket = this.options.open()
-    this.timer = setTimeout(() => { this.letGo(); this.lost(false) }, GIVE_UP_MS)
+    this.timer = setTimeout(() => { this.letGo(); this.lost() }, GIVE_UP_MS)
     socket.onmessage = ({ data }) => {
       const event = parse(data)
       if (!event) return
       if (event.type === 'status') this.hear(event.hermes)
       for (const listener of this.eventListeners) try { listener(event) } catch (error) { console.error(error) }
     }
-    socket.onclose = ({ code }) => {
-      const { answered } = this
+    socket.onclose = () => {
       this.letGo()
       clearTimeout(this.timer)
-      if (code === REMOVED) this.set({ link: 'unpaired', hermes: null })
-      else this.lost(answered)
+      this.lost()
     }
   }
 
@@ -124,14 +119,9 @@ export class LiveConnection {
   /** Dropped while there is no link: everything watched is sent again once there is one. */
   private send(message: ClientEvent) { if (this.answered) this.socket?.send(JSON.stringify(message)) }
 
-  private lost(answered: boolean) {
+  private lost() {
     this.set({ link: 'waiting', hermes: this.state.hermes })
     this.retryIn(this.waitMs(++this.failures))
-    if (!answered) void this.options.isPaired().then(paired => {
-      if (paired || this.state.link !== 'waiting') return
-      clearTimeout(this.timer); this.letGo()
-      this.set({ link: 'unpaired', hermes: null })
-    })
   }
 
   private letGo() {

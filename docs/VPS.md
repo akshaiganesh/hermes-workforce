@@ -2,6 +2,8 @@
 
 Nothing here has been done yet: no server was bought and nothing was moved. This is what is ready, and the steps for later.
 
+**Missing: a sign-in.** The app has none, because it runs on one laptop only, and it refuses to start with any other address. Build one before step 8.
+
 ## What you need
 | | Least | For three agents with browsers at once |
 |---|---|---|
@@ -21,7 +23,6 @@ One agent's browser took 100 to 280 MB in our measurements. Each has a limit of 
 6. `node scripts/check-host.mjs`. Go on only when every line says ok.
 7. `cp deploy/hermes-workforce.service ~/.config/systemd/user/`, then `systemctl --user enable --now hermes-workforce`.
 8. `tailscale serve --bg 8790`. The app is now at your Tailscale address, for your own devices only.
-9. `npm run pair` on the server gives the code for each device.
 
 **Ubuntu forbids the sandbox?** Since 24.04 it may refuse user namespaces to unknown programs. Allow it for `bwrap` alone with an AppArmor profile; do not switch the protection off for everything:
 ```

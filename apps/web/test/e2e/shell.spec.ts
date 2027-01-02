@@ -277,6 +277,14 @@ test('a button with nothing behind it says so, also inside the settings', async 
   await app.keyboard.press('Control+,'); await settings(app).getByRole('button', { name: 'Check for updates' }).click(); await expect(settings(app).getByRole('status').getByText(words('Checking for updates'))).toBeInViewport({ ratio: 1 })
 })
 
+test('the app opens at once: no code, no sign-in, and an old pairing address leads to it', async ({ page }) => {
+  await page.goto('/pair')
+  await expect(page).toHaveURL('/chats/default')
+  await connected(page)
+  await expect(page.getByRole('button', { name: 'Account' })).toContainText('You')
+  expect(await page.context().cookies()).toEqual([])
+})
+
 test('settings shows the connection as the backend reports it', async ({ app }) => {
   await app.goto('/settings')
   await part(app, 'Account')
@@ -304,12 +312,5 @@ test.describe('when a page breaks', () => {
     await expect(app.getByRole('alert')).toContainText('Something went wrong while showing this page')
     await lead(app).click()
     await expect(message(app)).toBeVisible()
-  })
-  test('broken settings leave the chat and the Bots in place', async ({ app }) => {
-    await app.route('**/api/devices', route => route.fulfill({ json: { devices: [{ id: 'x', name: 'Broken', lastSeenAt: 'x' }] } }))
-    await app.goto('/settings')
-    await settings(app).getByRole('navigation', { name: 'Settings' }).getByRole('button', { name: 'Account' }).click()
-    await expect(app.getByRole('alert')).toContainText('Something went wrong')
-    await expect(bots(app)).toBeVisible()
   })
 })
