@@ -57,6 +57,8 @@
 
 **Your Hermes:** one entry was added to `config.yaml`, `platform_hints.desktop`. It tells the assistant to answer warmly and briefly. The text is in [deploy/hermes-assistant.yaml](../deploy/hermes-assistant.yaml). It also counts in Hermes's own desktop app, not in Telegram.
 
+**The main Bot knows its team in every new chat (added afterwards).** Hermes gives its list of teammates and the tool `message_agent` only to the one chat named "Bot Chat". Chats in this app are ordinary ones, so the main Bot said it had no teammates. The entry above now tells it who they are, to look them up each time, and to ask one with Hermes's own command, `hermes -p NAME chat`. The Bot that is asked still runs under the guard, so Stop and its limits apply. The chat shows the step as "Talked to Writer". Chats that began before this keep their old instructions.
+
 ## What was tested
 
 | | Result |

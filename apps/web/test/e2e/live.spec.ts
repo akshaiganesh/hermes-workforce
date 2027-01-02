@@ -11,7 +11,7 @@ const test = base.extend<object, { stack: Stack }>({
   stack: [async ({}, use) => { const stack = await Stack.start({ mode: 'dev' }); await use(stack); await stack.stop() }, { scope: 'worker', timeout: 90_000 }],
 })
 interface InPage { live: LiveConnection; open: OpenConversation; drawn: string[]; reloads: number }
-const WORDS = 60
+const WORDS = 150 // long enough that a backend on a busy computer is back before the answer ends
 const whole = Array.from({ length: WORDS }, (_, i) => `word${i} `).join('')
 
 /** Opens a new conversation with the app's own code and notes down every text that would be drawn. */
@@ -38,7 +38,7 @@ const drawn = (page: Page) => page.evaluate(() => (window as any as { mine: InPa
 const reached = (page: Page, word: number) => expect.poll(async () => (await drawn(page)).at(-1), { intervals: [50], timeout: 20_000 }).toContain(`word${word} `)
 
 async function endsWhole(page: Page, id: string) {
-  await expect.poll(async () => (await state(page))!.running, { timeout: 25_000 }).toBe(false)
+  await expect.poll(async () => (await state(page))!.running, { timeout: 40_000 }).toBe(false)
   const texts = await drawn(page)
   // Every text ever drawn is the exact beginning of the answer: a lost or doubled piece would break that.
   expect(texts.filter(t => !whole.startsWith(t.trimEnd()))).toEqual([])

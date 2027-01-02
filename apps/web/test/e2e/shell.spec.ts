@@ -277,7 +277,7 @@ test('apps, routines and About open from the menu and close again', async ({ app
 
 test('the app opens at once: no code, no sign-in, and an old pairing address leads to it', async ({ page }) => {
   await page.goto('/pair')
-  await expect(page).toHaveURL('/chats/default')
+  await expect(page).toHaveURL(/\/chats\/default(\/|$)/) // with the latest chat, where there is one
   await connected(page)
   await expect(page.getByRole('button', { name: 'Menu' })).toContainText('You')
   expect(await page.context().cookies()).toEqual([])

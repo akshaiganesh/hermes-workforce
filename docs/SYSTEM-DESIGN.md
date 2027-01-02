@@ -105,6 +105,8 @@ The default is a conversation. `parts/activity.ts` turns each tool call into a f
 
 How the assistant speaks in this app is one entry in Hermes's own settings, `platform_hints.desktop`: [the text](../deploy/hermes-assistant.yaml).
 
+**The team in ordinary chats.** Hermes offers `message_agent` only in the chat named "Bot Chat". Everywhere else the same entry tells the main Bot to look up its team with `hermes profile list` and to ask a Bot with `hermes -p NAME chat --in <its folder> -Q -q`. Ordinary chats are not made team chats for this, because those stop completely while the team is stopped and are written to the activity log. A question asked this way is a new short chat of that Bot each time: it does not remember the last one.
+
 **Models.** A choice counts for one chat and goes through Hermes's `session.mutate`, which refuses it when the chat has changed meanwhile. Only models that Hermes lists are accepted.
 
 **Apps.** Hermes runs the sign-in at the app itself. The browser gets only an `https` address to open, so no password passes through here.

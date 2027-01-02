@@ -12,10 +12,18 @@ const title = (name: string) => name.replace(/[-_]+/g, ' ').replace(/(^| )[a-z]/
 
 type Words = (a: Record<string, unknown>, t: ToolCall) => Doing
 const words = (now: string, done: string, icon: IconName): Words => () => ({ now, done, icon })
+/** In an ordinary chat the main Bot reaches the others with Hermes's own command, because Hermes offers `message_agent` only in the chat named "Bot Chat". */
+const inTerminal: Words = a => {
+  const command = text(a.command), asked = [...new Set([...command.matchAll(/\bhermes\s+(?:-p|--profile)[\s=]+["']?([\w-]+)["']?\s+chat\b/g)].map(m => title(m[1]!)))].join(', ')
+  if (asked) return { now: `Talking to ${asked}`, done: `Talked to ${asked}`, icon: 'agents' }
+  if (/\bhermes\s+(?:-p|--profile)[\s=]+["']?\$\{?\w+\}?["']?\s+chat\b/.test(command)) return { now: 'Talking to your team', done: 'Talked to your team', icon: 'agents' } // one after the other, in a loop
+  if (/\bhermes\s+profile\s+list\b/.test(command)) return { now: 'Checking who is on the team', done: 'Checked who is on the team', icon: 'agents' }
+  return { now: 'Working on your computer', done: 'Worked on your computer', icon: 'tool' }
+}
 const WORDS: Record<string, Words> = {
   web_search: a => ({ now: about('Searching the web', text(a.query) && `for “${short(text(a.query))}”`), done: about('Searched the web', text(a.query) && `for “${short(text(a.query))}”`), icon: 'search' }),
   web_extract: a => ({ now: `Reading ${site(a.urls ?? a.url) || 'a page'}`, done: `Read ${site(a.urls ?? a.url) || 'a page'}`, icon: 'globe' }),
-  terminal: words('Working on your computer', 'Worked on your computer', 'tool'), process_manage: words('Working on your computer', 'Worked on your computer', 'tool'), execute_code: words('Working it out', 'Worked it out', 'gauge'),
+  terminal: inTerminal, process_manage: words('Working on your computer', 'Worked on your computer', 'tool'), execute_code: words('Working it out', 'Worked it out', 'gauge'),
   read_file: a => ({ now: about('Reading', fileName(a.path) || 'a file'), done: about('Read', fileName(a.path) || 'a file'), icon: 'file' }),
   write_file: a => ({ now: about('Writing', fileName(a.path) || 'a file'), done: about('Wrote', fileName(a.path) || 'a file'), icon: 'pen' }), patch: a => ({ now: about('Editing', fileName(a.path) || 'a file'), done: about('Edited', fileName(a.path) || 'a file'), icon: 'pen' }),
   search_files: words('Looking through your files', 'Looked through your files', 'search'),
