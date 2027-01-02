@@ -70,7 +70,7 @@ One per user action, reused on every retry. A repeat returns the first result. N
 | | |
 |---|---|
 | `GET /api/models?agentId=…` | The providers and models Hermes is set up for. `available: false`: not in the plan. `noCredit`: the provider asked for payment within the last hour |
-| `POST …/conversations/:id/model` | Changes the model of one chat, never the usual one. An answer with `confirm` changed nothing yet: show the text and send the same again with `confirmed: true`. `later: true`: it counts from the next answer |
+| `PUT …/conversations/:id/model` | Changes the model of one chat, never the usual one. An answer with `confirm` changed nothing yet: show the text and send the same again with `confirm: true`. `later: true`: it counts from the next answer |
 | `POST …/conversations/:id/copy` | A new chat with the same history |
 | `GET /api/apps`, `POST /api/apps/:id/connect`, `GET /api/apps/connecting/:id`, `DELETE /api/apps/accounts/:id` | Apps such as a mailbox or a calendar. Connecting gives an address where the user signs in, at the app itself. Ask for its progress until it is no longer `waiting` |
 | `POST …/conversations/:id/connect` | Answers an agent that asked for an app in the middle of its work |
