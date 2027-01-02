@@ -1,4 +1,4 @@
-# Hermes Workforce
+# Cluster
 
 A private, chat-first app for a team of Hermes agents. They write to each other, work at the same time and on schedules, and ask you only before steps with consequences. Hermes does the orchestration; this shows it and passes on what you do.
 
@@ -14,9 +14,7 @@ It runs on one computer, for whoever uses that computer: it has no sign-in and a
 | Run it on a server later | [Server](docs/VPS.md) |
 | Know what is protected and what is not | [Security](docs/SECURITY.md) |
 | Understand or change the code | [System design](docs/SYSTEM-DESIGN.md), [API guide](docs/API.md), [Testing](docs/TESTING.md) |
-| Compare it with a commercial product | [Hermes Workforce and Grok Bot](docs/COMPARISON-GROK-BOT.md) |
-
-Reports of earlier phases: [1](docs/PHASE-1-REPORT.md), [2A](docs/PHASE-2A-REPORT.md), [2B](docs/PHASE-2B-REPORT.md). They describe the state at that time.
+| Compare it with a commercial product | [Cluster and Grok Bot](docs/COMPARISON-GROK-BOT.md) |
 
 **Needs Node 22 or later.** In each new terminal, run `nvm install` in this folder: it installs Node 22 the first time and switches that terminal to it. Your default version stays the same.
 
@@ -38,7 +36,7 @@ It opens at http://localhost:8891, beside your own app. It refuses to start if i
 ```bash
 npm run build:web && npm run app   # open http://localhost:8791
 ```
-For goals, tasks and the team, put the guard in first: [Installation](docs/INSTALLATION.md). To have it run on its own, use [the service](deploy/hermes-workforce.service).
+For goals, tasks and the team, put the guard in first: [Installation](docs/INSTALLATION.md). To have it run on its own, use [the service](deploy/cluster.service).
 
 ## Work on the web app
 Two terminals, in this folder, with the app itself stopped:

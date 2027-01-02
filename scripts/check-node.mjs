@@ -7,7 +7,7 @@ const running = process.versions.node
 
 if (parseInt(running, 10) < needed) {
   console.error(`
-  Hermes Workforce needs Node ${needed} or later. This terminal uses Node ${running}.
+  Cluster needs Node ${needed} or later. This terminal uses Node ${running}.
 
   In the project folder, run:
     nvm install

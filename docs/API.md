@@ -10,7 +10,7 @@ npm start          # http://127.0.0.1:8790
 | Setting | Default |
 |---|---|
 | `WORKFORCE_PORT` | 8790 |
-| `WORKFORCE_DATA_DIR` | `~/.local/share/hermes-workforce` |
+| `WORKFORCE_DATA_DIR` | `~/.local/share/cluster` |
 | `WORKFORCE_HERMES_BIN` | `~/.local/bin/hermes` |
 | `WORKFORCE_ORIGINS` | none (other addresses on this computer that may use the API, comma-separated) |
 | `WORKFORCE_TAILNET_URL`, `WORKFORCE_TAILNET_USER` | none (see [phone](PHONE.md)) |

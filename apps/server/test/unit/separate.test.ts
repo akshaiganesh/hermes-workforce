@@ -16,7 +16,7 @@ test.each([
   ['the real Hermes home', { hermesHome: real }], ['a folder inside it', { hermesHome: join(real, 'profiles/lab') }],
   ['a folder that contains it', { hermesHome: homedir() }], ['a detour to it', { hermesHome: `${root}/../../${real}` }],
   ['the real Hermes program', { hermesBin: join(homedir(), '.local/bin/hermes') }], ['a program inside the real Hermes', { hermesBin: join(real, 'hermes-agent/hermes') }],
-  ['the real app data', { dataDir: join(homedir(), '.local/share/hermes-workforce') }], ['app data inside the real Hermes', { dataDir: join(real, 'lab') }],
+  ['the real app data', { dataDir: join(homedir(), '.local/share/cluster') }], ['the real app data under its old name', { dataDir: join(homedir(), '.local/share/hermes-workforce') }], ['app data inside the real Hermes', { dataDir: join(real, 'lab') }],
   ['the port of the real backend', { ports: [8790, 8891] }], ['the port of the real web app', { ports: [8890, 8791] }],
 ])('refuses %s', (_, wrong) => { expect(() => requireSeparate({ ...good, ...wrong })).toThrow(/real|own/) })
 

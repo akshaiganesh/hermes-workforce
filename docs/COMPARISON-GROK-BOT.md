@@ -1,10 +1,10 @@
-# Hermes Workforce and Grok Bot
+# Cluster and Grok Bot
 
-State: 1 January 2027. Grok Bot facts come from its own pages unless marked *(third party)*. Nobody tested Grok Bot for this page. Hermes Workforce has been tested with a scripted model, **not yet with a real one**.
+State: 1 January 2027. Grok Bot facts come from its own pages unless marked *(third party)*. Nobody tested Grok Bot for this page. Cluster has been tested with a scripted model, **not yet with a real one**.
 
-**In short.** Grok Bot is a finished cloud product: more apps, more devices, nothing to run. Hermes Workforce is a private tool on your own computer with much stricter limits for each agent. Choose Grok Bot for reach and comfort, Hermes Workforce for control and separation.
+**In short.** Grok Bot is a finished cloud product: more apps, more devices, nothing to run. Cluster is a private tool on your own computer with much stricter limits for each agent. Choose Grok Bot for reach and comfort, Cluster for control and separation.
 
-| # | | Hermes Workforce | Grok Bot |
+| # | | Cluster | Grok Bot |
 |---|---|---|---|
 | 1 | Core architecture | Web app and small server beside your own Hermes | Cloud service; one cloud computer per user |
 | 2 | Main orchestrator | Main Hermes. Only it gives others work | A "Primary Bot" coordinates; Bots can also message each other |
@@ -27,7 +27,7 @@ State: 1 January 2027. Grok Bot facts come from its own pages unless marked *(th
 | 19 | Use | Web app, also on a phone's screen. No notifications, voice or apps | Desktop and phone apps, video meetings, Slack and Teams |
 | 20 | Finding leads | Scout, Qualifier, Writer: each lead needs a page that proves it. Nothing is sent. **Quality with a real model is unknown** | Researches accounts, drafts messages, updates a CRM. Shown as examples of its maker |
 
-## Where Hermes Workforce is better
+## Where Cluster is better
 - A specialist that reads websites has no terminal, files or sign-ins that an attacker could use.
 - You see and approve the exact plan. A changed word needs a new approval.
 - A lead without proof is refused by code, not by good behaviour.

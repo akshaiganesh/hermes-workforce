@@ -1,16 +1,16 @@
-# The app as a service of an ordinary user. Copy to ~/.config/systemd/user/, then: systemctl --user enable --now hermes-workforce
+# The app as a service of an ordinary user. Copy to ~/.config/systemd/user/, then: systemctl --user enable --now cluster
 # Hermes runs as its own service: hermes gateway install
 [Unit]
-Description=Hermes Workforce
+Description=Cluster
 After=network-online.target
 Wants=network-online.target
 StartLimitIntervalSec=300
 StartLimitBurst=10
 
 [Service]
-WorkingDirectory=%h/hermes-workforce/apps/server
+WorkingDirectory=%h/cluster/apps/server
 # Addresses, folders and choices. See docs/VPS.md. It holds no password.
-EnvironmentFile=%h/.config/hermes-workforce.env
+EnvironmentFile=%h/.config/cluster.env
 ExecStart=/usr/bin/env node --import tsx src/main.ts
 Restart=always
 RestartSec=3

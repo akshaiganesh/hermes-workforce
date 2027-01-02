@@ -1,3 +1,4 @@
+import { existsSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { findEngine, type Engine } from './browser/sandbox.ts'
@@ -21,6 +22,9 @@ export interface Config {
 }
 export type Plans = 'auto' | 'ask'
 
+/** The app was called hermes-workforce before. Who has that folder keeps using it. */
+export const DATA_FOLDERS = ['hermes-workforce', 'cluster'].map(name => join(homedir(), '.local/share', name)) as [string, string]
+
 export function loadConfig(env = process.env): Config {
   const port = Number(env.WORKFORCE_PORT ?? 8790)
   if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error('WORKFORCE_PORT must be a port number')
@@ -33,7 +37,7 @@ export function loadConfig(env = process.env): Config {
   if (at && (at.protocol !== 'https:' || !at.hostname.endsWith('.ts.net'))) throw new Error('WORKFORCE_TAILNET_URL must be the https address that `tailscale serve status` shows')
   return {
     port, origins, tailnet: at && user ? { origin: at.origin, user } : undefined, host: '127.0.0.1', // never the network: Tailscale Serve brings in what comes from the tailnet
-    dataDir: env.WORKFORCE_DATA_DIR ?? join(homedir(), '.local/share/hermes-workforce'),
+    dataDir: env.WORKFORCE_DATA_DIR ?? DATA_FOLDERS.find(existsSync) ?? DATA_FOLDERS[1],
     hermesBin: env.WORKFORCE_HERMES_BIN ?? join(homedir(), '.local/bin/hermes'),
     webDir: env.WORKFORCE_WEB_DIR || undefined,
     logLevel: env.WORKFORCE_LOG_LEVEL ?? 'info',

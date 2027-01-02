@@ -1,4 +1,4 @@
-# System design: Hermes Workforce
+# System design: Cluster
 
 ## Assumptions
 One user, a few devices. Peak under 10 requests a second. Mostly reads and streaming. One Ubuntu computer, no infrastructure cost. A multi-user version is possible later and is not built.

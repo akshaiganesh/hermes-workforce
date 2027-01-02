@@ -2,7 +2,7 @@
 import { realpathSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { basename, dirname, join, resolve, sep } from 'node:path'
-import { loadConfig } from '../../src/config.ts'
+import { DATA_FOLDERS, loadConfig } from '../../src/config.ts'
 
 export interface Places { hermesHome: string; hermesBin: string; dataDir: string; ports: number[] }
 
@@ -20,6 +20,6 @@ export function requireSeparate(places: Places) {
   const refuse = (what: string) => { throw new Error(`Refused to start: ${what}. Nothing was started or changed.`) }
   if (overlap(places.hermesHome, HERMES)) refuse(`the Hermes home ${places.hermesHome} is your real Hermes`)
   if (within(places.hermesBin, HERMES) || real(places.hermesBin) === real(own.hermesBin)) refuse(`${places.hermesBin} is your real Hermes program`)
-  if (overlap(places.dataDir, own.dataDir) || overlap(places.dataDir, HERMES)) refuse(`the data folder ${places.dataDir} is your own`)
+  if (DATA_FOLDERS.some(own => overlap(places.dataDir, own)) || overlap(places.dataDir, HERMES)) refuse(`the data folder ${places.dataDir} is your own`)
   for (const port of places.ports) if (port === own.port || port === WEB_PORT) refuse(`port ${port} belongs to your own app`)
 }

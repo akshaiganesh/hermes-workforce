@@ -269,7 +269,7 @@ export class Team {
       mkdirSync(join(home, 'memories'), { recursive: true, mode: 0o700 }); writeFileSync(join(home, 'memories/MEMORY.md'), '')
       cpSync(GUARD_FOLDER, guard, { recursive: true, filter: path => !path.endsWith('__pycache__') }); mkdirSync(join(guard, '__pycache__')) // Python would make it later, and that would look like a change
       const config = newSettings(model); applySettings(config, input, input.maxSteps)
-      write(join(home, 'config.yaml'), String(config)); write(join(home, 'profile.yaml'), stringify({ display_name: input.name, description: input.role, ui_meta: { 'hermes-bots': {} } })); write(join(home, 'SOUL.md'), this.soul(input.instructions)); write(join(home, '.no-bundled-skills'), 'Made by Hermes Workforce.\n')
+      write(join(home, 'config.yaml'), String(config)); write(join(home, 'profile.yaml'), stringify({ display_name: input.name, description: input.role, ui_meta: { 'hermes-bots': {} } })); write(join(home, 'SOUL.md'), this.soul(input.instructions)); write(join(home, '.no-bundled-skills'), 'Made by Cluster.\n')
       const archive = join(folder, 'agent.tar.gz'); execFileSync('tar', ['-C', folder, '-czf', archive, id])
       return { folder, archive }
     } catch (error) { rmSync(folder, { recursive: true, force: true }); throw error }

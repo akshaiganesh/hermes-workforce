@@ -19,9 +19,9 @@ One agent's browser took 100 to 280 MB in our measurements. Each has a limit of 
 2. Install Node 22, `bubblewrap` and Hermes. Set up your model in Hermes, then `hermes gateway install`.
 3. Get this project, then `npm ci`, `npm run build:web` and `npx playwright install --with-deps chromium-headless-shell`.
 4. Install the guard and its settings as in [Installation](INSTALLATION.md).
-5. `cp deploy/hermes-workforce.env.example ~/.config/hermes-workforce.env` and change the addresses in it.
+5. `cp deploy/cluster.env.example ~/.config/cluster.env` and change the addresses in it.
 6. `node scripts/check-host.mjs`. Go on only when every line says ok.
-7. `cp deploy/hermes-workforce.service ~/.config/systemd/user/`, then `systemctl --user enable --now hermes-workforce`.
+7. `cp deploy/cluster.service ~/.config/systemd/user/`, then `systemctl --user enable --now cluster`.
 8. Open it to your own devices as in [phone](PHONE.md).
 
 **Ubuntu forbids the sandbox?** Since 24.04 it may refuse user namespaces to unknown programs. Allow it for `bwrap` alone with an AppArmor profile; do not switch the protection off for everything:
@@ -39,10 +39,10 @@ Save it as `/etc/apparmor.d/bwrap`, then `sudo apparmor_parser -r /etc/apparmor.
 - The server holds your model keys and the agents' sign-ins. Give agents accounts of their own, not your main ones.
 
 ## Moving from the laptop
-Stop both services first. Copy `~/.hermes` and `~/.local/share/hermes-workforce` together: the approvals in one belong to the records in the other. Start the services on the server and only there. Two copies must not work with the same accounts, above all Telegram. The laptop keeps its copy until the server has worked for a week.
+Stop both services first. Copy `~/.hermes` and `~/.local/share/cluster` (`hermes-workforce` if you used the app under its old name) together: the approvals in one belong to the records in the other. Start the services on the server and only there. Two copies must not work with the same accounts, above all Telegram. The laptop keeps its copy until the server has worked for a week.
 
 ## Backups
-`hermes backup` for Hermes, and a copy of `~/.local/share/hermes-workforce` made with `sqlite3 workforce.db ".backup …"`, once a day, to another place. Try a restore once before you rely on it.
+`hermes backup` for Hermes, and a copy of `~/.local/share/cluster` made with `sqlite3 workforce.db ".backup …"`, once a day, to another place. Try a restore once before you rely on it.
 
 ## What ends with the laptop, and what does not
 Routines, tasks, messages between agents and browsers need only the server. Main Hermes's tools for files and programs then work on the server, not on the laptop.

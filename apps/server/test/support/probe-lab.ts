@@ -40,7 +40,7 @@ export class ProbeLab {
   memory(agent: string, file = 'MEMORY.md') { const f = join(homeOf(this.hermes.hermesHome, agent), 'memories', file); return existsSync(f) ? readFileSync(f, 'utf8') : '' }
 
   async chat(agent = 'default', extra?: object): Promise<string> {
-    const c = extra ? (await this.direct('session.create', { profile: agent, source: 'gui', client: { name: 'hermes-workforce' }, request_id: id(), ...extra })).session_id
+    const c = extra ? (await this.direct('session.create', { profile: agent, source: 'gui', client: { name: 'cluster' }, request_id: id(), ...extra })).session_id
       : (await this.api.post(`/api/agents/${agent}/conversations`, { requestId: id() })).id
     await this.live.watch(agent, c); return c
   }

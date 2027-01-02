@@ -35,7 +35,7 @@ interface Events {
   recovered: []
 }
 
-const CLIENT = { name: 'hermes-workforce' }
+const CLIENT = { name: 'cluster' }
 /** What Main Hermes has in a chat for the team on top of everything it has anyway: the task board and the team's knowledge. */
 const FOR_THE_TEAM = ['kanban', 'workforce']
 /** Hermes's name for the one chat of an agent in which other agents write to it. */

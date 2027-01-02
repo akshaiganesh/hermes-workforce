@@ -136,7 +136,7 @@ export async function buildServer(config: Config, options: { security?: Security
 
   await app.register(swagger, {
     openapi: {
-      info: { title: 'Hermes Workforce', version: '0.1.0', description: 'Private API of the Hermes workforce app. It answers this computer only and has no sign-in. Live events use the WebSocket at /api/events; see docs/API.md.' },
+      info: { title: 'Cluster', version: '0.1.0', description: 'Private API of Cluster, an app for a team of Hermes agents. It answers this computer only and has no sign-in. Live events use the WebSocket at /api/events; see docs/API.md.' },
     },
     hideUntagged: true,
   })

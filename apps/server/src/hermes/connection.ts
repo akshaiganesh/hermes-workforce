@@ -33,7 +33,7 @@ export class HermesConnection extends EventEmitter<Events> {
   private timer: NodeJS.Timeout | undefined
   private attempt = 0
   private readonly channel = new JsonRpcRequestChannel({
-    clientIdentity: () => ({ name: 'hermes-workforce' }),
+    clientIdentity: () => ({ name: 'cluster' }),
     requestTimeoutMs: REQUEST_TIMEOUT_MS,
     unrefTimers: true,
     onEvent: event => this.receive(event as HermesEvent),
