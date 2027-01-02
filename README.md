@@ -2,7 +2,7 @@
 
 A private, chat-first app for a team of Hermes agents. They write to each other, work at the same time and on schedules, and ask you only before steps with consequences. Hermes does the orchestration; this shows it and passes on what you do.
 
-It runs on one computer, for whoever uses that computer: it has no sign-in and answers nobody else. How the team works, and how it was tested: [Agents that work like a team of bots](docs/BOTS-EXPERIMENT.md).
+It runs on one computer, for whoever uses that computer: it has no sign-in and answers nobody else, except your own phone if you set that up. How the team works, and how it was tested: [Agents that work like a team of bots](docs/BOTS-EXPERIMENT.md).
 
 **Main Hermes** is your unrestricted assistant and leads. **Specialists** do one job each with few rights: Scout finds, Qualifier judges, Writer drafts, and you can make more with the **New agent** button.
 
@@ -10,6 +10,7 @@ It runs on one computer, for whoever uses that computer: it has no sign-in and a
 |---|---|
 | Use and make agents | [Agents](docs/AGENTS.md) |
 | Put the team into your own Hermes, go back, solve problems | [Installation](docs/INSTALLATION.md) |
+| Open it on your phone | [Phone](docs/PHONE.md) |
 | Run it on a server later | [Server](docs/VPS.md) |
 | Know what is protected and what is not | [Security](docs/SECURITY.md) |
 | Understand or change the code | [System design](docs/SYSTEM-DESIGN.md), [API guide](docs/API.md), [Testing](docs/TESTING.md) |

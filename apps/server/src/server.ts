@@ -97,11 +97,16 @@ export async function buildServer(config: Config, options: { security?: Security
   const allowedHosts = new Set(config.origins.map(o => new URL(o).host))
   const allowSelf = (port: number) => { for (const h of ['127.0.0.1', 'localhost']) { allowedHosts.add(`${h}:${port}`); allowedOrigins.add(`http://${h}:${port}`) } }
   if (config.port) allowSelf(config.port)
+  const { tailnet } = config, tailnetHost = tailnet && new URL(tailnet.origin).host
+  if (tailnet) { allowedOrigins.add(tailnet.origin); allowedHosts.add(tailnetHost!) }
 
   app.addHook('onRequest', async (request, reply) => {
     reply.headers({ 'cache-control': 'private, no-store', 'x-content-type-options': 'nosniff', 'referrer-policy': 'no-referrer' })
     // Stops other websites reaching this server through a name they control, or through the user's browser.
     if (!allowedHosts.has(request.headers.host ?? '')) throw new AppError('wrong_host', 421, 'This server does not answer to that address.')
+    // Tailscale Serve says who asks and removes such a header that a visitor sends. It always adds x-forwarded-for, so a visitor who claims to be on this computer is still noticed.
+    const from = request.headers
+    if ((from.host === tailnetHost || from['x-forwarded-for'] !== undefined || from['tailscale-user-login'] !== undefined) && (!tailnet || String(from['tailscale-user-login'] ?? '').toLowerCase() !== tailnet.user)) throw new AppError('wrong_person', 403, 'This app is private.')
     const { origin } = request.headers
     if (origin !== undefined && !allowedOrigins.has(origin)) throw new AppError('wrong_origin', 403, 'Requests from that website are not allowed.')
     if (request.routeOptions.config.open) return

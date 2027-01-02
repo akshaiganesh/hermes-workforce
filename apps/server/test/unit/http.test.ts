@@ -56,6 +56,25 @@ test('it cannot be set to answer another computer, because there is no sign-in',
   expect(() => loadConfig({ WORKFORCE_ORIGINS: 'http://localhost:8791,https://laptop.example.ts.net' })).toThrow('may only name this computer')
   expect(loadConfig({ WORKFORCE_ORIGINS: 'http://localhost:8791' })).toMatchObject({ host: '127.0.0.1', origins: ['http://localhost:8791'] })
 })
+test('over Tailscale only the one account gets in, whatever else a visitor claims', async () => {
+  const origin = 'https://pc.example.ts.net:8791', host = 'pc.example.ts.net:8791', via = { 'x-forwarded-for': '100.64.0.2' }, me = { ...via, 'tailscale-user-login': 'Me@example.com' }
+  expect((await raw('/api/me', via)).status).toBe(403) // nothing is set up: nobody
+  const own = await startApp({ tailnet: { origin, user: 'me@example.com' } }), here = app; app = own
+  try {
+    expect((await raw('/api/me', { host, ...me })).status).toBe(200)
+    expect(await upgrade({ host, origin, ...me })).toBe(101)
+    expect(await upgrade({ host, origin: 'https://evil.example', ...me })).toBe(403)
+    for (const who of [via, { ...via, 'tailscale-user-login': 'other@example.com' }, {}]) for (const path of ['/api/me', '/healthz']) expect((await raw(path, { host, ...who })).status).toBe(403)
+    expect((await raw('/api/me', { host: new URL(own.url).host, ...via })).status).toBe(403) // claims to be this computer
+    expect((await raw('/api/me', {})).status).toBe(200)
+  } finally { app = here; await own.stop() }
+})
+test('the Tailscale address needs its account, and must be a Tailscale one', () => {
+  const url = 'https://pc.example.ts.net:8791'
+  expect(() => loadConfig({ WORKFORCE_TAILNET_URL: url })).toThrow('belong together')
+  for (const bad of ['http://pc.example.ts.net', 'https://example.com']) expect(() => loadConfig({ WORKFORCE_TAILNET_URL: bad, WORKFORCE_TAILNET_USER: 'me@example.com' })).toThrow('tailscale serve status')
+  expect(loadConfig({ WORKFORCE_TAILNET_URL: url + '/', WORKFORCE_TAILNET_USER: 'Me@example.com' })).toMatchObject({ host: '127.0.0.1', tailnet: { origin: url, user: 'me@example.com' } })
+})
 test('says plainly that Hermes is unreachable', async () => {
   await expect(app.client.get('/api/agents')).rejects.toMatchObject({ status: 503, code: 'hermes_unavailable' })
   expect(await app.client.get('/api/me')).toMatchObject({ hermes: 'disconnected' })

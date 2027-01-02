@@ -15,8 +15,8 @@ export const NO_GUARD: Security = {
 
 export interface TestApp { server: WorkforceServer; url: string; client: ApiClient; stop(): Promise<void> }
 
-export async function startApp(options: { bin?: string; dataDir?: string; guarded?: boolean; plans?: Plans; browsers?: Partial<BrowsersOptions> } = {}): Promise<TestApp> {
-  const server = await buildServer({ host: '127.0.0.1', port: 0, dataDir: options.dataDir ?? ':memory:', hermesBin: options.bin ?? '/bin/false', origins: ['https://workforce.test'], logLevel: 'silent', plans: options.plans ?? 'ask', browser: options.browsers?.engine ?? null }, { browsers: options.browsers, ...options.guarded ? {} : { security: NO_GUARD } })
+export async function startApp(options: { bin?: string; dataDir?: string; tailnet?: { origin: string; user: string }; guarded?: boolean; plans?: Plans; browsers?: Partial<BrowsersOptions> } = {}): Promise<TestApp> {
+  const server = await buildServer({ host: '127.0.0.1', port: 0, dataDir: options.dataDir ?? ':memory:', hermesBin: options.bin ?? '/bin/false', origins: ['https://workforce.test'], tailnet: options.tailnet, logLevel: 'silent', plans: options.plans ?? 'ask', browser: options.browsers?.engine ?? null }, { browsers: options.browsers, ...options.guarded ? {} : { security: NO_GUARD } })
   const url = await server.listen()
   const client = new ApiClient(url)
   if (options.bin) await server.hermes.ready(20_000)

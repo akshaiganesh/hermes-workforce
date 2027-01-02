@@ -9,6 +9,8 @@ export interface Config {
   hermesBin: string
   /** Other addresses on this computer the web app is opened at, such as Vite's. */
   origins: string[]
+  /** The address Tailscale Serve gives this app, and the one Tailscale account that may use it. */
+  tailnet?: { origin: string; user: string } | undefined
   logLevel: string
   /** `auto`: a task that Main Hermes writes starts once the guard has looked at it. `ask`: every plan waits for the user first. */
   plans: Plans
@@ -25,8 +27,12 @@ export function loadConfig(env = process.env): Config {
   const origins = (env.WORKFORCE_ORIGINS ?? '').split(',').map(o => o.trim()).filter(Boolean).map(o => new URL(o).origin)
   const away = origins.find(o => !['localhost', '127.0.0.1'].includes(new URL(o).hostname))
   if (away) throw new Error(`WORKFORCE_ORIGINS may only name this computer, not ${away}: the app has no sign-in, so anyone who reached it could run commands through Hermes`)
+  const address = env.WORKFORCE_TAILNET_URL, user = env.WORKFORCE_TAILNET_USER?.trim().toLowerCase()
+  if (!address !== !user) throw new Error('WORKFORCE_TAILNET_URL and WORKFORCE_TAILNET_USER belong together: without the account anyone in the tailnet could run commands through Hermes')
+  const at = address ? new URL(address) : undefined
+  if (at && (at.protocol !== 'https:' || !at.hostname.endsWith('.ts.net'))) throw new Error('WORKFORCE_TAILNET_URL must be the https address that `tailscale serve status` shows')
   return {
-    port, origins, host: '127.0.0.1', // never the network
+    port, origins, tailnet: at && user ? { origin: at.origin, user } : undefined, host: '127.0.0.1', // never the network: Tailscale Serve brings in what comes from the tailnet
     dataDir: env.WORKFORCE_DATA_DIR ?? join(homedir(), '.local/share/hermes-workforce'),
     hermesBin: env.WORKFORCE_HERMES_BIN ?? join(homedir(), '.local/bin/hermes'),
     webDir: env.WORKFORCE_WEB_DIR || undefined,
