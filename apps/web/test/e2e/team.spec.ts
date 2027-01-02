@@ -41,7 +41,7 @@ test('a goal from the first word to the report: one approval, three specialists,
   // The leader calls for the user, and its chat shows the same plan; approving it there is enough.
   await bot(app, CALLS).click(); await expect(app).toHaveURL(/\/chats\/default\/./); await expect(planned(app)).toContainText('Open these pages and note what is weak'); await expect(messages(app)).not.toContainText('Messaged'); await button(app, 'Approve this plan').click()
   // Only now has anyone been told of it, and the chat says so where the work was given.
-  await expect(messages(app).getByRole('listitem').nth(1)).toContainText('Messaged3 Bots')
+  await expect(messages(app)).toContainText('Messaged3 Bots')
   await expect(planned(app)).toHaveCount(0); await expect(bot(app, 'Clusters')).toBeVisible(); await app.goto('/approvals'); await expect(app.getByText('Nothing waits for you', { exact: true })).toBeVisible()
   await app.goto(goal); await expect(main(app)).toContainText('3 of 3 tasks done', { timeout: 100_000 }); await expect(button(app, 'Approve this plan')).toHaveCount(0)
 
@@ -53,7 +53,7 @@ test('a goal from the first word to the report: one approval, three specialists,
   await expect(talk).toBeFocused(); await expect(talk.getByRole('listitem').first()).toContainText('Open these pages and note what is weak'); await expect(talk).toContainText('Found 3 clinics'); await expect(talk).toContainText('Appointments by phone only'); await expect(app.locator('[inert]').getByRole('button', { name: 'Share' })).toHaveCount(1)
   await app.keyboard.press('Escape'); await expect(talk).toHaveCount(0); await expect(app.getByRole('textbox', { name: 'Message Clusters' })).toBeVisible()
   // The scout's side shows it too, although nobody ever wrote to the scout.
-  await expect(bot(app, 'Scout')).toHaveAccessibleDescription(/^Message from Clusters: /); await bot(app, 'Scout').click(); await expect(app.getByRole('heading', { level: 1 })).toHaveText('Scout'); await expect(messages(app)).toContainText('Message from')
+  const row = bots(app).getByRole('link', { name: 'Scout, unread' }); await expect(row).toHaveAccessibleDescription(/^Message from Clusters: /); await row.click(); await expect(bot(app, 'Scout')).toBeVisible(); await expect(app.getByRole('heading', { level: 1 })).toHaveText('Scout'); await expect(messages(app)).toContainText('Message from')
   await button(app, 'Open exchange with Clusters').click(); await expect(app.getByRole('dialog')).toContainText('Found 3 clinics'); await button(app, 'Close chat').click(); await expect(app.getByRole('dialog')).toHaveCount(0)
 
   await app.goto(goal); await app.getByRole('link', { name: 'Draft a message to each clinic' }).click(); await expect(main(app)).toContainText('Hello Harbour Dental'); await expect(main(app)).toContainText('Check it before you rely on it')

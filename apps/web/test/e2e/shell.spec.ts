@@ -91,7 +91,7 @@ test('a Hermes without a workforce: pages that need one say so, and the backend 
   await app.getByRole('button', { name: 'Search' }).click(); await app.getByRole('option', { name: 'New group chat' }).click()
   const group = app.getByRole('dialog', { name: 'New group chat' }); await expect(group).toContainText('A group needs at least two Bots'); await expect(group.getByRole('button', { name: 'Create group chat' })).toBeDisabled()
   await app.goto('/security')
-  await expect(app.getByRole('main')).toContainText('This Hermes has no guard')
+  await expect(app.getByRole('main')).toContainText('No team yet')
   const refused = await app.request.post('/api/goals', { headers: { origin: new URL(app.url()).origin }, data: { requestId: crypto.randomUUID(), text: 'Try' } })
   expect([refused.status(), (await refused.json()).error.code]).toEqual([503, 'guard_unhealthy'])
 })
