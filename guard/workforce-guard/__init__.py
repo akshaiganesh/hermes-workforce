@@ -489,8 +489,9 @@ def check_request(request=None, platform="", session_id="", **_):
         if why:
             audit(where, session_id, "", "block", why)
             raise RequestBlocked(f"[workforce-guard] Stopped: {why}.")
-        if group: request = rules.group_request(request, keep_memory=AGENT != rules.MAIN)
-        return private(request, session_id, where) or ({"request": request} if group else None) if group or AGENT != rules.MAIN else None
+        if not group and AGENT == rules.MAIN: return None
+        sent = rules.group_request(request, keep_memory=AGENT != rules.MAIN) if group else rules.without_refused(request, rules.tools(member()[0]))
+        return private(sent, session_id, where) or ({"request": sent} if sent is not request else None)
     except RequestBlocked: raise
     except Exception as error:
         if group or TASK or AGENT != rules.MAIN: raise RequestBlocked(f"[workforce-guard] Stopped: the guard could not check this request ({type(error).__name__}).")

@@ -199,6 +199,14 @@ def _without_changes(value):
     if isinstance(value, list): return [_without_changes(v) for v in value]
     return CHANGED.sub("", value) if isinstance(value, str) else value
 
+def without_refused(request, allowed):
+    """The same request without the board tools this agent may never use. They are refused anyway, and describing them takes a third of every request."""
+    def refused(tool):
+        name = str((tool.get("function") or tool).get("name", "")).removeprefix("mcp__") if isinstance(tool, dict) else "" # a Claude login has the prefix
+        return name.startswith("kanban_") and name not in allowed
+    kept = [t for t in request.get("tools") or [] if not refused(t)]
+    return {**request, "tools": kept} if len(kept) < len(request.get("tools") or []) else request
+
 def group_request(request, keep_memory=False):
     """The same request without tools, personality, skills or project files. Specialists keep their own notes. The group's rules are in the user message."""
     out, own = copy.deepcopy(request), OWN_NOTES.search(_system_text(request)) if keep_memory else None

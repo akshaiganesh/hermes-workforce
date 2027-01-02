@@ -424,5 +424,11 @@ class Guard(unittest.TestCase):
         self.assertEqual(p.search("x"), {"success": True, "from": "exa", "q": "x"}); self.assertEqual(p.extract(["u"], format="markdown"), [{"url": "u", "content": "exa"}])
         self.lease(-1); self.assertFalse(p.search("x")["success"], "no lease, no web")
 
+    def test_a_specialist_is_not_offered_board_tools_it_may_never_use_and_they_stay_refused(self):
+        ask = lambda: self.ctx.middleware["llm_request"](request={"messages": [{"role": "system", "content": "x"}, {"role": "user", "content": "hi"}], "tools": [{"function": {"name": n}} for n in ("kanban_show", "kanban_create", "kanban_attach", "memory")]}, platform="kanban", session_id="s")
+        self.load("writer", "t_1"); self.task(agent="writer"); self.assertEqual([t["function"]["name"] for t in ask()["request"]["tools"]], ["kanban_show", "memory"])
+        for tool in ("kanban_create", "kanban_attach"): self.assertEqual(self.call(tool, {"title": "x"}, "s"), "block", tool)
+        self.load("default"); self.assertIsNone(ask(), "Main keeps all its tools")
+
 
 if __name__ == "__main__": unittest.main()

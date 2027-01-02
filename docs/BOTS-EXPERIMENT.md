@@ -82,13 +82,19 @@ On commit `14cb7ff`, 2 January 2027. All passed.
 ### One specialist on a real model, 2 January 2027
 The writer ran on `openai/gpt-oss-120b` at Groq. Main and scout stayed scripted. [The test](../apps/server/test/real/one-bot.test.ts) keeps the key outside the sandbox and stops at a limit set beforehand.
 
-| Step | Result |
-|---|---|
-| Main sends the writer a job, the writer does it, the result reaches Main | Works. 4,116 tokens in, 625 out, 1.3 s for the model, 10.4 s in all, $0.0018. All facts and both sums in the text are right. |
-| The writer writes to scout by itself | Open. Groq refused the request because of a field that Hermes leaves out for Groq but not for the test's own address. The test is corrected and was not repeated. |
-| A board task, from start to accepted result | Open. One request is 8,654 tokens and this plan takes 8,000 a minute. |
+| Step | Result | Tokens in / out | Model time | Cost |
+|---|---|---|---|---|
+| Main sends the writer a job, the writer does it, the result reaches Main | Works. All facts and both sums in the text are right | 4,116 / 625 | 1.3 s | $0.0018 |
+| The user asks the writer to find something out from scout; it messages scout, gets the answer and passes it on | Works, in three requests | 12,885 / 352 | 2.3 s | $0.0045 |
+| A board task: handed out by Main, started by itself, done, handed in, accepted, reported to Main | Works, in one request. Right again | 5,744 / 528 | 2.0 s | $0.0023 |
 
-Not tested: a board task on a real model, real speech services (only with a stand-in), a phone, a real server.
+Five successful requests, $0.0086 in all at list price. The second and third step ran together in a later run, with a minute between requests to stay under Groq's 8,000 tokens a minute.
+
+A board task did not fit that limit at first: one request was 8,654 tokens. Eight of its twelve board tools are ones that the guard always refuses to a specialist, so the guard now leaves their descriptions out. The first request is about a third smaller with every provider. What is refused has not changed.
+
+This is one harmless task on one model. It says nothing yet about long tasks, work on the web or how often a model gets it wrong.
+
+Not tested: Main or scout on a real model, several agents at once on a real model, real speech services (only with a stand-in), a phone, a real server.
 
 ## Weak spots
 - Nobody reads a task before it starts. Personal facts that were reworded are not recognised.
@@ -97,8 +103,9 @@ Not tested: a board task on a real model, real speech services (only with a stan
 - Hermes counts the four messages over ten minutes. Agents that talk often may meet the limit early; a word from you resets it.
 - A routine can start up to a minute late, because Hermes looks at its schedule once a minute.
 - `hermes pause` does not hold back a task that this app asks Hermes to start at once. Stop in this app does.
-- A real model has done one job that came as a message. How well it handles board tasks and writes to others by itself, and what that costs, is open.
-- The first request of a board task is about 8,700 tokens, before any work. Much of it describes board tools.
+- A real model has done three small jobs, each once. How reliable it is, and what longer work costs, is open.
+- A model that has nothing to add answers `[SILENT]`. Hermes hides that in Telegram; this app has no such filter, so the word would stand in the chat (read in the code, not seen on screen).
+- On Groq's small plan only one request of a board task fits into a minute, so a task with ten steps takes ten minutes.
 
 ## Before this goes into use
 Nothing of this has been done; each step needs a yes.

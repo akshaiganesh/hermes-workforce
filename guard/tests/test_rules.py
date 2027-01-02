@@ -125,6 +125,17 @@ GOOD = {"default": {"plugins": {"enabled": ["google", "workforce-guard"]}, "kanb
 GOOD["writer"] = {**{k: v for k, v in GOOD["scout"].items() if k != "web"}, "toolsets": ["todo", "memory", "workforce"], "platform_toolsets": {"cli": ["todo", "memory", "workforce"]}}
 
 
+class OfferedTools(unittest.TestCase):
+    BOARD = ["kanban_show", "kanban_create", "kanban_complete", "kanban_attach", "kanban_request_changes"]
+    def test_board_tools_that_are_always_refused_are_not_described_to_the_model(self):
+        for name, shape in (("chat", lambda n: {"type": "function", "function": {"name": n}}), ("anthropic", lambda n: {"name": n}), ("claude login", lambda n: {"name": "mcp__" + n}), ("responses", lambda n: {"type": "function", "name": n})):
+            r = {"model": "m", "tools": [shape(n) for n in [*self.BOARD, "memory", "tool_search", "web_search"]]}; before = copy.deepcopy(r)
+            out = rules.without_refused(r, rules.tools(rules.BUILT_IN["writer"]))
+            self.assertEqual(out["tools"], [shape(n) for n in ["kanban_show", "kanban_complete", "memory", "tool_search", "web_search"]], name); self.assertEqual(r, before, "the caller's request must not change")
+    def test_nothing_to_leave_out_is_no_change(self):
+        for r in ({"model": "m"}, {"tools": None}, {"tools": [{"name": "kanban_show"}, {"type": "web_search_20250305", "name": "web_search"}]}): self.assertIs(rules.without_refused(r, rules.tools(rules.BUILT_IN["writer"])), r)
+
+
 class Team(unittest.TestCase):
     ROW = ("analyst", 0, 1, 1, "findings", 1, "checks prices")
     def test_the_first_three_are_always_there_and_fixed(self):
