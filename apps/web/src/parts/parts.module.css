@@ -49,6 +49,7 @@ li[data-last='false'][data-role='user'] .bubble { border-bottom-right-radius: 6p
 
 /* ---- Cards that wait for the user ---- */
 .label { margin: 0 0 4px; font-size: var(--small); line-height: 18px; color: var(--text-faint); }
+.gist { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3; }
 .label + h2, .label + div { margin-top: 0 !important; }
 
 /* ---- Where the user writes ---- */
@@ -59,7 +60,7 @@ li[data-last='false'][data-role='user'] .bubble { border-bottom-right-radius: 6p
 .composer { display: flex; flex-direction: column; gap: var(--space-2); }
 .entry { display: flex; align-items: flex-end; gap: 8px; min-height: 44px; padding: 8px; border-radius: 22px; background: var(--raised); box-shadow: var(--shadow-dock); }
 .entry textarea { flex: 1; min-width: 0; height: 28px; max-height: 40vh; padding: 4px 0; border: 0; outline: 0; resize: none; background: none; color: var(--text); font-size: 14px; line-height: 20px; scrollbar-width: none; }
-.entry textarea::placeholder { color: var(--text-hint); }
+.entry textarea::placeholder { color: var(--text-hint); white-space: nowrap; }
 .entry textarea:first-child { padding-left: 8px; }
 .round { flex: none; display: grid; place-items: center; width: 28px; height: 28px; padding: 0; border: 0; border-radius: 50%; background: var(--quiet); color: var(--icon); cursor: pointer; transition: background var(--fast) var(--ease), transform 50ms var(--ease), opacity var(--fast) var(--ease); }
 .round:hover:not([aria-expanded='true']) { background: var(--quiet-hover); }
@@ -72,6 +73,24 @@ li[data-last='false'][data-role='user'] .bubble { border-bottom-right-radius: 6p
 .file { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; padding: 7px 8px 7px 14px; border-radius: 16px; background: var(--attached); box-shadow: var(--shadow-attached); font-size: var(--small); line-height: 18px; overflow-wrap: anywhere; }
 .file button { display: grid; place-items: center; width: 20px; height: 20px; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--icon); cursor: pointer; }
 .file button:hover { background: var(--hover); }
+.file[data-picture] { position: relative; padding: 0; border-radius: 12px; }
+.file img { display: block; width: 64px; height: 64px; border-radius: 12px; object-fit: cover; }
+.file[data-picture] button { position: absolute; top: -6px; right: -6px; background: var(--primary); color: var(--on-primary); }
+.file[data-picture] button:hover { background: var(--primary-hover); }
+
+/* ---- Files an agent made ---- */
+.made { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+.made:first-child { margin-top: 0; }
+.made > a[data-picture] { display: block; max-width: 100%; }
+.made img, .made video { display: block; max-width: 100%; max-height: 360px; border-radius: 12px; }
+.made audio { width: 280px; max-width: 100%; height: 40px; }
+.sent { align-self: flex-end; max-width: min(80%, 420px); margin-bottom: 4px; }
+.sent .made { justify-content: flex-end; margin: 0; }
+.sent img { max-height: 240px; }
+.document { display: inline-flex; align-items: center; gap: 10px; max-width: 100%; padding: 9px 14px 9px 10px; border-radius: 14px; background: var(--attached); box-shadow: var(--shadow-attached); color: var(--text); font-size: 14px; line-height: 18px; text-decoration: none; transition: background var(--normal) var(--ease); }
+.document:hover { background: var(--raised-hover); }
+.document > span { min-width: 0; overflow-wrap: anywhere; }
+.document small { display: block; font-size: var(--tiny); line-height: 16px; color: var(--text-faint); }
 
 @media (max-width: 832px) { .dock { padding-inline: 16px; } .transcript { padding-inline: 24px; } }
 @media (max-width: 640px) {
@@ -82,3 +101,5 @@ li[data-last='false'][data-role='user'] .bubble { border-bottom-right-radius: 6p
   .said time { display: none; }
   .entry textarea { font-size: 16px; }
 }
+
+.asked { margin: var(--space-2) 0; font-size: var(--tiny); line-height: 16px; }

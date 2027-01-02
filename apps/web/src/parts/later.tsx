@@ -1,9 +1,9 @@
-/** Buttons that belong to the look of the app and have nothing behind them yet. Pressing one says so: nothing is made up and nothing is changed. */
+/** A short word at the bottom of the page about what just happened, such as "Copied". */
 import { useEffect, useState } from 'react'
 import ui from '../ui/ui.module.css'
 
 const TOLD = 'later'
-export const later = (what: string) => () => void window.dispatchEvent(new CustomEvent(TOLD, { detail: `${what} is not available yet` }))
+export const tell = (words: string) => void window.dispatchEvent(new CustomEvent(TOLD, { detail: words }))
 
 /** Stands once in the frame. Inside an open dialog a second one is needed: everything outside is hidden behind it. */
 export function LaterPlace() {

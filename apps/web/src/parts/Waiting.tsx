@@ -15,8 +15,8 @@ import { PlanCard } from './Plan.tsx'
 import { SaveCard } from './Proposals.tsx'
 import css from './parts.module.css'
 
-/** `id` is the open chat, and `shown` are the requests it shows by itself. */
-export function Waiting({ agentId, id, shown = [] }: { agentId: string; id?: string; shown?: string[] }) {
+/** `id` is the open chat: without one, what a Bot wants to remember can wait. And `shown` are the requests it shows by itself. */
+export function Waiting({ agentId, id, busy, shown = [] }: { agentId: string; id?: string; /** An answer is being written there. */ busy?: boolean; shown?: string[] }) {
   const waiting = useWaiting(), agents = useAgents().data ?? [], mine = (from: string | null) => chatOf(from, agents)?.id === agentId, lead = agents.find(a => a.id === agentId)?.isDefault
   return (
     <>
@@ -24,7 +24,7 @@ export function Waiting({ agentId, id, shown = [] }: { agentId: string; id?: str
       {waiting.decisions.filter(d => mine(d.agentId) && !shown.includes(d.id)).map(d => <DecisionCard key={d.id} decision={d} here={!d.groupId && (!!d.taskId || d.conversationId === id)} />)}
       {lead && waiting.plans.map(goal => <WaitingPlan key={goal} id={goal} here={goal === id} />)}
       {[...waiting.stuck, ...waiting.held, ...waiting.stopped].filter(t => mine(t.assigneeId)).map(t => <StoppedTask key={t.id} task={t} />)}
-      {waiting.memories.filter(p => mine(p.agentId)).map(p => <SaveCard key={`${p.id} ${p.digest}`} proposal={p} />)}
+      {id && !busy && <SaveCard proposals={waiting.memories.filter(p => mine(p.agentId))} />}
     </>
   )
 }
@@ -42,7 +42,7 @@ function StoppedTask({ task: t }: { task: Task }) {
     <Card label={`Task: ${t.title}`}>
       <p className={css.label}>Task · {STATES[t.state].name}</p>
       <h2>{t.title}</h2>
-      <p>{(data ?? t).blockReason ?? (t.assigneeId ? STATES[t.state].means : 'Nobody is assigned, so it cannot start. Ask Main Hermes to plan it again.')}</p>
+      <p>{(data ?? t).blockReason ?? (t.assigneeId ? STATES[t.state].means : 'Nobody is assigned, so it cannot start. Ask Clusters to plan it again.')}</p>
       {data?.body && <details><summary>{t.assigneeId ? `What ${name(t.assigneeId)} is told` : 'What it says'}</summary><Exact>{data.body}</Exact></details>}
       {data?.note && <Notice kind="warning">{data.note}</Notice>}
       {detail.error && !data && <Failed error={detail.error} onRetry={() => void detail.refetch()} />}

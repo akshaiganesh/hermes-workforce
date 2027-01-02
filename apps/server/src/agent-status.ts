@@ -49,7 +49,7 @@ export class AgentStatus extends EventEmitter<{ changed: [Agent[]] }> {
 
   private now(id: string, rows: any[], member?: Member): Pick<Agent, 'status' | 'statusReason' | 'activity'> {
     const at = (text: string, place: { conversationId?: string | null; groupId?: string | null; taskId?: string | null } = {}) => ({ text, conversationId: null, groupId: null, taskId: null, ...place })
-    if (!this.hermes.connected) return { status: 'offline', statusReason: 'Hermes is not connected. This affects every agent.', activity: null }
+    if (!this.hermes.connected) return { status: 'offline', statusReason: 'Offline right now', activity: null }
     const busy = (activity: Agent['activity']) => ({ status: 'busy' as const, statusReason: activity!.text, activity }), waiting = (activity: Agent['activity']) => ({ status: 'waiting' as const, statusReason: activity!.text, activity })
     const decision = this.decisions.list().find(d => d.agentId === id)
     if (decision) return waiting(at(decision.kind === 'question' ? 'Asks you something' : 'Needs your approval', decision))

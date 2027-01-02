@@ -1,8 +1,11 @@
 /** Work that one agent gave another, as the chats show it: "Messaged Scout" where it was given, "Message from Main Hermes" where it arrived. Read from the board, so a line never stands for a task that was refused. */
-import type { Message, Task } from '@workforce/protocol'
+import type { Message, Task, ToolCall } from '@workforce/protocol'
 
 export interface Told { id: string; way: 'to' | 'from'; /** The others, each once. */ peers: string[]; at: number | null }
-export type Row = Message | Told
+/** What an agent did between two things it said. */
+export interface Steps { id: string; tools: ToolCall[]; at: number | null }
+export type Row = Message | Told | Steps
+export const isSteps = (row: Row | undefined): row is Steps => !!row && 'tools' in row
 export const isTold = (row: Row | undefined): row is Told => !!row && 'way' in row
 
 export type Given = Task & { createdBy: string; assigneeId: string }
@@ -36,7 +39,8 @@ export function rowsOf({ agentId, id, messages, tasks, newest, whole }: Chat): R
   messages.forEach((m, i) => {
     const title = answered(m), task = title === undefined ? undefined : mine.find(t => t.title === title)
     if (task) tell({ id: m.id, way: 'from', peer: task.assigneeId, at: m.at })
-    else if (m.role !== 'tool') rows.push(m)
+    else if (m.role !== 'tool') { if (m.role !== 'agent' || m.text.trim()) rows.push(m) } // it can go to work without a word
+    else if (m.tool) { const last = rows.at(-1); if (isSteps(last)) rows[rows.length - 1] = { ...last, tools: [...last.tools, m.tool] }; else rows.push({ id: `steps ${m.id}`, tools: [m.tool], at: m.at }) }
     events.filter(e => e.after === i).forEach(tell)
   })
   return rows

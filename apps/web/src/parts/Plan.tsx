@@ -18,7 +18,7 @@ export function PlanCard({ goal, plan, children }: { goal: Goal; plan: Plan; /**
   return (
     <Card label="Plan waiting for your approval">
       <p className={css.label}>Needs your OK</p>
-      <h2>{plan.tasks.length === 1 ? 'Main Hermes planned 1 task' : `Main Hermes planned ${plan.tasks.length} tasks`}</h2>
+      <h2>{plan.tasks.length === 1 ? 'Clusters planned 1 task' : `Clusters planned ${plan.tasks.length} tasks`}</h2>
       {children}
       <p>Nothing starts before you approve. Read the texts: specialists see exactly this, and the scout may use words from it in web searches.</p>
       <ol>
@@ -35,7 +35,7 @@ export function PlanCard({ goal, plan, children }: { goal: Goal; plan: Plan; /**
         <Button kind="primary" disabled={busy} onClick={() => { refuse.reset(); approve.mutate(plan.digest) }}>Approve this plan</Button>
         <Button disabled={busy} onClick={() => { approve.reset(); refuse.mutate(plan.tasks.map(t => t.id)) }}>Do not do this</Button>
       </Row>
-      <p className="quiet">Not right? Tell Main Hermes in the chat what to change.</p>
+      <p className="quiet">Not right? Tell Clusters in the chat what to change.</p>
     </Card>
   )
 }

@@ -129,6 +129,171 @@
         }
       }
     },
+    "/api/settings": {
+      "get": {
+        "summary": "When Hermes asks first, and where else it can be written to",
+        "tags": [
+          "Server"
+        ],
+        "responses": {
+          "200": {
+            "description": "`asks`: smart = only before something risky, always = before every command, never = switched off outside this app.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "asks",
+                    "messengers"
+                  ],
+                  "properties": {
+                    "asks": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "enum": [
+                            "smart"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "always"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "never"
+                          ]
+                        }
+                      ]
+                    },
+                    "messengers": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "name",
+                          "works"
+                        ],
+                        "properties": {
+                          "name": {
+                            "type": "string"
+                          },
+                          "works": {
+                            "type": "boolean"
+                          }
+                        }
+                      },
+                      "description": "Where else the user can write to the main Bot."
+                    }
+                  },
+                  "description": "`asks`: smart = only before something risky, always = before every command, never = switched off outside this app."
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "summary": "Change when Hermes asks first. It counts everywhere, also outside this app",
+        "tags": [
+          "Server"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "asks"
+                ],
+                "properties": {
+                  "asks": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "enum": [
+                          "smart"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "enum": [
+                          "always"
+                        ]
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "`asks`: smart = only before something risky, always = before every command, never = switched off outside this app.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "asks",
+                    "messengers"
+                  ],
+                  "properties": {
+                    "asks": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "enum": [
+                            "smart"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "always"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "never"
+                          ]
+                        }
+                      ]
+                    },
+                    "messengers": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "name",
+                          "works"
+                        ],
+                        "properties": {
+                          "name": {
+                            "type": "string"
+                          },
+                          "works": {
+                            "type": "boolean"
+                          }
+                        }
+                      },
+                      "description": "Where else the user can write to the main Bot."
+                    }
+                  },
+                  "description": "`asks`: smart = only before something risky, always = before every command, never = switched off outside this app."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/agents": {
       "get": {
         "summary": "Agents Hermes serves",
@@ -1487,6 +1652,8 @@
                     "running",
                     "live",
                     "decisions",
+                    "model",
+                    "connect",
                     "queued",
                     "lost",
                     "workforce",
@@ -1718,6 +1885,169 @@
                           }
                         }
                       }
+                    },
+                    "model": {
+                      "type": "object",
+                      "required": [
+                        "id",
+                        "name",
+                        "provider"
+                      ],
+                      "properties": {
+                        "id": {
+                          "type": "string"
+                        },
+                        "name": {
+                          "type": "string"
+                        },
+                        "provider": {
+                          "type": "string"
+                        }
+                      },
+                      "nullable": true
+                    },
+                    "connect": {
+                      "type": "object",
+                      "required": [
+                        "id",
+                        "suggested",
+                        "items"
+                      ],
+                      "properties": {
+                        "id": {
+                          "type": "string"
+                        },
+                        "suggested": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          },
+                          "description": "Apps it recommends, when it only shows what there is."
+                        },
+                        "items": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "required": [
+                              "name",
+                              "title",
+                              "kind",
+                              "remove",
+                              "state",
+                              "detail",
+                              "url",
+                              "runs",
+                              "needs"
+                            ],
+                            "properties": {
+                              "name": {
+                                "type": "string"
+                              },
+                              "title": {
+                                "type": "string"
+                              },
+                              "kind": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "app"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "tools"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "plugin"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "skill"
+                                    ]
+                                  }
+                                ]
+                              },
+                              "remove": {
+                                "type": "boolean"
+                              },
+                              "state": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "waiting"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "connected"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "skipped"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "failed"
+                                    ]
+                                  }
+                                ]
+                              },
+                              "detail": {
+                                "type": "string"
+                              },
+                              "url": {
+                                "type": "string",
+                                "nullable": true
+                              },
+                              "runs": {
+                                "type": "string",
+                                "description": "What an installed tool server will run or contact.",
+                                "nullable": true
+                              },
+                              "needs": {
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "required": [
+                                    "name",
+                                    "label",
+                                    "secret",
+                                    "required"
+                                  ],
+                                  "properties": {
+                                    "name": {
+                                      "type": "string"
+                                    },
+                                    "label": {
+                                      "type": "string"
+                                    },
+                                    "secret": {
+                                      "type": "boolean"
+                                    },
+                                    "required": {
+                                      "type": "boolean"
+                                    }
+                                  }
+                                }
+                              }
+                            }
+                          }
+                        }
+                      },
+                      "nullable": true
                     },
                     "queued": {
                       "type": "array",
@@ -2996,6 +3326,818 @@
         }
       }
     },
+    "/api/models": {
+      "get": {
+        "summary": "The models Hermes is set up for",
+        "tags": [
+          "Models"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200,
+              "default": "default"
+            },
+            "in": "query",
+            "name": "agentId",
+            "required": true
+          },
+          {
+            "schema": {
+              "type": "boolean"
+            },
+            "in": "query",
+            "name": "again",
+            "required": false,
+            "description": "Ask the providers again."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "usual",
+                    "providers"
+                  ],
+                  "properties": {
+                    "usual": {
+                      "type": "object",
+                      "required": [
+                        "id",
+                        "name",
+                        "provider"
+                      ],
+                      "properties": {
+                        "id": {
+                          "type": "string"
+                        },
+                        "name": {
+                          "type": "string"
+                        },
+                        "provider": {
+                          "type": "string"
+                        }
+                      },
+                      "description": "What a new chat uses when nothing is chosen.",
+                      "nullable": true
+                    },
+                    "providers": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "id",
+                          "name",
+                          "current",
+                          "models",
+                          "noCredit"
+                        ],
+                        "properties": {
+                          "id": {
+                            "type": "string"
+                          },
+                          "name": {
+                            "type": "string"
+                          },
+                          "current": {
+                            "type": "boolean"
+                          },
+                          "models": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "required": [
+                                "id",
+                                "name",
+                                "available"
+                              ],
+                              "properties": {
+                                "id": {
+                                  "type": "string"
+                                },
+                                "name": {
+                                  "type": "string"
+                                },
+                                "available": {
+                                  "type": "boolean",
+                                  "description": "False: Hermes knows it, but the account behind it does not include it."
+                                }
+                              }
+                            }
+                          },
+                          "noCredit": {
+                            "type": "boolean",
+                            "description": "It refused a message within the last hour because nothing is paid for."
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/apps": {
+      "get": {
+        "summary": "Apps that can be connected, and which are",
+        "tags": [
+          "Apps"
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "apps"
+                  ],
+                  "properties": {
+                    "apps": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "id",
+                          "name",
+                          "description",
+                          "category",
+                          "logo",
+                          "state",
+                          "accounts"
+                        ],
+                        "properties": {
+                          "id": {
+                            "type": "string"
+                          },
+                          "name": {
+                            "type": "string"
+                          },
+                          "description": {
+                            "type": "string"
+                          },
+                          "category": {
+                            "type": "string"
+                          },
+                          "logo": {
+                            "type": "boolean"
+                          },
+                          "state": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "off"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "waiting"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "connected"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "problem"
+                                ]
+                              }
+                            ]
+                          },
+                          "accounts": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "required": [
+                                "id",
+                                "name",
+                                "works"
+                              ],
+                              "properties": {
+                                "id": {
+                                  "type": "string"
+                                },
+                                "name": {
+                                  "type": "string"
+                                },
+                                "works": {
+                                  "type": "boolean"
+                                }
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/apps/{id}/logo": {
+      "get": {
+        "summary": "Its picture",
+        "tags": [
+          "Apps"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            },
+            "in": "path",
+            "name": "id",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response"
+          }
+        }
+      }
+    },
+    "/api/apps/{id}/connect": {
+      "post": {
+        "summary": "Start connecting. The user signs in at the address that comes back",
+        "tags": [
+          "Apps"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            },
+            "in": "path",
+            "name": "id",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "id",
+                    "app",
+                    "state",
+                    "url",
+                    "detail"
+                  ],
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "app": {
+                      "type": "string"
+                    },
+                    "state": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "enum": [
+                            "waiting"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "connected"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "failed"
+                          ]
+                        }
+                      ]
+                    },
+                    "url": {
+                      "type": "string",
+                      "description": "The sign-in page of the app. The user opens it.",
+                      "nullable": true
+                    },
+                    "detail": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/apps/connecting/{id}": {
+      "get": {
+        "summary": "How far connecting has got",
+        "tags": [
+          "Apps"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            },
+            "in": "path",
+            "name": "id",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "id",
+                    "app",
+                    "state",
+                    "url",
+                    "detail"
+                  ],
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "app": {
+                      "type": "string"
+                    },
+                    "state": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "enum": [
+                            "waiting"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "connected"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "failed"
+                          ]
+                        }
+                      ]
+                    },
+                    "url": {
+                      "type": "string",
+                      "description": "The sign-in page of the app. The user opens it.",
+                      "nullable": true
+                    },
+                    "detail": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/apps/accounts/{id}": {
+      "delete": {
+        "summary": "Disconnect an account",
+        "tags": [
+          "Apps"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            },
+            "in": "path",
+            "name": "id",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "ok"
+                  ],
+                  "properties": {
+                    "ok": {
+                      "type": "boolean"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/tool-servers": {
+      "get": {
+        "summary": "Tool servers added by their address",
+        "tags": [
+          "Apps"
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "servers"
+                  ],
+                  "properties": {
+                    "servers": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "name",
+                          "address",
+                          "on"
+                        ],
+                        "properties": {
+                          "name": {
+                            "type": "string"
+                          },
+                          "address": {
+                            "type": "string"
+                          },
+                          "on": {
+                            "type": "boolean"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "summary": "Add a tool server",
+        "tags": [
+          "Apps"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "name",
+                  "address"
+                ],
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$"
+                  },
+                  "address": {
+                    "type": "string",
+                    "maxLength": 2000
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "ok"
+                  ],
+                  "properties": {
+                    "ok": {
+                      "type": "boolean"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/tool-servers/{name}": {
+      "patch": {
+        "summary": "Switch a tool server on or off",
+        "tags": [
+          "Apps"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "on"
+                ],
+                "properties": {
+                  "on": {
+                    "type": "boolean"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            },
+            "in": "path",
+            "name": "name",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "ok"
+                  ],
+                  "properties": {
+                    "ok": {
+                      "type": "boolean"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "summary": "Remove a tool server",
+        "tags": [
+          "Apps"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            },
+            "in": "path",
+            "name": "name",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "ok"
+                  ],
+                  "properties": {
+                    "ok": {
+                      "type": "boolean"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/agents/{id}/skills": {
+      "get": {
+        "summary": "What it has learned to do",
+        "tags": [
+          "Agents"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            },
+            "in": "path",
+            "name": "id",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "skills"
+                  ],
+                  "properties": {
+                    "skills": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "name",
+                          "title",
+                          "description",
+                          "category",
+                          "on",
+                          "own"
+                        ],
+                        "properties": {
+                          "name": {
+                            "type": "string"
+                          },
+                          "title": {
+                            "type": "string"
+                          },
+                          "description": {
+                            "type": "string"
+                          },
+                          "category": {
+                            "type": "string"
+                          },
+                          "on": {
+                            "type": "boolean"
+                          },
+                          "own": {
+                            "type": "boolean",
+                            "description": "Learned or written here, not shipped with Hermes."
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/agents/{id}/skills/{name}": {
+      "patch": {
+        "summary": "Switch a skill on or off. Counts from the next chat",
+        "tags": [
+          "Agents"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "on"
+                ],
+                "properties": {
+                  "on": {
+                    "type": "boolean"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            },
+            "in": "path",
+            "name": "id",
+            "required": true
+          },
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            },
+            "in": "path",
+            "name": "name",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "ok"
+                  ],
+                  "properties": {
+                    "ok": {
+                      "type": "boolean"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/files": {
+      "get": {
+        "summary": "A file an agent made, by the place it named. Pictures, sound, film and PDF are shown; anything else is saved",
+        "tags": [
+          "Files"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 4000
+            },
+            "in": "query",
+            "name": "path",
+            "required": true
+          },
+          {
+            "schema": {
+              "type": "boolean"
+            },
+            "in": "query",
+            "name": "save",
+            "required": false
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response"
+          }
+        }
+      }
+    },
     "/api/agents/{agentId}/conversations": {
       "get": {
         "summary": "List conversations, most recent first",
@@ -3152,6 +4294,25 @@
                   },
                   "workforce": {
                     "type": "boolean"
+                  },
+                  "model": {
+                    "type": "object",
+                    "required": [
+                      "id",
+                      "provider"
+                    ],
+                    "properties": {
+                      "id": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 200
+                      },
+                      "provider": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 200
+                      }
+                    }
                   }
                 }
               }
@@ -3183,6 +4344,8 @@
                     "running",
                     "live",
                     "decisions",
+                    "model",
+                    "connect",
                     "queued",
                     "lost",
                     "workforce",
@@ -3414,6 +4577,169 @@
                           }
                         }
                       }
+                    },
+                    "model": {
+                      "type": "object",
+                      "required": [
+                        "id",
+                        "name",
+                        "provider"
+                      ],
+                      "properties": {
+                        "id": {
+                          "type": "string"
+                        },
+                        "name": {
+                          "type": "string"
+                        },
+                        "provider": {
+                          "type": "string"
+                        }
+                      },
+                      "nullable": true
+                    },
+                    "connect": {
+                      "type": "object",
+                      "required": [
+                        "id",
+                        "suggested",
+                        "items"
+                      ],
+                      "properties": {
+                        "id": {
+                          "type": "string"
+                        },
+                        "suggested": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          },
+                          "description": "Apps it recommends, when it only shows what there is."
+                        },
+                        "items": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "required": [
+                              "name",
+                              "title",
+                              "kind",
+                              "remove",
+                              "state",
+                              "detail",
+                              "url",
+                              "runs",
+                              "needs"
+                            ],
+                            "properties": {
+                              "name": {
+                                "type": "string"
+                              },
+                              "title": {
+                                "type": "string"
+                              },
+                              "kind": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "app"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "tools"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "plugin"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "skill"
+                                    ]
+                                  }
+                                ]
+                              },
+                              "remove": {
+                                "type": "boolean"
+                              },
+                              "state": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "waiting"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "connected"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "skipped"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "failed"
+                                    ]
+                                  }
+                                ]
+                              },
+                              "detail": {
+                                "type": "string"
+                              },
+                              "url": {
+                                "type": "string",
+                                "nullable": true
+                              },
+                              "runs": {
+                                "type": "string",
+                                "description": "What an installed tool server will run or contact.",
+                                "nullable": true
+                              },
+                              "needs": {
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "required": [
+                                    "name",
+                                    "label",
+                                    "secret",
+                                    "required"
+                                  ],
+                                  "properties": {
+                                    "name": {
+                                      "type": "string"
+                                    },
+                                    "label": {
+                                      "type": "string"
+                                    },
+                                    "secret": {
+                                      "type": "boolean"
+                                    },
+                                    "required": {
+                                      "type": "boolean"
+                                    }
+                                  }
+                                }
+                              }
+                            }
+                          }
+                        }
+                      },
+                      "nullable": true
                     },
                     "queued": {
                       "type": "array",
@@ -3510,6 +4836,8 @@
                     "running",
                     "live",
                     "decisions",
+                    "model",
+                    "connect",
                     "queued",
                     "lost",
                     "workforce",
@@ -3741,6 +5069,169 @@
                           }
                         }
                       }
+                    },
+                    "model": {
+                      "type": "object",
+                      "required": [
+                        "id",
+                        "name",
+                        "provider"
+                      ],
+                      "properties": {
+                        "id": {
+                          "type": "string"
+                        },
+                        "name": {
+                          "type": "string"
+                        },
+                        "provider": {
+                          "type": "string"
+                        }
+                      },
+                      "nullable": true
+                    },
+                    "connect": {
+                      "type": "object",
+                      "required": [
+                        "id",
+                        "suggested",
+                        "items"
+                      ],
+                      "properties": {
+                        "id": {
+                          "type": "string"
+                        },
+                        "suggested": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          },
+                          "description": "Apps it recommends, when it only shows what there is."
+                        },
+                        "items": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "required": [
+                              "name",
+                              "title",
+                              "kind",
+                              "remove",
+                              "state",
+                              "detail",
+                              "url",
+                              "runs",
+                              "needs"
+                            ],
+                            "properties": {
+                              "name": {
+                                "type": "string"
+                              },
+                              "title": {
+                                "type": "string"
+                              },
+                              "kind": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "app"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "tools"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "plugin"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "skill"
+                                    ]
+                                  }
+                                ]
+                              },
+                              "remove": {
+                                "type": "boolean"
+                              },
+                              "state": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "waiting"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "connected"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "skipped"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "failed"
+                                    ]
+                                  }
+                                ]
+                              },
+                              "detail": {
+                                "type": "string"
+                              },
+                              "url": {
+                                "type": "string",
+                                "nullable": true
+                              },
+                              "runs": {
+                                "type": "string",
+                                "description": "What an installed tool server will run or contact.",
+                                "nullable": true
+                              },
+                              "needs": {
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "required": [
+                                    "name",
+                                    "label",
+                                    "secret",
+                                    "required"
+                                  ],
+                                  "properties": {
+                                    "name": {
+                                      "type": "string"
+                                    },
+                                    "label": {
+                                      "type": "string"
+                                    },
+                                    "secret": {
+                                      "type": "boolean"
+                                    },
+                                    "required": {
+                                      "type": "boolean"
+                                    }
+                                  }
+                                }
+                              }
+                            }
+                          }
+                        }
+                      },
+                      "nullable": true
                     },
                     "queued": {
                       "type": "array",
@@ -4000,6 +5491,13 @@
                               },
                               "args": {}
                             }
+                          },
+                          "files": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            },
+                            "description": "Where the files are that the user sent along."
                           }
                         }
                       }
@@ -4088,6 +5586,708 @@
                   "properties": {
                     "ok": {
                       "type": "boolean"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/agents/{agentId}/conversations/{id}/model": {
+      "put": {
+        "summary": "Use another model in this chat. Other chats and the usual model stay as they are",
+        "tags": [
+          "Conversations"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "id",
+                  "provider"
+                ],
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200
+                  },
+                  "provider": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200
+                  },
+                  "confirm": {
+                    "type": "boolean"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            },
+            "in": "path",
+            "name": "agentId",
+            "required": true
+          },
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            },
+            "in": "path",
+            "name": "id",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "model",
+                    "confirm",
+                    "later"
+                  ],
+                  "properties": {
+                    "model": {
+                      "type": "object",
+                      "required": [
+                        "id",
+                        "name",
+                        "provider"
+                      ],
+                      "properties": {
+                        "id": {
+                          "type": "string"
+                        },
+                        "name": {
+                          "type": "string"
+                        },
+                        "provider": {
+                          "type": "string"
+                        }
+                      }
+                    },
+                    "confirm": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "later": {
+                      "type": "boolean"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/agents/{agentId}/conversations/{id}/connect": {
+      "post": {
+        "summary": "Answer what an agent asked to connect or install. Without a name it counts for everything still open, and the agent goes on",
+        "tags": [
+          "Conversations"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "request",
+                  "accept"
+                ],
+                "properties": {
+                  "request": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200
+                  },
+                  "name": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200
+                  },
+                  "accept": {
+                    "type": "boolean"
+                  },
+                  "needs": {
+                    "type": "object",
+                    "additionalProperties": {
+                      "type": "string",
+                      "maxLength": 10000
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            },
+            "in": "path",
+            "name": "agentId",
+            "required": true
+          },
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            },
+            "in": "path",
+            "name": "id",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "ok"
+                  ],
+                  "properties": {
+                    "ok": {
+                      "type": "boolean"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/agents/{agentId}/conversations/{id}/copy": {
+      "post": {
+        "summary": "Start a second chat with the same history",
+        "tags": [
+          "Conversations"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "requestId"
+                ],
+                "properties": {
+                  "requestId": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z0-9_-]{8,64}$",
+                    "description": "One per user action. Reuse it when retrying."
+                  }
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            },
+            "in": "path",
+            "name": "agentId",
+            "required": true
+          },
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            },
+            "in": "path",
+            "name": "id",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "id",
+                    "agentId",
+                    "running",
+                    "live",
+                    "decisions",
+                    "model",
+                    "connect",
+                    "queued",
+                    "lost",
+                    "workforce",
+                    "readOnly"
+                  ],
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "agentId": {
+                      "type": "string"
+                    },
+                    "running": {
+                      "type": "boolean"
+                    },
+                    "live": {
+                      "type": "object",
+                      "required": [
+                        "startedAt",
+                        "text",
+                        "tools"
+                      ],
+                      "properties": {
+                        "startedAt": {
+                          "type": "number",
+                          "nullable": true
+                        },
+                        "text": {
+                          "type": "string"
+                        },
+                        "tools": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "required": [
+                              "id",
+                              "name",
+                              "summary",
+                              "args"
+                            ],
+                            "properties": {
+                              "id": {
+                                "type": "string"
+                              },
+                              "name": {
+                                "type": "string"
+                              },
+                              "summary": {
+                                "type": "string"
+                              },
+                              "args": {}
+                            }
+                          }
+                        }
+                      },
+                      "nullable": true
+                    },
+                    "decisions": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "id",
+                          "kind",
+                          "agentId",
+                          "conversationId",
+                          "groupId",
+                          "taskId",
+                          "digest",
+                          "state",
+                          "tool",
+                          "args",
+                          "consequence",
+                          "hidden",
+                          "action",
+                          "reason",
+                          "why",
+                          "details",
+                          "choices",
+                          "multiSelect",
+                          "createdAt",
+                          "expiresAt",
+                          "endedAt",
+                          "answer",
+                          "answeredBy"
+                        ],
+                        "properties": {
+                          "id": {
+                            "type": "string"
+                          },
+                          "kind": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "approval"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "question"
+                                ]
+                              }
+                            ]
+                          },
+                          "agentId": {
+                            "type": "string"
+                          },
+                          "conversationId": {
+                            "type": "string",
+                            "nullable": true
+                          },
+                          "groupId": {
+                            "type": "string",
+                            "nullable": true
+                          },
+                          "taskId": {
+                            "type": "string",
+                            "nullable": true
+                          },
+                          "digest": {
+                            "type": "string",
+                            "description": "Fingerprint of everything shown here. Send it with the answer: an answer to something else is refused."
+                          },
+                          "state": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "pending"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "approved"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "denied"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "answered"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "expired"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "failed"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "closed"
+                                ]
+                              }
+                            ]
+                          },
+                          "tool": {
+                            "type": "string",
+                            "nullable": true
+                          },
+                          "args": {
+                            "description": "The exact input, when the guard recorded it. Otherwise null."
+                          },
+                          "consequence": {
+                            "type": "string",
+                            "description": "What can happen if you approve. Fixed text per kind of action, never written by a model."
+                          },
+                          "hidden": {
+                            "type": "boolean",
+                            "description": "Hermes hid something that looks like a secret in this text."
+                          },
+                          "action": {
+                            "type": "string",
+                            "description": "For an approval: the exact command or action, unshortened. For a question: the question."
+                          },
+                          "reason": {
+                            "type": "string"
+                          },
+                          "why": {
+                            "type": "string"
+                          },
+                          "details": {
+                            "description": "Everything else Hermes said about the action, such as where it runs and a file diff."
+                          },
+                          "choices": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
+                          },
+                          "multiSelect": {
+                            "type": "boolean"
+                          },
+                          "createdAt": {
+                            "type": "number",
+                            "nullable": true
+                          },
+                          "expiresAt": {
+                            "type": "number",
+                            "nullable": true
+                          },
+                          "endedAt": {
+                            "type": "number",
+                            "nullable": true
+                          },
+                          "answer": {
+                            "type": "string",
+                            "nullable": true
+                          },
+                          "answeredBy": {
+                            "type": "string",
+                            "description": "Where it was answered.",
+                            "nullable": true
+                          }
+                        }
+                      }
+                    },
+                    "model": {
+                      "type": "object",
+                      "required": [
+                        "id",
+                        "name",
+                        "provider"
+                      ],
+                      "properties": {
+                        "id": {
+                          "type": "string"
+                        },
+                        "name": {
+                          "type": "string"
+                        },
+                        "provider": {
+                          "type": "string"
+                        }
+                      },
+                      "nullable": true
+                    },
+                    "connect": {
+                      "type": "object",
+                      "required": [
+                        "id",
+                        "suggested",
+                        "items"
+                      ],
+                      "properties": {
+                        "id": {
+                          "type": "string"
+                        },
+                        "suggested": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          },
+                          "description": "Apps it recommends, when it only shows what there is."
+                        },
+                        "items": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "required": [
+                              "name",
+                              "title",
+                              "kind",
+                              "remove",
+                              "state",
+                              "detail",
+                              "url",
+                              "runs",
+                              "needs"
+                            ],
+                            "properties": {
+                              "name": {
+                                "type": "string"
+                              },
+                              "title": {
+                                "type": "string"
+                              },
+                              "kind": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "app"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "tools"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "plugin"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "skill"
+                                    ]
+                                  }
+                                ]
+                              },
+                              "remove": {
+                                "type": "boolean"
+                              },
+                              "state": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "waiting"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "connected"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "skipped"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "failed"
+                                    ]
+                                  }
+                                ]
+                              },
+                              "detail": {
+                                "type": "string"
+                              },
+                              "url": {
+                                "type": "string",
+                                "nullable": true
+                              },
+                              "runs": {
+                                "type": "string",
+                                "description": "What an installed tool server will run or contact.",
+                                "nullable": true
+                              },
+                              "needs": {
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "required": [
+                                    "name",
+                                    "label",
+                                    "secret",
+                                    "required"
+                                  ],
+                                  "properties": {
+                                    "name": {
+                                      "type": "string"
+                                    },
+                                    "label": {
+                                      "type": "string"
+                                    },
+                                    "secret": {
+                                      "type": "boolean"
+                                    },
+                                    "required": {
+                                      "type": "boolean"
+                                    }
+                                  }
+                                }
+                              }
+                            }
+                          }
+                        }
+                      },
+                      "nullable": true
+                    },
+                    "queued": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "requestId",
+                          "text"
+                        ],
+                        "properties": {
+                          "requestId": {
+                            "type": "string"
+                          },
+                          "text": {
+                            "type": "string"
+                          }
+                        }
+                      }
+                    },
+                    "lost": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "requestId",
+                          "text"
+                        ],
+                        "properties": {
+                          "requestId": {
+                            "type": "string"
+                          },
+                          "text": {
+                            "type": "string"
+                          }
+                        }
+                      },
+                      "description": "Messages Hermes was working on when it stopped. It does not know how far it came, so it repeats nothing, and the chat takes no more messages."
+                    },
+                    "workforce": {
+                      "type": "boolean",
+                      "description": "Main Hermes can give work to the team here. It keeps all its own tools."
+                    },
+                    "readOnly": {
+                      "type": "string",
+                      "description": "Why nothing can be sent here, or null.",
+                      "nullable": true
                     }
                   }
                 }

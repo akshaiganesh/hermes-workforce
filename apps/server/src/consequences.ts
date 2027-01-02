@@ -3,7 +3,7 @@ const TEXT: [RegExp, string][] = [
   [/^(terminal|execute_code|process)$/, 'Runs a command on this computer as your user. It can read, change or delete your files and use the network.'],
   [/^(write_file|patch|edit_file|delete_file)$/, 'Changes files on this computer.'],
   [/^read_file$/, 'Lets the agent read a file. What it reads can end up in its answers.'],
-  [/^memory$/, 'Changes your personal memory. Main Hermes uses it in every later chat, also in Telegram.'],
+  [/^memory$/, 'Changes your personal memory. Your main Bot uses it in every later chat, also in Telegram.'],
   [/^workforce_share$/, 'Every specialist can read this from now on.'],
   [/^kanban_create$/, 'Gives a specialist new work.'],
   [/^(send_message|telegram|discord)/, 'Sends a message to someone in your name.'],

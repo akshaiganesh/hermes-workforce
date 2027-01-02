@@ -10,6 +10,7 @@ Tested with Hermes 1.1.2, commit `d8778557`. With any other version the app bloc
 | `plugins/workforce-guard/` | Copy of `guard/workforce-guard`, with an empty `__pycache__` folder inside. Without that folder Python makes it at the first start, which looks like a change of the guard |
 | `profiles/scout`, `qualifier`, `writer` | `config.yaml` (your `model` block and the file from `guard/settings`), `SOUL.md`, an empty `memories/MEMORY.md`, and the same copy of the guard under `plugins/` |
 | `config.yaml` | Only the lines in [guard/settings/main.yaml](../guard/settings/main.yaml), **added** to what is there |
+| `config.yaml` | The entry in [deploy/hermes-assistant.yaml](../deploy/hermes-assistant.yaml): how the assistant speaks in this app. Without it everything works, but answers sound more technical. No restart needed, it counts for new chats |
 | `profile.yaml` of Main Hermes and of each agent | The lines `ui_meta:` and, indented below it, `hermes-bots: {}`. Without them agents cannot write to each other. Keep what is already in the file |
 | `workforce/` | Made by the guard at its first start |
 
@@ -24,7 +25,7 @@ The agents' browsers need `bubblewrap` and headless Chromium: `npx playwright in
 3. Add the files and the lines above. Keep the files readable only by you (`chmod -R go= …`).
 4. To start with Scout alone, switch Qualifier and Writer off in the app after step 6.
 5. Start the gateway: `systemctl --user start hermes-gateway.service`.
-6. Open the app's **Security** page. It must say "Workforce protected". If not, it names the reason.
+6. Open the app's **Security** page. It must say "Team protected". If not, it names the reason.
 
 ## Going back
 Stop the gateway. Move `plugins/workforce-guard`, `workforce/` and the agents' folders out of `~/.hermes`. Remove the added lines from `config.yaml`. Start the gateway.

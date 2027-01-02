@@ -1,4 +1,6 @@
-# System design: Cluster
+# System design: Clusters
+
+The app shows Main Hermes under the name Clusters. In the code and here it is Main Hermes.
 
 ## Assumptions
 One user, a few devices. Peak under 10 requests a second. Mostly reads and streaming. One Ubuntu computer, no infrastructure cost. A multi-user version is possible later and is not built.
@@ -29,7 +31,9 @@ Hermes gateway ── agents, conversations, groups, task board, approvals
 | Approved tasks, workforce chats, approval history (90 days), security audit (90 days), timeline (90 days), retry keys (24 h), upload records, feed positions | SQLite |
 | Scheduled work and its runs | Hermes's scheduler. This app keeps only which jobs were made here |
 | Each specialist's cookies, sign-ins and pictures | `browsers/` in this app's data folder, one folder per agent, which no agent can read |
-| Running text, open decisions, who is watching | Memory, rebuilt from Hermes after a restart |
+| Connected apps and their sign-ins, models, skills, the model of each chat | Hermes. This app keeps no login and no list of its own |
+| Faces, pins, theme | The browser |
+| Running text, open decisions, who is watching, which provider has no credit | Memory, rebuilt from Hermes after a restart or learned again |
 
 Nothing in memory is the only copy, so two backends can run side by side (tested). They must share one data folder: approvals from a backend with another folder are treated as forged.
 
@@ -96,6 +100,17 @@ No request of a specialist or a group contains personal memory; the guard checks
 3. Hermes numbers its events. The backend forwards them to every browser watching the conversation.
 4. If the link drops, the backend reconnects, asks for events after the last number and forwards only unseen text. If Hermes no longer has them, browsers receive the full current state instead.
 
+## What the user sees of the work
+The default is a conversation. `parts/activity.ts` turns each tool call into a few plain words ("Searching the web for …"); `parts/Steps.tsx` holds the details behind a click. `translate.ts` removes what Hermes writes for the model only, such as places of attached files. What a file, a connection or a question needs from the user stands in the chat itself. An unknown tool is called "Working on your request", never by its technical name.
+
+How the assistant speaks in this app is one entry in Hermes's own settings, `platform_hints.desktop`: [the text](../deploy/hermes-assistant.yaml).
+
+**Models.** A choice counts for one chat and goes through Hermes's `session.mutate`, which refuses it when the chat has changed meanwhile. Only models that Hermes lists are accepted.
+
+**Apps.** Hermes runs the sign-in at the app itself. The browser gets only an `https` address to open, so no password passes through here.
+
+**Files.** Hermes reads them and refuses what holds secrets. Only pictures, sound, video and PDF open in the page; a web page written by an agent is always a download.
+
 ## Web app (`apps/web`)
 React, Vite and TypeScript. The browser uses one address; in development Vite serves the pages and passes `/api` to the backend with the browser's own `Origin`, so the backend's checks stay in force. Sign-in is the backend's cookie, which scripts cannot read.
 
@@ -123,11 +138,13 @@ Text from agents is untrusted (`ui/Markdown.tsx`): HTML is shown as text, pictur
 | Hermes is slow | `hermes_timeout` after 20 s | Retry with the same `requestId` |
 | Backend restarts | The browser reconnects | Running replies and open approvals are read back from Hermes |
 | Phone loses signal | Reconnects | Full state on `watch` |
-| The guard is missing, changed, outdated or silent | "Workforce blocked", with the reason | Running specialists, groups and workforce chats are stopped. You start them again after the cause is fixed |
-| The user presses Stop | "Workforce stopped by you", also after a restart. It also ends routine runs, answers to other agents and browsers | Only the user resumes, and only once no work is left running. Stopped tasks are started again one by one. Tasks that had not begun lose their approval and wait for a new one. A stop cut short by a crash is finished at the next start |
+| The guard is missing, changed, outdated or silent | "Team paused for safety", with the reason | Running specialists, groups and workforce chats are stopped. You start them again after the cause is fixed |
+| The user presses Stop | "Team stopped by you", also after a restart. It also ends routine runs, answers to other agents and browsers | Only the user resumes, and only once no work is left running. Stopped tasks are started again one by one. Tasks that had not begun lose their approval and wait for a new one. A stop cut short by a crash is finished at the next start |
 | An approval gets no answer | "Expired" | Hermes refuses the action. The user can ask again |
+| A model has no credit, or its login ended | A sentence that says so, with the button to choose another model | The provider is listed last for an hour |
+| A model's plan is too small for the request | The app asks before it switches to one known for it. Hermes may empty the chat | Choose another model, start a new chat |
 | One task of a goal fails | The tasks after it keep waiting | Try again, edit it, or tell Main Hermes |
-| The guard's records or the knowledge file are damaged | "Workforce blocked"; chats go on and Main Hermes keeps its tools | A new check, then work goes on |
+| The guard's records or the knowledge file are damaged | "Team paused for safety"; chats go on and Main Hermes keeps its tools | A new check, then work goes on |
 | Backend stops | Workforce work ends within 20 seconds | The guard's permission runs out by itself |
 | Browser cannot keep up | Connection closed (1013) | Reconnects to current state |
 

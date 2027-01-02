@@ -10,6 +10,7 @@ import * as P from '@workforce/protocol'
 import { ActivityLog } from './activity.ts'
 import { AgentStatus } from './agent-status.ts'
 import { Agents } from './agents.ts'
+import { Apps } from './apps.ts'
 import { Attachments, MAX_FILE_BYTES } from './attachments.ts'
 import { Browsers, type BrowsersOptions } from './browser/browsers.ts'
 import type { Config } from './config.ts'
@@ -22,13 +23,17 @@ import { Groups } from './groups.ts'
 import { HermesConnection } from './hermes/connection.ts'
 import { TESTED_HERMES } from './hermes/version.ts'
 import { Live } from './live.ts'
+import { Media } from './media.ts'
 import { Memories } from './memory.ts'
+import { Models } from './models.ts'
 import { Once } from './once.ts'
 import { redact } from './redact.ts'
 import { SecurityMonitor, type Security } from './security/monitor.ts'
 import { Workforce } from './security/workforce.ts'
 import { servePages } from './pages.ts'
 import { Routines } from './routines.ts'
+import { Settings } from './settings.ts'
+import { Skills } from './skills.ts'
 import { Voice } from './voice.ts'
 import { Tasks } from './tasks.ts'
 import { hermesCommand, Team, type Run } from './team.ts'
@@ -60,6 +65,7 @@ export async function buildServer(config: Config, options: { security?: Security
   const browserFiles = temporary ? mkdtempSync(join(tmpdir(), 'wf-browsers-')) : join(config.dataDir, 'browsers')
   const browsers = new Browsers(decisions, activity, security, { engine: config.browser, dir: browserFiles, ...options.browsers })
   const routines = new Routines(hermes, activity, monitor, () => conversations.teamTools()), voice = new Voice(hermes)
+  const models = new Models(hermes, conversations), apps = new Apps(hermes), skills = new Skills(hermes, agents), media = new Media(hermes), settings = new Settings(hermes)
   workforce?.alsoStop.push(() => browsers.stopAll(), () => routines.stopAll()); team.onGone = id => { routines.forget(id); return browsers.forget(id) }
   const attachments = new Attachments(db, conversations)
   const live = new Live(conversations)
@@ -85,6 +91,7 @@ export async function buildServer(config: Config, options: { security?: Security
   activity.on('added', item => live.broadcast({ type: 'activity', item }))
   browsers.on('changed', () => live.broadcast({ type: 'browsers.changed' }))
   routines.on('changed', () => live.broadcast({ type: 'routines.changed' }))
+  apps.on('changed', () => live.broadcast({ type: 'apps.changed' }))
   // The guard asks for browsers over a socket file next to its records. The chats in which agents write to each other are opened once the guard is well.
   monitor.on('changed', ({ healthy }) => { if (healthy && hermes.home) { void browsers.openDoor(join(hermes.home, 'workforce/browser.sock')).catch(error => app.log.error({ err: error }, 'No browsers')); void conversations.followBotChats().catch(() => {}) } })
   // Requests from before a restart are over unless Hermes listed them again, in chats and in groups.
@@ -165,6 +172,9 @@ export async function buildServer(config: Config, options: { security?: Security
       hermesTested: T.Boolean({ description: 'False when Hermes was updated after this app was last tested against it.' }) }) } } },
       () => ({ hermes: status(), hermesTested: hermes.codeSha === undefined || hermes.codeSha === TESTED_HERMES }))
 
+    api.get('/api/settings', { schema: { ...describe('Server', 'When Hermes asks first, and where else it can be written to'), response: { 200: P.HermesSettings } } }, () => settings.read())
+    api.patch('/api/settings', { schema: { ...describe('Server', 'Change when Hermes asks first. It counts everywhere, also outside this app'), body: T.Object({ asks: T.Union([T.Literal('smart'), T.Literal('always')]) }), response: { 200: P.HermesSettings } } }, async request => { await settings.ask(request.body.asks); return settings.read() })
+
     api.get('/api/agents', { schema: { ...describe('Agents', 'Agents Hermes serves'), response: { 200: T.Object({ agents: T.Array(P.Agent) }) } } }, async () => ({ agents: await agentStatus.list() }))
 
     const AgentId = T.Object({ id: Ref }), changed = <R>(result: R) => { agentStatus.soon(); return result }
@@ -205,13 +215,38 @@ export async function buildServer(config: Config, options: { security?: Security
       async request => { if (!Buffer.isBuffer(request.body)) throw new AppError('invalid_request', 400, 'Send the recording itself as application/octet-stream.'); return { text: await voice.transcribe(request.body, request.query.type) } })
     api.post('/api/voice/speak', { schema: { ...describe('Voice', 'Text becomes sound, as a data address'), body: T.Object({ text: T.String({ minLength: 1, maxLength: 100_000 }) }), response: { 200: T.Object({ sound: T.String() }) } } }, async request => ({ sound: await voice.speak(request.body.text) }))
 
+    const Model = T.Object({ id: Ref, provider: Ref })
+    api.get('/api/models', { schema: { ...describe('Models', 'The models Hermes is set up for'), querystring: T.Object({ agentId: T.String({ minLength: 1, maxLength: 200, default: 'default' }), again: T.Optional(T.Boolean({ description: 'Ask the providers again.' })) }), response: { 200: P.Models } } }, async request => { await agents.require(request.query.agentId); return models.list(request.query.agentId, request.query.again) })
+
+    api.get('/api/apps', { schema: { ...describe('Apps', 'Apps that can be connected, and which are'), response: { 200: T.Object({ apps: T.Array(P.App) }) } } }, async () => ({ apps: await apps.list() }))
+    api.get('/api/apps/:id/logo', { schema: { ...describe('Apps', 'Its picture'), params: ItemRef } }, async (request, reply) => {
+      const logo = await apps.logo(request.params.id); if (!logo) throw new AppError('not_found', 404, 'There is no picture of this app.')
+      return reply.type(logo.type).headers({ 'cache-control': 'private, max-age=86400', 'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'; sandbox" }).send(logo.data)
+    })
+    api.post('/api/apps/:id/connect', { schema: { ...describe('Apps', 'Start connecting. The user signs in at the address that comes back'), params: ItemRef, response: { 200: P.Connecting } } }, request => apps.connect(request.params.id))
+    api.get('/api/apps/connecting/:id', { schema: { ...describe('Apps', 'How far connecting has got'), params: ItemRef, response: { 200: P.Connecting } } }, request => apps.progress(request.params.id))
+    api.delete('/api/apps/accounts/:id', { schema: { ...describe('Apps', 'Disconnect an account'), params: ItemRef, response: { 200: Ok } } }, async request => { await apps.disconnect(request.params.id); return ok })
+    const ServerName = T.String({ pattern: '^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$' }), ServerRef = T.Object({ name: Ref })
+    api.get('/api/tool-servers', { schema: { ...describe('Apps', 'Tool servers added by their address'), response: { 200: T.Object({ servers: T.Array(P.ToolServer) }) } } }, async () => ({ servers: await apps.servers() }))
+    api.post('/api/tool-servers', { schema: { ...describe('Apps', 'Add a tool server'), body: T.Object({ name: ServerName, address: T.String({ maxLength: 2000 }) }), response: { 200: Ok } } }, async request => { await apps.addServer(request.body.name, request.body.address); return ok })
+    api.patch('/api/tool-servers/:name', { schema: { ...describe('Apps', 'Switch a tool server on or off'), params: ServerRef, body: T.Object({ on: T.Boolean() }), response: { 200: Ok } } }, async request => { await apps.switchServer(request.params.name, request.body.on); return ok })
+    api.delete('/api/tool-servers/:name', { schema: { ...describe('Apps', 'Remove a tool server'), params: ServerRef, response: { 200: Ok } } }, async request => { await apps.removeServer(request.params.name); return ok })
+
+    api.get('/api/agents/:id/skills', { schema: { ...describe('Agents', 'What it has learned to do'), params: AgentId, response: { 200: T.Object({ skills: T.Array(P.Skill) }) } } }, async request => ({ skills: await skills.list(request.params.id) }))
+    api.patch('/api/agents/:id/skills/:name', { schema: { ...describe('Agents', 'Switch a skill on or off. Counts from the next chat'), params: T.Object({ id: Ref, name: Ref }), body: T.Object({ on: T.Boolean() }), response: { 200: Ok } } }, async request => { await skills.switch(request.params.id, request.params.name, request.body.on); return ok })
+
+    api.get('/api/files', { schema: { ...describe('Files', 'A file an agent made, by the place it named. Pictures, sound, film and PDF are shown; anything else is saved'), querystring: T.Object({ path: T.String({ minLength: 1, maxLength: 4000 }), save: T.Optional(T.Boolean()) }) } }, async (request, reply) => {
+      const file = await media.read(request.query.path), show = file.shown && !request.query.save
+      return reply.type(show ? file.type : 'application/octet-stream').headers({ 'content-disposition': `${show ? 'inline' : 'attachment'}; filename*=UTF-8''${encodeURIComponent(file.name).replace(/['()*]/g, c => `%${c.charCodeAt(0).toString(16)}`)}`, ...(file.type === 'application/pdf' ? {} : { 'content-security-policy': "default-src 'none'; sandbox" }) }).send(file.data)
+    })
+
     const chats = '/api/agents/:agentId/conversations'
     api.get(chats, { schema: { ...describe('Conversations', 'List conversations, most recent first'), params: AgentRef,
       querystring: T.Object({ limit: Limit(50, 200), before: T.Optional(T.String()), search: T.Optional(T.String({ maxLength: 200 })), archived: T.Optional(T.Boolean()) }),
       response: { 200: T.Object({ conversations: T.Array(P.Conversation), older: T.Union([T.String(), T.Null()]) }) } } },
       request => conversations.list(request.params.agentId, request.query))
-    api.post(chats, { schema: { ...describe('Conversations', 'Start a conversation. With `workforce`, Main Hermes can give work to the team there: that needs a healthy guard. It keeps all its own tools either way'), params: AgentRef, body: T.Object({ requestId: P.RequestId, title: T.Optional(Title), workforce: T.Optional(T.Boolean()) }), response: { 200: P.ConversationState } } },
-      request => conversations.create(request.params.agentId, request.body.requestId, { title: request.body.title, workforce: request.body.workforce }))
+    api.post(chats, { schema: { ...describe('Conversations', 'Start a conversation. With `workforce`, Main Hermes can give work to the team there: that needs a healthy guard. It keeps all its own tools either way'), params: AgentRef, body: T.Object({ requestId: P.RequestId, title: T.Optional(Title), workforce: T.Optional(T.Boolean()), model: T.Optional(Model) }), response: { 200: P.ConversationState } } },
+      async request => { const { agentId } = request.params, { requestId, title, workforce, model } = request.body; return conversations.create(agentId, requestId, { title, workforce, model: model && await models.require(agentId, model) }) })
     api.get(`${chats}/:id`, { schema: { ...describe('Conversations', 'Current state: running reply, queue and open decisions'), params: ConversationRef, response: { 200: P.ConversationState } } },
       request => conversations.state(request.params.agentId, request.params.id))
     api.patch(`${chats}/:id`, { schema: { ...describe('Conversations', 'Rename or archive'), params: ConversationRef,
@@ -228,6 +263,13 @@ export async function buildServer(config: Config, options: { security?: Security
         await conversations.send(request.params.agentId, request.params.id, { requestId, images, text: [text, ...fileRefs].join('\n') })
         return reply.status(202).send(ok)
       })
+    api.put(`${chats}/:id/model`, { schema: { ...describe('Conversations', 'Use another model in this chat. Other chats and the usual model stay as they are'), params: ConversationRef, body: T.Object({ ...Model.properties, confirm: T.Optional(T.Boolean()) }), response: { 200: P.ModelSwitch } } },
+      request => models.use(request.params.agentId, request.params.id, request.body, !!request.body.confirm))
+    api.post(`${chats}/:id/connect`, { schema: { ...describe('Conversations', 'Answer what an agent asked to connect or install. Without a name it counts for everything still open, and the agent goes on'), params: ConversationRef,
+      body: T.Object({ request: Ref, name: T.Optional(Ref), accept: T.Boolean(), needs: T.Optional(T.Record(T.String({ maxLength: 200 }), T.String({ maxLength: 10_000 }))) }), response: { 200: Ok } } },
+      async request => { const { request: asked, ...answer } = request.body; await conversations.connect(request.params.agentId, request.params.id, asked, answer); return ok })
+    api.post(`${chats}/:id/copy`, { schema: { ...describe('Conversations', 'Start a second chat with the same history'), params: ConversationRef, body: T.Object({ requestId: P.RequestId }), response: { 200: P.ConversationState } } },
+      request => conversations.copy(request.params.agentId, request.params.id, request.body.requestId))
     api.post(`${chats}/:id/interrupt`, { schema: { ...describe('Conversations', 'Stop the running reply'), params: ConversationRef, response: { 200: T.Object({ interrupted: T.Boolean() }) } } },
       async request => ({ interrupted: await conversations.interrupt(request.params.agentId, request.params.id) }))
     api.post(`${chats}/:id/attachments`, { schema: { ...describe('Conversations', 'Upload a file (raw bytes, up to 15 MB) to send with a message'), consumes: ['application/octet-stream'],

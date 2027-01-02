@@ -10,7 +10,7 @@ test('the backend stops and returns: the app says so and recovers without a relo
   await stack.stopApi()
   let tries = 0
   app.on('websocket', () => { tries++ })
-  await expect(banner(app)).toContainText('Lost the connection to the backend')
+  await expect(banner(app)).toContainText('Connection lost')
   await expect.poll(() => tries, { timeout: 30_000 }).toBeGreaterThan(3) // by now it waits long enough for the button to be the quicker way
   await stack.startApi()
   await app.getByRole('button', { name: 'Retry now' }).click()
@@ -29,7 +29,6 @@ test('it also recovers by itself', async ({ app, stack }) => {
 
 test('after a lost connection, what is on screen is loaded again', async ({ app, stack }) => {
   await app.goto('/settings')
-  await app.getByRole('dialog').getByRole('button', { name: 'Account' }).click()
   await connected(app)
   await stack.stopApi()
   await expect(banner(app)).toBeVisible()
@@ -41,7 +40,7 @@ test('after a lost connection, what is on screen is loaded again', async ({ app,
 test('Hermes stops and returns: a different message, then recovery', async ({ app, stack }) => {
   await connected(app)
   await stack.hermes.stopGateway()
-  await expect(banner(app)).toContainText('Hermes is offline')
+  await expect(banner(app)).toContainText('Your Bots are offline')
   await stack.hermes.startGateway()
   await expect(banner(app)).toHaveCount(0, { timeout: 40_000 })
   await connected(app)
@@ -50,11 +49,11 @@ test('Hermes stops and returns: a different message, then recovery', async ({ ap
 test('opened while the backend is down: explained, and it loads once the backend is up', async ({ app, stack }) => {
   await stack.stopApi()
   await app.reload()
-  await expect(app.getByRole('alert')).toContainText('The backend is not reachable')
+  await expect(app.getByRole('alert')).toContainText('Clusters is not running on your computer')
   await expect(app).toHaveURL('/chats/default')
   await stack.startApi()
   await connected(app)
-  await expect(app.getByRole('textbox', { name: 'Message Main Hermes' })).toBeVisible()
+  await expect(app.getByRole('textbox', { name: 'Message Clusters' })).toBeVisible()
 })
 
 test('a phone that shows the list of Bots says so too', async ({ app, stack }) => {
@@ -63,7 +62,7 @@ test('a phone that shows the list of Bots says so too', async ({ app, stack }) =
   await expect(app.getByRole('navigation', { name: 'Bots' })).toBeVisible()
   await connected(app)
   await stack.stopApi()
-  try { await expect(banner(app)).toContainText('Lost the connection to the backend') } finally { await stack.startApi() }
+  try { await expect(banner(app)).toContainText('Connection lost') } finally { await stack.startApi() }
   await connected(app)
 })
 
@@ -74,16 +73,16 @@ for (const [width, height] of [[1280, 720], [390, 844]] as const) test(`Bots tha
   await expect(app.getByRole('alert')).toContainText('The backend failed.')
   await app.unrouteAll({ behavior: 'ignoreErrors' })
   await app.getByRole('button', { name: 'Try again' }).click()
-  await expect(app.getByRole('navigation', { name: 'Bots' }).getByRole('link', { name: 'Main Hermes' })).toBeVisible()
+  await expect(app.getByRole('navigation', { name: 'Bots' }).getByRole('link', { name: 'Clusters' })).toBeVisible()
 })
 
 test('a message that could not be sent is explained and stays in the box', async ({ app, stack }) => {
-  const box = app.getByRole('textbox', { name: 'Message Main Hermes' })
+  const box = app.getByRole('textbox', { name: 'Message Clusters' })
   await connected(app)
   await stack.stopApi()
   await box.fill('Are you there?')
   await app.getByRole('button', { name: 'Send', exact: true }).click()
-  await expect(app.getByRole('main').getByRole('alert')).toContainText('The backend is not reachable')
+  await expect(app.getByRole('main').getByRole('alert')).toContainText('Clusters is not running on your computer')
   await expect(box).toHaveValue('Are you there?')
   await stack.startApi()
   await connected(app)
@@ -97,7 +96,7 @@ test('opening the app while the backend is down says so, and it opens once the b
   await stack.stopApi()
   await page.goto('/')
   await expect(page.getByRole('heading', { name: 'Not connected' })).toBeVisible()
-  await expect(page.getByRole('alert')).toContainText('The backend is not reachable')
+  await expect(page.getByRole('alert')).toContainText('Clusters is not running on your computer')
   await stack.startApi()
   await connected(page)
 })

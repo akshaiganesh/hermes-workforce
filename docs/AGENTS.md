@@ -1,6 +1,6 @@
 # Agents
 
-For anyone who uses the app. No knowledge of Hermes is needed.
+For anyone who uses the app. No knowledge of Hermes is needed. **Main Hermes** is the assistant that the app shows as **Clusters**.
 
 ## Who is who
 | | Main Hermes | Scout, Qualifier, Writer | Agents you make |
@@ -13,7 +13,7 @@ For anyone who uses the app. No knowledge of Hermes is needed.
 | Delete | No | No | Yes |
 
 ## Make an agent
-Press **New agent** at the top of any page.
+Press **New Bot** above the list, give it a name and a face, and it exists. Everything else starts with plain values. Change them afterwards: open the Bot's chat, **View conversation details**, then **Manage**.
 
 | Field | Meaning |
 |---|---|

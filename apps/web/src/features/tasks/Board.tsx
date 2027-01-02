@@ -29,7 +29,7 @@ export function BoardPage() {
           <p><Link to="/tasks">Whole board</Link></p>
           <Cards tasks={show === 'archived' ? list.data : list.data.filter(t => columnOf(t) === show)} name={name} />
         </>
-      ) : list.data.length === 0 ? <Empty title="The board is empty">Give Main Hermes a <Link to="/goals">goal</Link>, or write a single task yourself.</Empty> : <Columns tasks={list.data} />}
+      ) : list.data.length === 0 ? <Empty title="The board is empty">Give Clusters a <Link to="/goals">goal</Link>, or write a single task yourself.</Empty> : <Columns tasks={list.data} />}
       {!name && <p><Link to="/tasks?show=archived">Archived tasks</Link></p>}
     </Page>
   )

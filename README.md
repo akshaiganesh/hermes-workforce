@@ -1,10 +1,12 @@
-# Cluster
+# Clusters
 
-A private, chat-first app for a team of Hermes agents. They write to each other, work at the same time and on schedules, and ask you only before steps with consequences. Hermes does the orchestration; this shows it and passes on what you do.
+A private assistant you talk to, with a team of Bots behind it. It looks things up, makes files, works with the apps you connect and runs on schedules, and it asks you only before steps with consequences. Your own [Hermes](https://github.com/NousResearch/hermes-agent) does the work; this is the app you use it with.
 
 It runs on one computer, for whoever uses that computer: it has no sign-in and answers nobody else, except your own phone if you set that up. How the team works, and how it was tested: [Agents that work like a team of bots](docs/BOTS-EXPERIMENT.md).
 
-**Main Hermes** is your unrestricted assistant and leads. **Specialists** do one job each with few rights: Scout finds, Qualifier judges, Writer drafts, and you can make more with the **New agent** button.
+**Clusters** is your own assistant and leads. Inside Hermes, and in these documents, it is called Main Hermes. **Specialists** do one job each with few rights: Scout finds, Qualifier judges, Writer drafts, and you can make more with the **New Bot** button.
+
+In a chat you can attach pictures and files, choose the model, talk instead of typing, and connect an app when an answer needs one. What the assistant does is told in plain words; the steps behind it open with a click.
 
 | To | Read |
 |---|---|

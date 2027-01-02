@@ -2,9 +2,15 @@
 .avatar { display: block; flex: none; overflow: visible; will-change: transform; }
 .avatar[data-mood='off'] { filter: grayscale(1); opacity: 0.45; }
 
+.photo { display: block; flex: none; border-radius: 50%; object-fit: cover; }
+.photo[data-mood='off'] { filter: grayscale(1); opacity: 0.45; }
+.photo:is([data-mood='working'], [data-mood='thinking'], [data-mood='writing']) { animation: breathe 1.6s ease-in-out infinite; }
+@keyframes breathe { 50% { transform: scale(0.94); } }
+@media (prefers-reduced-motion: reduce) { .photo { animation: none !important; } }
+
 .pair { position: relative; display: block; flex: none; }
-.pair svg { position: absolute; top: 0; left: 0; }
-.pair svg:last-child:not(:first-child) { top: auto; left: auto; right: 0; bottom: 0; }
+.pair > * { position: absolute; top: 0; left: 0; }
+.pair > :last-child:not(:first-child) { top: auto; left: auto; right: 0; bottom: 0; }
 .figure { display: block; overflow: visible; }
 .ring { opacity: 0; transition: opacity var(--normal) var(--ease); }
 .gap { opacity: 0; }

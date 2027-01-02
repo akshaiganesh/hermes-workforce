@@ -4,4 +4,4 @@ export class AppError extends Error {
   constructor(readonly code: string, readonly status: number, message: string) { super(message) }
 }
 
-export const hermesUnavailable = () => new AppError('hermes_unavailable', 503, 'Hermes is not reachable right now. Reconnecting.')
+export const hermesUnavailable = () => new AppError('hermes_unavailable', 503, 'Your Bots are offline right now. Reconnecting…')

@@ -22,7 +22,7 @@ export function SecurityPage() {
           {s.installed && s.problems.length > 0 && <Rows label="Problems">{s.problems.map(p => <li key={`${p.code}${p.agentId}`}>{p.message}</li>)}</Rows>}
           <details><summary>What this does and does not protect</summary>
             <p>The guard checks each tool call of the workforce inside Hermes and refuses what an agent may not do. This app withdraws its permission within about 20 seconds when the guard cannot be verified.</p>
-            <p>It limits what a fooled agent can do. It does not isolate Hermes from your computer: Main Hermes in Telegram or the terminal runs as your user, and hidden text on websites can still distort results.</p>
+            <p>It limits what a fooled agent can do. It does not isolate Hermes from your computer: Clusters in Telegram or the terminal runs as your user, and hidden text on websites can still distort results.</p>
           </details>
         </>
       )}

@@ -1,0 +1,19 @@
+.voice { width: 100vw; height: 100dvh; max-width: none; max-height: none; margin: 0; padding: 24px; border: 0; background: var(--background); color: var(--text); animation: fade var(--slow) linear; }
+.voice[open] { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; }
+.face { margin-top: auto; padding: 0; border: 0; background: none; cursor: pointer; }
+.ring { --loud: 0; position: relative; display: grid; place-items: center; width: 220px; height: 220px; }
+.ring::before { content: ''; position: absolute; inset: 14px; border-radius: 50%; background: var(--surface); transform: scale(calc(1 + var(--loud) * 0.18)); transition: transform 90ms linear; }
+.ring[data-phase='speaking']::before { animation: speak 1.4s ease-in-out infinite; }
+.ring > * { position: relative; }
+.state { margin: 20px 0 0; font-size: 15px; line-height: 22px; font-weight: 500; }
+.said, .problem { max-width: 46ch; max-height: 30dvh; margin: 0; overflow-y: auto; font-size: 14px; line-height: 20px; text-align: center; color: var(--text-quiet); }
+.problem { color: var(--bad); }
+.buttons { display: flex; gap: 16px; margin-top: auto; padding-bottom: max(16px, env(safe-area-inset-bottom)); }
+.buttons button { display: grid; place-items: center; width: 56px; height: 56px; border: 0; border-radius: 50%; background: var(--quiet); color: var(--text); cursor: pointer; transition: background var(--normal) var(--ease), transform var(--fast) var(--ease); }
+.buttons button:hover { background: var(--quiet-hover); }
+.buttons button:active { transform: scale(0.96); }
+.buttons button:disabled { opacity: 0.4; cursor: default; }
+.buttons button[data-end] { background: var(--bad-fill); color: #fff; }
+@keyframes speak { 50% { transform: scale(1.08); } }
+@keyframes fade { from { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .ring[data-phase='speaking']::before { animation: none; } }

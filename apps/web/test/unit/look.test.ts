@@ -48,7 +48,7 @@ test('opening the app stores nothing; a choice is stored and used at the next st
 })
 test('damaged, strange or blocked storage only costs the look', async () => {
   for (const text of ['{', 'null', '{"theme":"url(x)","pinned":"scout","hidden":[1,"writer"]}']) expect((await started(text)).style.colorScheme).toBe('')
-  const strange = await started('{"theme":"x","pinned":"scout","hidden":[1,"writer"]}'); strange.setPrefs({ compact: true }); expect(strange.saved()).toEqual({ theme: 'system', compact: true, pinned: null, hidden: ['writer'], looks: {}, width: 280, spelling: true, ctrlSends: false })
+  const strange = await started('{"theme":"x","pinned":"scout","hidden":[1,"writer"]}'); strange.setPrefs({ compact: true }); expect(strange.saved()).toEqual({ theme: 'system', compact: true, pinned: null, hidden: ['writer'], looks: {}, photos: {}, unread: [], notify: false, width: 280, spelling: true, ctrlSends: false })
   const none = await started(null, true); none.setPrefs({ theme: 'light' }); expect(none.style.colorScheme).toBe('light')
 })
 test('a chosen face is stored by agent, can be taken back, and strange ones are dropped', async () => {

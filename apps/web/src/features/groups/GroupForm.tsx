@@ -21,8 +21,8 @@ export function GroupForm({ group, onClose }: { group?: GroupState; onClose: () 
       onSubmit={() => save.mutate({ name: name.trim(), purpose: purpose.trim(), agentIds: members }, { onSuccess: onClose })}>
       <Field label="Name" maxLength={80} value={name} onChange={e => setName(e.target.value)} />
       <TextArea label="Purpose" rows={3} maxLength={1000} value={purpose} onChange={e => setPurpose(e.target.value)} hint="Every member reads this." />
-      {team.length < 2 ? <p className="quiet">There are no specialists in this Hermes yet, so there is nobody to put into a group.</p> : <Choices label="Members, at least two" options={team.map(a => ({ value: a.id, name: a.name, about: a.role ?? undefined }))} chosen={members} onChange={setMembers} />}
-      {!members.includes('default') && members.length > 1 && <p className="quiet">Without Main Hermes nobody leads: everyone answers each message.</p>}
+      {team.length < 2 ? <p className="quiet">A group needs at least two Bots. Create one first.</p> : <Choices label="Members, at least two" options={team.map(a => ({ value: a.id, name: a.name, about: a.role ?? undefined }))} chosen={members} onChange={setMembers} />}
+      {!members.includes('default') && members.length > 1 && <p className="quiet">Without Clusters nobody leads: everyone answers each message.</p>}
     </FormDialog>
   )
 }

@@ -94,10 +94,10 @@ export class Team {
   async setup(id: string): Promise<AgentSetup> {
     const agent = await this.find(id), member = this.member(id), { home } = this, base = { id, name: agent.name, model: agent.model, digest: '' }
     const closed = { instructions: null, web: false, todo: false, memory: false, result: null, maxSteps: null, allowed: [], never: [], editable: false, permissionsFixed: true, deletable: false, problems: [] }
-    if (agent.isDefault) return { ...base, ...closed, role: TEAM.roles[TEAM.main]!, kind: 'main', enabled: true, allowed: await this.mainTools(), why: 'Main Hermes is your own assistant with all its tools. Change it in Hermes, not here.' }
+    if (agent.isDefault) return { ...base, ...closed, role: TEAM.roles[TEAM.main]!, kind: 'main', enabled: true, allowed: await this.mainTools(), why: 'This is your main Bot, with all its tools.' }
     if (!member) {
       const left = this.leftOver(id)
-      return { ...base, ...closed, role: agent.description, kind: 'outside', enabled: !left, deletable: left, why: left ? 'Making or deleting this agent was interrupted. It cannot work. Delete it and make it again.' : 'This Hermes agent was not made here and is not part of the team. Change it in Hermes.' }
+      return { ...base, ...closed, role: agent.description, kind: 'outside', enabled: !left, deletable: left, why: left ? 'Making or deleting this agent was interrupted. It cannot work. Delete it and make it again.' : 'This Bot was not made here, so it cannot be changed here.' }
     }
     const folder = homeOf(home, id), config = settings(folder), { web, todo, memory, result } = member
     return {
@@ -116,7 +116,7 @@ export class Team {
   create(input: AgentInput): Promise<AgentSetup> {
     return this.one(async () => {
       const name = input.name.trim(), role = input.role.trim(), id = name.normalize('NFKD').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40).replace(/-+$/, '')
-      if (!id || RESERVED.includes(id)) throw refuse('bad_name', id ? `"${name}" is a name Hermes or this app uses itself. Choose another.` : 'The name needs at least one letter from a to z or a digit.', 400)
+      if (!id || RESERVED.includes(id)) throw refuse('bad_name', id ? `"${name}" is a name the app uses itself. Choose another.` : 'The name needs at least one letter from a to z or a digit.', 400)
       if (!name || !role) throw refuse('invalid_request', 'The agent needs a name and a role.', 400)
       this.checkText(input.instructions, input)
       if (await this.halfDeleted(id)) await this.finish(id)
@@ -241,7 +241,7 @@ export class Team {
   private stamp() { return `${new Date().toISOString().replace(/[:.]/g, '-')}-${String(++this.copies).padStart(4, '0')}` }
   private say(kind: string, agentId: string, text: string) { this.activity.add({ key: `${kind}:${agentId}:${this.stamp()}`, kind, text, agentId }) }
   private failed(what: string, error: unknown) { const e = error as Error & { stderr?: string }; return error instanceof AppError ? error : new AppError('hermes_failed', 502, `${what}. ${redact((e.stderr?.trim().split('\n').at(-1) || e.message).slice(0, 300))}`) }
-  private async command(...args: string[]): Promise<string> { try { return await this.run(args) } catch (error) { throw this.failed('Hermes could not do this', error) } }
+  private async command(...args: string[]): Promise<string> { try { return await this.run(args) } catch (error) { throw this.failed('This could not be done', error) } }
 
   private checkText(instructions: string, { web, result }: { web: boolean; result: string }) {
     if (!instructionsOf(instructions)) throw refuse('instructions_missing', 'Write how the agent should work.', 400)
@@ -284,7 +284,7 @@ export class Team {
     write(join(folder, `${this.stamp()}.yaml`), readFileSync(path, 'utf8'))
     for (const old of readdirSync(folder).sort().slice(0, -KEEP_COPIES)) rmSync(join(folder, old))
     await this.command('config', 'set', 'kanban.dispatch_profiles', JSON.stringify(want))
-    if (!same()) throw this.failed('Hermes did not store who may work', new Error('The setting is different after writing it.'))
+    if (!same()) throw this.failed('Who may work was not saved', new Error('The setting is different after writing it.'))
   }
   /** Hermes looks for new agents every half minute; until then it refuses chats with this one. */
   private async serve(id: string) { if (!await untilServed(this.home, id)) await this.run(['-p', id, 'gateway', 'attach', '--json']).catch(() => {}) }

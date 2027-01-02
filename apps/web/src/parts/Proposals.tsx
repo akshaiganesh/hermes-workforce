@@ -32,16 +32,20 @@ function Proposal({ proposal: p, linked }: { proposal: MemoryProposal; linked?: 
 }
 const failures = (data: { failed: { message: string }[] } | undefined) => data?.failed.length ? [...new Set(data.failed.map(f => f.message))].join(' ') : null
 
-/** Inside a chat, for the one agent the user is teaching. */
-export function SaveCard({ proposal }: { proposal: MemoryProposal }) {
-  const decide = useDecide(), problem = decide.error ? errorText(decide.error) : failures(decide.data)
+const WANTS = { add: 'wants to remember this', change: 'wants to update what it remembers', remove: 'wants to forget something' }
+
+/** Inside a chat, for the one agent the user is teaching. Small, because the chat matters more: the exact words are one click away. */
+export function SaveCard({ proposals }: { proposals: MemoryProposal[] }) {
+  const name = useAgentName(), decide = useDecide(), problem = decide.error ? errorText(decide.error) : failures(decide.data), [first] = proposals, many = proposals.length > 1
+  if (!first) return null
+  const title = `${name(first.agentId)} ${many ? `wants to remember ${proposals.length} things` : WANTS[first.change]}`, settle = (accept: boolean) => decide.mutate({ proposals, accept })
   return (
-    <Card label="Save to memory?">
-      <p className={css.label}>Needs your OK</p>
-      <h2>Save to memory?</h2>
-      <Proposal proposal={proposal} />
+    <Card label={title}>
+      <h2>{title}</h2>
+      {!many && first.change === 'add' && <p className={css.gist}>{first.text}</p>}
+      <details><summary>{many || first.change !== 'add' ? 'See what changes' : 'Details'}</summary>{proposals.map(p => <Proposal key={`${p.id} ${p.digest}`} proposal={p} />)}</details>
       {problem && <Notice kind="error">{problem}</Notice>}
-      <Row><Button kind="primary" disabled={decide.isPending} onClick={() => decide.mutate({ proposals: [proposal], accept: true })}>Save</Button><Button disabled={decide.isPending} onClick={() => decide.mutate({ proposals: [proposal], accept: false })}>Do not save</Button></Row>
+      <Row><Button kind="primary" disabled={decide.isPending} onClick={() => settle(true)}>{many ? 'Save all' : first.change === 'remove' ? 'Forget it' : 'Save'}</Button><Button disabled={decide.isPending} onClick={() => settle(false)}>{first.change === 'remove' && !many ? 'Keep it' : 'Don’t save'}</Button></Row>
     </Card>
   )
 }

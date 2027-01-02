@@ -1,7 +1,7 @@
 /** Every call to the backend. */
 import type {
-  Activity, ActivityType, Agent, AgentChange, AgentInput, AgentOptions, AgentSetup, Attachment, AuditItem, BrowserInput, BrowserState, Conversation, ConversationState, Decision, ErrorBody, Goal, GoalDetail, Group, GroupMessage, GroupState,
-  Memory, MemoryPlace, MemoryProposal, MessagePage, Routine, RoutineChange, RoutineInput, RoutineRun, SecurityState, Task, TaskDetail,
+  Activity, ActivityType, Agent, AgentChange, AgentInput, AgentOptions, AgentSetup, App, Attachment, AuditItem, BrowserInput, BrowserState, Connecting, Conversation, ConversationState, Decision, ErrorBody, Goal, GoalDetail, Group, GroupMessage, GroupState,
+  HermesSettings, Memory, MemoryPlace, MemoryProposal, MessagePage, Models, ModelSwitch, Routine, RoutineChange, RoutineInput, RoutineRun, SecurityState, Skill, Task, TaskDetail, ToolServer,
 } from '@workforce/protocol'
 
 export class ApiError extends Error {
@@ -22,7 +22,7 @@ function query(values: Record<string, string | number | boolean | null | undefin
   return all.length ? `?${all.join('&')}` : ''
 }
 
-const unreachable = () => new ApiError('unreachable', 0, 'The backend is not reachable. Check that it is running.')
+const unreachable = () => new ApiError('unreachable', 0, 'Clusters is not running on your computer right now.')
 
 /** Changes get longer than reads: Hermes may take up to 45 seconds, and giving up early leaves the outcome unknown. */
 export function createApi({ base = '', readTimeoutMs = 15_000, changeTimeoutMs = 60_000, agentTimeoutMs = 240_000 /* several Hermes commands in a row */ } = {}) {
@@ -37,7 +37,7 @@ export function createApi({ base = '', readTimeoutMs = 15_000, changeTimeoutMs =
       data = await response.json()
     } catch (error) {
       if (error instanceof ApiError) throw error
-      throw signal.aborted ? new ApiError('timeout', 0, 'The backend took too long to answer. Try again.') : unreachable()
+      throw signal.aborted ? new ApiError('timeout', 0, 'This took too long. Try again.') : unreachable()
     }
     if (response.ok) return data as T
     const { error } = data as Partial<ErrorBody>
@@ -75,12 +75,32 @@ export function createApi({ base = '', readTimeoutMs = 15_000, changeTimeoutMs =
     speak: (text: string) => call<{ sound: string }>('POST', '/api/voice/speak', { text }),
 
     chats: (agentId: string, o: Page & { search?: string; archived?: boolean } = {}) => call<{ conversations: Conversation[]; older: string | null }>('GET', `${chats(agentId)}${query({ ...o })}`),
-    createChat: (agentId: string, body: Once & { title?: string; workforce?: boolean }) => call<ConversationState>('POST', chats(agentId), body),
+    createChat: (agentId: string, body: Once & { title?: string; workforce?: boolean; model?: { id: string; provider: string } }) => call<ConversationState>('POST', chats(agentId), body),
     updateChat: (agentId: string, id: string, body: Once & { title?: string; archived?: boolean }) => call<Ok>('PATCH', `${chats(agentId)}/${at(id)}`, body),
     messages: (agentId: string, id: string, o: Page = {}) => call<MessagePage>('GET', `${chats(agentId)}/${at(id)}/messages${query({ ...o })}`),
     send: (agentId: string, id: string, body: Once & { text: string; attachmentIds: string[] }) => call<Ok>('POST', `${chats(agentId)}/${at(id)}/messages`, body),
     interrupt: (agentId: string, id: string) => call<{ interrupted: boolean }>('POST', `${chats(agentId)}/${at(id)}/interrupt`),
     attach: (agentId: string, id: string, file: File) => call<Attachment>('POST', `${chats(agentId)}/${at(id)}/attachments${query({ name: file.name })}`, file),
+
+    useModel: (agentId: string, id: string, model: { id: string; provider: string }, confirm = false) => call<ModelSwitch>('PUT', `${chats(agentId)}/${at(id)}/model`, { ...model, confirm }),
+    /** Answers what an agent asked to connect. Without a name: everything that is still open. */
+    answerConnect: (agentId: string, id: string, body: { request: string; name?: string; accept: boolean; needs?: Record<string, string> }) => call<Ok>('POST', `${chats(agentId)}/${at(id)}/connect`, body),
+    copyChat: (agentId: string, id: string, body: Once) => call<ConversationState>('POST', `${chats(agentId)}/${at(id)}/copy`, body),
+
+    settings: () => call<HermesSettings>('GET', '/api/settings'),
+    changeSettings: (body: { asks: 'smart' | 'always' }) => call<HermesSettings>('PATCH', '/api/settings', body),
+    models: (agentId: string, again = false) => call<Models>('GET', `/api/models${query({ agentId, again })}`, undefined, 60_000),
+    skills: async (agentId: string) => (await call<{ skills: Skill[] }>('GET', `${agent(agentId)}/skills`)).skills,
+    switchSkill: (agentId: string, name: string, on: boolean) => call<Ok>('PATCH', `${agent(agentId)}/skills/${at(name)}`, { on }),
+
+    apps: async () => (await call<{ apps: App[] }>('GET', '/api/apps', undefined, 60_000)).apps,
+    connectApp: (id: string) => call<Connecting>('POST', `/api/apps/${at(id)}/connect`),
+    connecting: (id: string) => call<Connecting>('GET', `/api/apps/connecting/${at(id)}`),
+    disconnectApp: (account: string) => call<Ok>('DELETE', `/api/apps/accounts/${at(account)}`),
+    toolServers: async () => (await call<{ servers: ToolServer[] }>('GET', '/api/tool-servers')).servers,
+    addToolServer: (body: { name: string; address: string }) => call<Ok>('POST', '/api/tool-servers', body),
+    switchToolServer: (name: string, on: boolean) => call<Ok>('PATCH', `/api/tool-servers/${at(name)}`, { on }),
+    removeToolServer: (name: string) => call<Ok>('DELETE', `/api/tool-servers/${at(name)}`),
 
     decisions: async () => (await call<{ decisions: Decision[] }>('GET', '/api/decisions')).decisions,
     decisionHistory: (o: Page = {}) => call<{ decisions: Decision[]; before: number | null }>('GET', `/api/decisions/history${query({ ...o })}`),
@@ -140,6 +160,9 @@ const browser = (id: string) => `/api/browsers/${at(id)}`
 /** A new address each time, so that the browser asks again. */
 export const screenAt = (id: string, moment: number) => `${browser(id)}/screen?at=${moment}`
 export const pictureAt = (id: string, name: string) => `${browser(id)}/pictures/${at(name)}`
+export const logoAt = (app: string) => `/api/apps/${at(app)}/logo`
+/** A file on the user's computer that an agent named. */
+export const fileAt = (path: string, save = false) => `/api/files${query({ path, save })}`
 const routine = (id: string) => `/api/routines/${at(id)}`
 const memory = (m: Memory) => `/api/memories/${at(m.owner)}/${at(m.id)}`
 

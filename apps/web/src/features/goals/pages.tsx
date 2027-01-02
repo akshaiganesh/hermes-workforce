@@ -25,9 +25,9 @@ export function GoalsPage() {
       <Tabs label="Kind of work" tabs={[{ to: '/tasks', name: 'Board', current: false }, { to: '/goals', name: 'Goals', current: true }]} />
       <WorkforceNotice />
       <form onSubmit={e => { e.preventDefault(); if (text.trim() && !create.isPending) create.mutate(text.trim(), { onSuccess: goal => void go(goalAt(goal.id)) }) }}>
-        <TextArea label="New goal for Main Hermes" value={text} onChange={e => setText(e.target.value)} placeholder="Find 5 dental clinics in Kochi with weak websites, and draft a message to each" hint="It splits the goal into tasks. You approve the exact texts before anything starts. Nothing is ever sent to anyone." />
+        <TextArea label="New goal for Clusters" value={text} onChange={e => setText(e.target.value)} placeholder="Find 5 dental clinics in Kochi with weak websites, and draft a message to each" hint="It splits the goal into tasks. You approve the exact texts before anything starts. Nothing is ever sent to anyone." />
         {create.error && <Notice kind="error">{errorText(create.error)}</Notice>}
-        <Button kind="primary" type="submit" disabled={!text.trim() || create.isPending}>{create.isPending ? 'Giving it to Main Hermes…' : 'Plan this goal'}</Button>
+        <Button kind="primary" type="submit" disabled={!text.trim() || create.isPending}>{create.isPending ? 'Giving it to Clusters…' : 'Plan this goal'}</Button>
       </form>
       <Section title="All goals">
         <Pages list={goals} items={p => p.goals} more="Show older" empty={<Empty title="No goals yet">Write the first one above.</Empty>}>
@@ -60,7 +60,7 @@ export function GoalPage() {
       {g.plan && <PlanCard goal={g} plan={g.plan} />}
       <Section title={g.total ? `${g.done} of ${g.total} tasks done` : 'Tasks'}>
         {g.latest && <p className="quiet">{g.latest}</p>}
-        {g.tasks.length === 0 ? <Empty title="No tasks yet">Main Hermes writes them in the <Link to={chat}>chat</Link>. They appear here by themselves.</Empty> : (
+        {g.tasks.length === 0 ? <Empty title="No tasks yet">Clusters writes them in the <Link to={chat}>chat</Link>. They appear here by themselves.</Empty> : (
           <ol className="plain" aria-label="Tasks in order">
             {g.tasks.map(t => (
               <li key={t.id}>
@@ -72,8 +72,8 @@ export function GoalPage() {
             ))}
           </ol>
         )}
-        {g.total > 0 && g.done === g.total && <p>All tasks are done. Main Hermes reports in the <Link to={chat}>chat</Link>.</p>}
-        {g.needsYou > 0 && <p>Tasks that need its result wait. Open the task to try again, or ask Main Hermes in the <Link to={chat}>chat</Link> for another way.</p>}
+        {g.total > 0 && g.done === g.total && <p>All tasks are done. Clusters reports in the <Link to={chat}>chat</Link>.</p>}
+        {g.needsYou > 0 && <p>Tasks that need its result wait. Open the task to try again, or ask Clusters in the <Link to={chat}>chat</Link> for another way.</p>}
       </Section>
     </Page>
   )

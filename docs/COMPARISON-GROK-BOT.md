@@ -1,4 +1,6 @@
-# Cluster and Grok Bot
+# Clusters and Grok Bot
+
+**Older than the present app.** This compares the first version, before models, apps, voice chat, files and several agents at once. What is the same today and what is not: [The look of the web app](UI-REFERENCE.md#what-is-different-and-why).
 
 State: 1 January 2027. Grok Bot facts come from its own pages unless marked *(third party)*. Nobody tested Grok Bot for this page. Cluster has been tested with a scripted model, **not yet with a real one**.
 

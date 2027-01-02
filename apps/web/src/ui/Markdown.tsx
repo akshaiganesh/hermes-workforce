@@ -7,9 +7,10 @@ import css from './ui.module.css'
 /** Full web and mail addresses only. An address inside this app could trigger something here. */
 const safe = (url: string | undefined) => url && /^(https?:\/\/|mailto:)/i.test(url) ? url : undefined
 
+/** An address that stands for itself is shortened to where it leads. The whole of it is in its title. */
 function Outside({ to, children }: { to: string | undefined; children: ReactNode }) {
   const href = safe(to)
-  return href ? <a href={href} title={href} target="_blank" rel="noopener noreferrer">{children}</a> : <>{children}</>
+  return href ? <a href={href} title={href} target="_blank" rel="noopener noreferrer">{children === to && URL.canParse(href) && /^http/i.test(href) ? new URL(href).hostname.replace(/^www\./, '') : children}</a> : <>{children}</>
 }
 
 const components: Components = {

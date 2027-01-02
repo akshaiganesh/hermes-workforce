@@ -88,7 +88,7 @@ function Topic({ topicId, children, ...frame }: FrameProps & { topicId: string }
   const messages = list.data?.pages.flatMap(p => p.messages).toSorted((a, b) => a.seq - b.seq) ?? [], title = g.topics.find(t => t.id === topicId)?.title
   const dock = (
     <>
-      {!working && <div className={css.chips}>{leads && <Button disabled={act.isPending} onClick={() => act.mutate('conclude')}>Ask Main Hermes to conclude</Button>}{leads && <Button onClick={() => plan(true)}>Make a plan from this</Button>}<Button onClick={onNew}>New topic</Button></div>}
+      {!working && <div className={css.chips}>{leads && <Button disabled={act.isPending} onClick={() => act.mutate('conclude')}>Ask Clusters to conclude</Button>}{leads && <Button onClick={() => plan(true)}>Make a plan from this</Button>}<Button onClick={onNew}>New topic</Button></div>}
       <Composer ready label="Write to this topic" stop={working ? stop : undefined} onSend={({ text }, requestId) => api.sendToGroup(id, { requestId, text, topicId })} />
     </>
   )
@@ -105,7 +105,7 @@ function Topic({ topicId, children, ...frame }: FrameProps & { topicId: string }
       {working && <Thinking id={g.activeAgentIds[0] ?? 'default'} mood={g.activeAgentIds.length ? 'writing' : 'thinking'}>{g.activeAgentIds.length ? `${g.activeAgentIds.map(name).join(', ')} is speaking` : 'Choosing who speaks'}</Thinking>}
       {g.decisions.map(d => <DecisionCard key={d.id} decision={d} here />)}
       {g.stuck.length > 0 && <><Notice kind="warning">{g.stuck.map(name).join(', ')} was cut off by a restart. Drop the lost reply, then ask again.</Notice><Button disabled={act.isPending} onClick={() => act.mutate('drop')}>Drop lost reply</Button></>}
-      {paused && <Row><span>Hermes paused the discussion at its limit.</span><Button disabled={act.isPending || paused.continuesLeft === 0} onClick={() => act.mutate('continue')}>Continue</Button><span className="quiet">{paused.continuesLeft === 0 ? 'It cannot be continued again. Ask a new question.' : `${paused.continuesLeft} more possible`}</span></Row>}
+      {paused && <Row><span>The discussion paused at its limit.</span><Button disabled={act.isPending || paused.continuesLeft === 0} onClick={() => act.mutate('continue')}>Continue</Button><span className="quiet">{paused.continuesLeft === 0 ? 'It cannot be continued again. Ask a new question.' : `${paused.continuesLeft} more possible`}</span></Row>}
       {g.lastError && !working && <Notice kind="error">{g.lastError}</Notice>}
       {act.error && <Notice kind="error">{errorText(act.error)}</Notice>}
       <div ref={end} />
@@ -132,9 +132,9 @@ function Said({ message: m, before, after }: { message: GroupMessage; before: Gr
 function FromDiscussion({ groupId, suggested, onClose }: { groupId: string; suggested: string; onClose: () => void }) {
   const [text, setText] = useState(suggested), go = useNavigate(), create = useAction((goal: string, requestId) => api.createGoal({ requestId, text: goal, groupId }), keys.goals, keys.tasks)
   return (
-    <FormDialog title="Make a plan from this discussion" action="Send to Main Hermes" busy={create.isPending} disabled={!text.trim()} error={create.error} onClose={onClose} onSubmit={() => create.mutate(text.trim(), { onSuccess: goal => void go(chatAt(goal.agentId, goal.id)) })}>
+    <FormDialog title="Make a plan from this discussion" action="Send to Clusters" busy={create.isPending} disabled={!text.trim()} error={create.error} onClose={onClose} onSubmit={() => create.mutate(text.trim(), { onSuccess: goal => void go(chatAt(goal.agentId, goal.id)) })}>
       <Notice kind="warning">Agents wrote this text. Read it and change it until it says what you want.</Notice>
-      <TextArea label="Goal" rows={10} value={text} onChange={e => setText(e.target.value)} hint="Main Hermes turns it into tasks. Nothing starts before you approve them." />
+      <TextArea label="Goal" rows={10} value={text} onChange={e => setText(e.target.value)} hint="Clusters turns it into tasks. Nothing starts before you approve them." />
     </FormDialog>
   )
 }

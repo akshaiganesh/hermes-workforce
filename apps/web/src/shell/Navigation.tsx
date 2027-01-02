@@ -1,12 +1,11 @@
 import { use, useEffect, useRef, type KeyboardEvent, type PointerEvent } from 'react'
 import { useLocation } from 'react-router'
-import { later } from '../parts/later.tsx'
 import { setPrefs, usePrefs, widthIn, WIDTHS } from '../parts/prefs.ts'
 import { Roster } from '../parts/Roster.tsx'
 import { Icon } from '../ui/Icon.tsx'
 import { MenuButton } from '../ui/Menu.tsx'
 import { PHONE, useMedia } from '../ui/useMedia.ts'
-import { ConnectionLabel, useConnectionWord } from './Connection.tsx'
+import { ConnectionLabel } from './Connection.tsx'
 import { OverContext } from './over.ts'
 import css from './Shell.module.css'
 
@@ -22,7 +21,7 @@ export function Sidebar() {
       <nav className={css.people} aria-label="Bots"><Roster compact={compact} /></nav>
       <div className={css.foot}>
         <Account />
-        <button type="button" className={css.connect} aria-label="Connect apps" onClick={later('Connecting apps')}><span>Connect apps</span><Icon name="apps" size={20} /></button>
+        <button type="button" className={css.connect} aria-label="Connect apps" onClick={() => show('apps')}><span>Connect apps</span><Icon name="apps" size={20} /></button>
       </div>
       <ConnectionLabel />
       <Grip width={width} compact={compact} />
@@ -30,22 +29,16 @@ export function Sidebar() {
   )
 }
 
-/** The app has no accounts and no sign-in: whoever uses this computer is the user. */
+/** What belongs to the user and to no Bot. There are no accounts and no sign-in: whoever uses this computer is the user. */
 function Account() {
-  const show = use(OverContext), word = useConnectionWord()
+  const show = use(OverContext)
   return (
-    <MenuButton label="Account" up shift={-3} gap={4} width={228} className={css.account} items={[
-      { name: 'Hermes', icon: 'gauge', end: word, onChoose: () => show('settings') },
-      { name: 'Upgrade to Super', icon: 'upgrade', onChoose: later('Upgrading') },
-      { name: 'Settings', icon: 'gear', apart: true, onChoose: () => show('settings') },
-      { name: 'More', icon: 'more', more: [
-        { name: 'Changelog', icon: 'notes', onChoose: later('The changelog') },
-        { name: 'Help center', icon: 'help', apart: true, onChoose: later('The help center') },
-        { name: 'Keyboard shortcuts', icon: 'keys', onChoose: () => show('keys') },
-        { name: 'Send feedback', icon: 'chat', onChoose: later('Sending feedback') },
-        { name: 'About', icon: 'info', onChoose: () => show('about') },
-      ] },
-      { name: 'Add account', icon: 'personPlus', apart: true, onChoose: later('Adding an account') },
+    <MenuButton label="Menu" up shift={-3} gap={4} width={228} className={css.account} items={[
+      { name: 'Settings', icon: 'gear', onChoose: () => show('settings') },
+      { name: 'Connect apps', icon: 'apps', onChoose: () => show('apps') },
+      { name: 'Routines', icon: 'calendar', onChoose: () => show('routines') },
+      { name: 'Keyboard shortcuts', icon: 'keys', apart: true, onChoose: () => show('keys') },
+      { name: 'About', icon: 'info', onChoose: () => show('about') },
     ]}><span className={css.initials} aria-hidden="true">Y</span><span className={css.word}>You</span></MenuButton>
   )
 }

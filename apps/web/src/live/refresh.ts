@@ -16,6 +16,7 @@ function changedBy(event: ServerEvent): QueryKey[] {
     case 'memory.changed': return [keys.memory]
     case 'browsers.changed': return [keys.browsers]
     case 'routines.changed': return [keys.routines]
+    case 'apps.changed': return [keys.apps]
     case 'activity': return event.item.kind?.startsWith('agent.') ? [keys.activity, keys.setup, keys.memory] : [keys.activity]
     case 'security': return [keys.audit, keys.setup]
     default: return []

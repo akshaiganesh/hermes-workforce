@@ -120,6 +120,8 @@ export function applyEvent(state: ConversationState, event: ConversationEvent): 
     case 'tool.started': return state.live ? { ...state, live: { ...state.live, tools: [...state.live.tools, event.tool] } } : state
     case 'queue': return { ...state, queued: event.queued, lost: event.lost }
     case 'turn.finished': return { ...state, running: false, live: null, decisions: [] }
+    case 'model': return { ...state, model: event.model }
+    case 'connect': return { ...state, connect: event.connect }
     default: return state
   }
 }

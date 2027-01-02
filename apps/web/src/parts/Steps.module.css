@@ -1,0 +1,16 @@
+.steps { max-width: min(560px, 100%); font-size: var(--small); line-height: 18px; color: var(--text-faint); }
+.line { display: inline-flex; align-items: center; gap: 4px; max-width: 100%; padding: 3px 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; transition: color var(--normal) var(--ease); }
+.line:hover { color: var(--text); }
+.line span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.line svg { flex: none; transition: transform var(--normal) var(--ease); }
+.line[aria-expanded='true'] svg { transform: rotate(90deg); }
+.open { margin: 4px 0 6px; animation: open var(--slow) var(--spring); }
+.open ol { list-style: none; margin: 0; padding: 0 0 0 1px; }
+.open li { position: relative; display: flex; gap: 10px; padding: 4px 0; color: var(--text-quiet); }
+.open li + li::before { content: ''; position: absolute; left: 6.5px; top: -5px; height: 8px; border-left: 1px solid var(--line-strong); }
+.open li > svg { flex: none; margin-top: 2px; color: var(--icon); }
+.open li > div { min-width: 0; overflow-wrap: anywhere; }
+.open pre { max-width: 100%; max-height: 180px; margin: 6px 0; padding: 8px 10px; border-radius: var(--radius); background: var(--surface); font: 11px/16px var(--mono); white-space: pre-wrap; overflow: auto; overflow-wrap: anywhere; }
+.more { margin-top: 4px; padding: 0; border: 0; background: none; color: var(--text-faint); font-size: var(--tiny); line-height: 16px; cursor: pointer; }
+.more:hover { color: var(--text); text-decoration: underline; }
+@keyframes open { from { opacity: 0; transform: translateY(-3px); } }

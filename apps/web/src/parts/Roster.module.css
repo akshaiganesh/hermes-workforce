@@ -6,6 +6,9 @@
 .roster a:focus-visible { outline-offset: -2px; }
 .face { position: relative; display: grid; place-items: center; flex: none; }
 .attention { position: absolute; top: 0; right: 0; width: 8px; height: 8px; border-radius: 50%; background: var(--warning-bright); box-shadow: 0 0 0 2.5px var(--behind); }
+.attention[data-unread] { background: var(--accent); }
+.line[data-unread] .name { font-weight: 600; }
+.line[data-unread] .words { color: var(--text); }
 .star { position: absolute; right: 0; bottom: 0; display: grid; width: 16px; height: 16px; border-radius: 50%; background: var(--warning-bright); box-shadow: 0 0 0 2.5px var(--behind); }
 .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .name::first-letter { text-transform: uppercase; }
@@ -21,7 +24,8 @@
 .line { display: grid; grid-template-columns: 36px minmax(0, 1fr); grid-template-rows: 20px 18px; align-content: center; gap: 1px 10px; height: 54px; padding: 0 8px; border-radius: 12px; }
 .line .face { grid-row: 1 / 3; align-self: center; }
 .line .name { font-size: 14px; line-height: 20px; font-weight: 500; }
-.line .words { font-size: var(--small); line-height: 18px; color: var(--text-quiet); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.line .words::first-letter { text-transform: uppercase; }
+.line .words { display: block; font-size: var(--small); line-height: 18px; color: var(--text-quiet); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 .ghosts { display: grid; gap: 12px; padding: 8px; }
 .ghosts i { width: 36px; height: 36px; border-radius: 50%; background: var(--selected); animation: breathe 1.4s var(--ease) infinite alternate; }

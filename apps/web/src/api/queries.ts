@@ -9,6 +9,7 @@ import { api, ApiError } from './client.ts'
 export const keys = {
   me: ['me'] as const, agents: ['agents'] as const, setup: ['setup'] as const, decisions: ['decisions'] as const, groups: ['groups'] as const, tasks: ['tasks'] as const,
   goals: ['goals'] as const, memory: ['memory'] as const, security: ['security'] as const, browsers: ['browsers'] as const, routines: ['routines'] as const, audit: ['audit'] as const, activity: ['activity'] as const,
+  models: ['models'] as const, apps: ['apps'] as const, skills: ['skills'] as const, settings: ['settings'] as const,
   chats: (agentId: string) => ['chats', agentId] as const, messages: (agentId: string, id: string) => ['messages', agentId, id] as const,
 }
 
@@ -39,7 +40,9 @@ export const useMe = () => useQuery({ queryKey: keys.me, queryFn: api.me, retry:
 
 // ---- Lists and items ---------------------------------------------------------------------------------------------------
 
-export const useAgents = () => useQuery({ queryKey: keys.agents, queryFn: api.agents })
+/** Hermes writes names in small letters. People do not. */
+const titled = (agents: Agent[]) => agents.map(a => ({ ...a, name: a.name.replace(/^./u, c => c.toUpperCase()) }))
+export const useAgents = () => useQuery({ queryKey: keys.agents, queryFn: api.agents, select: titled })
 export const useBrowsers = () => useQuery({ queryKey: keys.browsers, queryFn: api.browsers })
 export const useRoutines = () => useQuery({ queryKey: keys.routines, queryFn: api.routines })
 export const useRoutineRuns = (id: string, going = false) => useQuery({ enabled: !going, queryKey: [...keys.routines, id], queryFn: () => api.routineRuns(id) })
@@ -103,6 +106,13 @@ export const useProposals = () => useQuery({ queryKey: [...keys.memory, 'proposa
 export const useSecurity = () => useQuery({ queryKey: keys.security, queryFn: api.security })
 export const useAudit = (filter: { decision?: string; taskId?: string }) => useInfiniteQuery({ queryKey: [...keys.audit, filter], initialPageParam: firstNumber, queryFn: ({ pageParam }) => api.audit({ ...filter, before: pageParam }), getNextPageParam: page => page.before })
 export const useActivity = (filter: { agentId?: string; type?: ActivityType }, limit = 50) => useInfiniteQuery({ queryKey: [...keys.activity, filter, limit], initialPageParam: firstNumber, queryFn: ({ pageParam }) => api.activity({ ...filter, limit, before: pageParam }), getNextPageParam: page => page.before })
+
+/** They change only when the user signs in somewhere, so they are kept while the app is open. */
+export const useModels = (agentId: string, enabled = true) => useQuery({ queryKey: [...keys.models, agentId], queryFn: () => api.models(agentId), enabled, staleTime: 5 * 60_000 })
+export const useSettings = () => useQuery({ queryKey: keys.settings, queryFn: api.settings })
+export const useApps = (enabled = true) => useQuery({ queryKey: [...keys.apps, 'list'], queryFn: api.apps, enabled, staleTime: 60_000 })
+export const useToolServers = () => useQuery({ queryKey: [...keys.apps, 'servers'], queryFn: api.toolServers })
+export const useSkills = (agentId: string) => useQuery({ queryKey: [...keys.skills, agentId], queryFn: () => api.skills(agentId) })
 
 // ---- What waits for the user -------------------------------------------------------------------------------------------
 

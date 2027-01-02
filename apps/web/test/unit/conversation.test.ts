@@ -10,7 +10,7 @@ class FakeFeed implements Feed {
   watch = (agentId: string, id: string) => { this.watching.push(`${agentId}/${id}`); return () => { this.watching.pop() } }
   says(event: ServerEvent) { this.listener?.(event) }
 }
-const state = (over: Partial<ConversationState> = {}): ConversationState => ({ id: 'c1', agentId: 'scout', running: false, live: null, decisions: [], queued: [], lost: [], workforce: false, readOnly: null, ...over })
+const state = (over: Partial<ConversationState> = {}): ConversationState => ({ id: 'c1', agentId: 'scout', running: false, live: null, decisions: [], queued: [], lost: [], workforce: false, readOnly: null, model: null, connect: null, ...over })
 const running = (text: string) => state({ running: true, live: { startedAt: 1, text, tools: [] } })
 const decision = (id: string, conversationId = 'c1') => ({ id, conversationId } as Decision)
 

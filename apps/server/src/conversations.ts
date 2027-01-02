@@ -4,7 +4,7 @@ import { randomUUID } from 'node:crypto'
 import { EventEmitter } from 'node:events'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import type { Conversation, ConversationEvent, ConversationState, LiveTurn, MessagePage } from '@workforce/protocol'
+import type { ChatModel, ConnectRequest, Conversation, ConversationEvent, ConversationState, LiveTurn, MessagePage, ModelSwitch } from '@workforce/protocol'
 import type { ActivityLog } from './activity.ts'
 import type { Agents } from './agents.ts'
 import type { Decisions } from './decisions.ts'
@@ -12,12 +12,12 @@ import { AppError } from './errors.ts'
 import type { HermesConnection, HermesEvent } from './hermes/connection.ts'
 import { homeOf, TEAM } from './security/files.ts'
 import type { Security } from './security/monitor.ts'
-import { NO_REPLY, ms, TextPosition, toDecision, toEvent, toMessage } from './translate.ts'
+import { NO_REPLY, ms, Opening, TextPosition, toConnect, toDecision, toEvent, toMessage, toModel } from './translate.ts'
 
 interface Followed {
   agentId: string; id: string
   epoch: string; seq: number; generation: number; revision: number; subscription: string
-  running: boolean; live: LiveTurn | null; text: TextPosition; queued: { requestId: string; text: string }[]
+  running: boolean; live: LiveTurn | null; text: TextPosition; opens: Opening; /** It did something since it last wrote: what follows is a new paragraph. */ paused: boolean; model: ChatModel | null; connect: ConnectRequest | null; queued: { requestId: string; text: string }[]
   lost: { requestId: string; text: string; admission: string; generation: number }[]
   decisions: Map<string, string> // Hermes prompt id → our decision id
   usedAt: number
@@ -52,7 +52,7 @@ const needsReopening = (error: unknown) => {
   return ['resume_required', 'stale_generation', 'stale_revision', 'revision_conflict'].includes(data?.reason ?? '') || (data?.reason === 'permission_denied' && data.field === 'subscription')
 }
 /** Hermes holds a chat whose answer a crash cut off. It can be released, but then its next answer never comes (seen with Hermes 1.1.2), so this app does not offer that. */
-const CUT_OFF = 'Hermes stopped in the middle of an answer here, so this chat cannot go on. Nothing was repeated. Start a new chat to continue.'
+const CUT_OFF = 'An answer was cut off here, so this chat cannot go on. Nothing was repeated. Start a new chat to continue.'
 /** One agent writing to others, as a line for the timeline. */
 const toAgents = (args: unknown) => { const { target = '', message = '' } = (args ?? {}) as Record<string, unknown>; return `Wrote to ${String(target)}: ${String(message).slice(0, 300)}` }
 const notFound = () => new AppError('conversation_not_found', 404, 'That conversation does not exist.')
@@ -65,6 +65,8 @@ export class Conversations extends EventEmitter<Events> {
   private elsewhere = new Map<string, string>()
   /** Agent → its Bot Chat. These are always followed, so that the timeline shows what agents say to each other. */
   private readonly botChats = new Map<string, string>()
+  /** Chat and model → Hermes's token for the question it asked before it switches. */
+  private readonly asking = new Map<string, string>()
   private timers: NodeJS.Timeout[] = []
 
   constructor(private readonly hermes: HermesConnection, private readonly agents: Agents, private readonly decisions: Decisions, private readonly activity: ActivityLog, private readonly security: Security) {
@@ -106,20 +108,20 @@ export class Conversations extends EventEmitter<Events> {
   }
   private toConversation(agentId: string, r: any): Conversation {
     return {
-      id: r.session_id, agentId, title: r.title || '', preview: r.last_reply || r.preview || '', running: !!r.running, messageCount: r.message_count ?? 0,
+      id: r.session_id, agentId, title: r.title === BOT_CHAT ? '' : r.title || '', preview: r.last_reply || r.preview || '', running: !!r.running, messageCount: r.message_count ?? 0,
       updatedAt: ms(r.last_active_at ?? r.last_active ?? r.started_at), source: r.source ?? '', archived: false, workforce: this.security.isWorkforceChat(r.session_id),
     }
   }
 
   /** In a chat for the team (`workforce`) Main Hermes can also give work to specialists. Its own tools stay the same as in every
    *  chat; the guard checks the team's tasks. It is registered before anything is said, because Hermes cannot tell it from others. */
-  async create(agentId: string, requestId: string, { workforce = false, ...about }: { title?: string; goal?: string; groupId?: string; workforce?: boolean } = {}): Promise<ConversationState> {
+  async create(agentId: string, requestId: string, { workforce = false, model, ...about }: { title?: string; goal?: string; groupId?: string; workforce?: boolean; model?: ChatModel } = {}): Promise<ConversationState> {
     await this.agents.require(agentId)
     const { title } = about
-    if (workforce && agentId !== TEAM.main) throw new AppError('not_the_leader', 400, 'Only Main Hermes gives work to the team.')
+    if (workforce && agentId !== TEAM.main) throw new AppError('not_the_leader', 400, 'Only the main Bot gives work to the team.')
     if (workforce) await this.security.require()
     // Never pass the title here: Hermes would return an existing conversation that has it instead of a new one.
-    const { session_id: id } = await this.hermes.request<any>('session.create', { profile: agentId, source: 'gui', client: CLIENT, request_id: requestId, ...this.place(agentId), ...(workforce ? { toolsets: await this.teamTools() } : {}) }, 45_000)
+    const { session_id: id } = await this.hermes.request<any>('session.create', { profile: agentId, source: 'gui', client: CLIENT, request_id: requestId, ...this.place(agentId), ...(model ? { model: model.id, provider: model.provider } : {}), ...(workforce ? { toolsets: await this.teamTools() } : {}) }, 45_000)
     if (workforce) this.security.addChat(agentId, id, about)
     if (title) await this.rename(agentId, id, requestId, title)
     this.emit('changed', agentId)
@@ -159,7 +161,7 @@ export class Conversations extends EventEmitter<Events> {
 
   describe(c: Followed): ConversationState {
     const mine = new Set(c.decisions.values())
-    return { id: c.id, agentId: c.agentId, workforce: this.security.isWorkforceChat(c.id), readOnly: this.readOnly(c.id), running: c.running, live: c.live && { ...c.live, tools: [...c.live.tools] }, queued: c.queued, lost: c.lost.map(({ requestId, text }) => ({ requestId, text })), decisions: this.decisions.list().filter(d => mine.has(d.id)) }
+    return { id: c.id, agentId: c.agentId, workforce: this.security.isWorkforceChat(c.id), readOnly: this.readOnly(c.id), running: c.running, live: c.live && { ...c.live, tools: [...c.live.tools] }, queued: c.queued, lost: c.lost.map(({ requestId, text }) => ({ requestId, text })), decisions: this.decisions.list().filter(d => mine.has(d.id)), model: c.model, connect: c.connect }
   }
 
   private readOnly(id: string): string | null { return this.security.chat(id) && !this.security.isWorkforceChat(id) ? CLOSED : null }
@@ -204,10 +206,11 @@ export class Conversations extends EventEmitter<Events> {
     this.emit('changed', agentId)
   }
 
-  private mutate(agentId: string, id: string, requestId: string, operation: string, payload: object): Promise<void> {
+  /** `whole`: it concerns the history itself, so Hermes also wants to know which answer was the last one. */
+  private mutate(agentId: string, id: string, requestId: string, operation: string, payload: object, whole = false): Promise<any> {
     return this.act(agentId, id, async () => {
-      const { revision } = await this.hermes.request<any>('session.resume', { profile: agentId, session_id: id, omit_messages: true })
-      await this.hermes.request('session.mutate', { profile: agentId, session_id: id, request_id: requestId, expected_revision: revision, operation, payload })
+      const { revision, execution_generation } = await this.hermes.request<any>('session.resume', { profile: agentId, session_id: id, omit_messages: true })
+      return this.hermes.request<any>('session.mutate', { profile: agentId, session_id: id, request_id: requestId, expected_revision: revision, ...(whole ? { expected_generation: execution_generation } : {}), operation, payload }, 60_000)
     })
   }
 
@@ -227,6 +230,37 @@ export class Conversations extends EventEmitter<Events> {
     throw new AppError('title_taken', 409, 'That title is already used many times. Choose another.')
   }
 
+  /** Another model for this chat alone. Hermes may ask first, and then wants its own question's token back with the yes. */
+  async useModel(agentId: string, id: string, model: ChatModel, confirmed: boolean): Promise<ModelSwitch> {
+    const about = `${id} ${model.provider} ${model.id}`, token = confirmed ? this.asking.get(about) : undefined
+    this.asking.delete(about)
+    const answer = await this.mutate(agentId, id, randomUUID(), 'model', { model: model.id, provider: model.provider, ...(token ? { confirm: token } : {}) }, true)
+    if (answer.status === 'confirmation_required') {
+      if (this.asking.size > 100) this.asking.clear()
+      this.asking.set(about, answer.confirm)
+      return { model, confirm: String(answer.confirm_message || 'This model can cost more.'), later: false }
+    }
+    this.setModel(await this.follow(agentId, id), model, true) // while it answers, Hermes says so only before the next message
+    return { model, confirm: null, later: answer.status === 'deferred' }
+  }
+
+  /** Answers what an agent asked to connect or install. `needs`: the keys it asked for. They go to Hermes and are kept nowhere else. */
+  async connect(agentId: string, id: string, request: string, { name, accept, needs }: { name?: string; accept: boolean; needs?: Record<string, string> }): Promise<void> {
+    const c = await this.follow(agentId, id)
+    if (c.connect?.id !== request) throw new AppError('request_over', 409, 'This request is already over.')
+    const targets = c.connect.items.filter(i => i.state === 'waiting' && (name === undefined || i.name === name)).map(i => ({ name: i.name, status: accept ? 'approved' : 'skipped', ...(accept && needs ? { env: needs } : {}) }))
+    await this.act(agentId, id, () => this.hermes.request('connection.respond', { profile: agentId, owner: { type: 'session', session_id: id }, op_id: request, result: { targets, ...(name === undefined ? { settled_by: 'continue' } : {}) } }, 60_000))
+  }
+
+  /** A second chat with the same history, to go another way from here. */
+  async copy(agentId: string, id: string, requestId: string): Promise<ConversationState> {
+    await this.agents.require(agentId)
+    if (this.security.chat(id)) throw new AppError('team_chat', 409, 'A chat with the team cannot be copied.')
+    const made = await this.mutate(agentId, id, requestId, 'branch', {}, true)
+    this.emit('changed', agentId)
+    return this.state(agentId, made.branched_session_id)
+  }
+
   attach<T>(agentId: string, id: string, method: string, params: object): Promise<T> {
     return this.act(agentId, id, () => this.hermes.request<T>(method, { profile: agentId, session_id: id, ...params }, 60_000))
   }
@@ -238,7 +272,7 @@ export class Conversations extends EventEmitter<Events> {
     if (c && c.agentId !== agentId) throw notFound()
     if (!c) {
       await this.agents.require(agentId)
-      c = this.followed.get(id) ?? { agentId, id, epoch: '', seq: 0, generation: 0, revision: 0, subscription: '', running: false, live: null, text: new TextPosition(), queued: [], lost: [], decisions: new Map(), usedAt: 0, opening: null, held: [] }
+      c = this.followed.get(id) ?? { agentId, id, epoch: '', seq: 0, generation: 0, revision: 0, subscription: '', running: false, live: null, text: new TextPosition(), opens: new Opening(), paused: false, model: null, connect: null, queued: [], lost: [], decisions: new Map(), usedAt: 0, opening: null, held: [] }
       this.followed.set(id, c)
       if (!c.opening) this.reopen(c)
     }
@@ -296,6 +330,8 @@ export class Conversations extends EventEmitter<Events> {
       if (!c.running) c.live = null
       else c.live ??= { startedAt: ms(snapshot.turn_started_at), text: '', tools: [] }
       this.setQueue(c, snapshot.pending, true)
+      this.setModel(c, toModel(snapshot.info), known)
+      this.setConnect(c, toConnect(snapshot.pending_connection), known)
       const waiting = new Set<string>(snapshot.prompts.map((p: any) => p.prompt_id))
       for (const prompt of c.decisions.keys()) if (!waiting.has(prompt)) this.settle(c, prompt)
     }
@@ -338,20 +374,22 @@ export class Conversations extends EventEmitter<Events> {
     if (event.type === 'session.info') {
       if (typeof p.revision === 'number') c.revision = p.revision
       if (Array.isArray(p.pending)) this.setQueue(c, p.pending, announce)
+      this.setModel(c, toModel(p), announce)
     }
+    if (event.type === 'connection.request' || event.type === 'connection.update' && p.op_id === c.connect?.id) this.setConnect(c, toConnect(event.type === 'connection.request' ? p : { display: { suggested: c.connect?.suggested }, ...p }), announce)
     if (p.prompt_id && /^(approval|clarify)\./.test(event.type)) {
       if (event.type.endsWith('.request')) { if (announce) this.ask(c, p) }
       else this.settle(c, p.prompt_id)
     }
     const change = toEvent(event)
     if (!change) return
-    if (change.kind === 'turn.started') { c.running = true; c.live = { startedAt: Date.now(), text: '', tools: [] }; c.text = new TextPosition() }
+    if (change.kind === 'turn.started') { c.running = true; c.live = { startedAt: Date.now(), text: '', tools: [] }; c.text = new TextPosition(); c.opens = new Opening(); c.paused = false }
     if (change.kind === 'text') {
-      change.text = c.text.take(p)
+      change.text = c.opens.take(c.text.take(p))
       if (!change.text) return
-      if (c.live) c.live.text += change.text
+      if (c.live) { if (c.paused && c.live.text.trim() && !/^\s*\n/.test(change.text)) change.text = `\n\n${change.text}`; c.paused = false; c.live.text += change.text }
     }
-    if (change.kind === 'tool.started') c.live?.tools.push(change.tool)
+    if (change.kind === 'tool.started') { c.paused = true; c.live?.tools.push(change.tool) }
     if (change.kind === 'tool.finished' && announce) { const { command } = (c.live?.tools.find(t => t.id === change.id)?.args ?? {}) as { command?: unknown }; this.decisions.ran(c.id, typeof command === 'string' ? command : null, change.ok) }
     if (change.kind === 'turn.finished') { this.clear(c); c.usedAt = Date.now() }
     if (!announce) return
@@ -370,6 +408,17 @@ export class Conversations extends EventEmitter<Events> {
     c.queued = pending.filter(p => p.status === 'queued' && p.display_kind !== 'hidden').map(p => ({ requestId: p.input_id, text: p.text }))
     c.lost = pending.filter(p => p.status === 'unknown').map(p => ({ requestId: p.input_id, text: p.display_kind === 'hidden' ? '' : p.text, admission: p.admission_id, generation: p.execution_generation }))
     if (announce && JSON.stringify([c.queued, c.lost]) !== before) this.emit('event', c, { kind: 'queue', queued: c.queued, lost: c.lost.map(({ requestId, text }) => ({ requestId, text })) })
+  }
+
+  private setModel(c: Followed, model: ChatModel | null, announce: boolean) {
+    if (!model || model.id === c.model?.id && model.provider === c.model.provider) return
+    c.model = model
+    if (announce) this.emit('event', c, { kind: 'model', model })
+  }
+  private setConnect(c: Followed, connect: ConnectRequest | null, announce: boolean) {
+    if (JSON.stringify(connect) === JSON.stringify(c.connect)) return
+    c.connect = connect
+    if (announce) this.emit('event', c, { kind: 'connect', connect })
   }
 
   private ask(c: Followed, prompt: any) {

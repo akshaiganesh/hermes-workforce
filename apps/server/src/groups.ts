@@ -149,7 +149,7 @@ export class Groups extends EventEmitter<{ changed: [string[]]; recovered: [] }>
   /** Hermes never summarises by itself, so this is an ordinary question to Main Hermes in the topic. */
   async conclude(id: string, requestId: string, topicId: string): Promise<void> {
     await this.security.require()
-    if (!toGroup((await this.call('groups.state', { room_id: id })).room).agentIds.includes(TEAM.main)) throw new AppError('no_lead', 409, 'Main Hermes does not take part in this group.')
+    if (!toGroup((await this.call('groups.state', { room_id: id })).room).agentIds.includes(TEAM.main)) throw new AppError('no_lead', 409, 'The main Bot does not take part in this group.')
     await this.send(id, { requestId, text: CONCLUDE, topicId })
   }
   /** Lets go of replies that a crash cut off. Hermes cannot repeat them safely, so the user asks again. */

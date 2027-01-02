@@ -66,6 +66,7 @@ export type ToolCall = Static<typeof ToolCall>
 export const Message = Type.Object({
   id: Text, role: Type.Union([Type.Literal('user'), Type.Literal('agent'), Type.Literal('tool'), Type.Literal('notice')]),
   text: Text, at: Nullable(Time), tool: Type.Optional(ToolCall),
+  files: Type.Optional(Type.Array(Text, { description: 'Where the files are that the user sent along.' })),
 })
 export type Message = Static<typeof Message>
 
@@ -94,8 +95,46 @@ export type Decision = Static<typeof Decision>
 export const LiveTurn = Type.Object({ startedAt: Nullable(Time), text: Text, tools: Type.Array(ToolCall) })
 export type LiveTurn = Static<typeof LiveTurn>
 
+/** A model Hermes can use: what it is called for people, and where it comes from. */
+export const ChatModel = Type.Object({ id: Text, name: Text, provider: Text })
+export type ChatModel = Static<typeof ChatModel>
+export const ModelOption = Type.Object({ id: Text, name: Text, available: Type.Boolean({ description: 'False: Hermes knows it, but the account behind it does not include it.' }) })
+export type ModelOption = Static<typeof ModelOption>
+export const ModelProvider = Type.Object({ id: Text, name: Text, current: Type.Boolean(), models: Type.Array(ModelOption), noCredit: Type.Boolean({ description: 'It refused a message within the last hour because nothing is paid for.' }) })
+export type ModelProvider = Static<typeof ModelProvider>
+export const Models = Type.Object({ usual: Nullable(Type.Object(ChatModel.properties, { description: 'What a new chat uses when nothing is chosen.' })), providers: Type.Array(ModelProvider) })
+export type Models = Static<typeof Models>
+/** Nothing changed when `confirm` is filled: show it and ask again with `confirm: true`. `later`: it counts from the next message. */
+export const ModelSwitch = Type.Object({ model: ChatModel, confirm: Nullable(Text), later: Type.Boolean() })
+export type ModelSwitch = Static<typeof ModelSwitch>
+
+/** An app the user can connect, such as a mailbox. Signing in happens at the app itself, never here. */
+export const App = Type.Object({ id: Text, name: Text, description: Text, category: Text, logo: Type.Boolean(), state: OneOf('off', 'waiting', 'connected', 'problem'), accounts: Type.Array(Type.Object({ id: Text, name: Text, works: Type.Boolean() })) })
+export type App = Static<typeof App>
+export const Connecting = Type.Object({ id: Text, app: Text, state: OneOf('waiting', 'connected', 'failed'), url: Nullable(Type.String({ description: 'The sign-in page of the app. The user opens it.' })), detail: Text })
+export type Connecting = Static<typeof Connecting>
+/** A tool server somebody set up in Hermes by its address. */
+export const ToolServer = Type.Object({ name: Text, address: Text, on: Type.Boolean() })
+export type ToolServer = Static<typeof ToolServer>
+export const Skill = Type.Object({ name: Text, title: Text, description: Text, category: Text, on: Type.Boolean(), own: Type.Boolean({ description: 'Learned or written here, not shipped with Hermes.' }) })
+export type Skill = Static<typeof Skill>
+export const HermesSettings = Type.Object({
+  asks: OneOf('smart', 'always', 'never'), messengers: Type.Array(Type.Object({ name: Text, works: Type.Boolean() }), { description: 'Where else the user can write to the main Bot.' }),
+}, { description: '`asks`: smart = only before something risky, always = before every command, never = switched off outside this app.' })
+export type HermesSettings = Static<typeof HermesSettings>
+
+/** An agent asks in a chat to connect or install something. */
+export const ConnectRequest = Type.Object({
+  id: Text, suggested: Type.Array(Text, { description: 'Apps it recommends, when it only shows what there is.' }),
+  items: Type.Array(Type.Object({
+    name: Text, title: Text, kind: OneOf('app', 'tools', 'plugin', 'skill'), remove: Type.Boolean(), state: OneOf('waiting', 'connected', 'skipped', 'failed'), detail: Text, url: Nullable(Text),
+    runs: Nullable(Type.String({ description: 'What an installed tool server will run or contact.' })), needs: Type.Array(Type.Object({ name: Text, label: Text, secret: Type.Boolean(), required: Type.Boolean() })),
+  })),
+})
+export type ConnectRequest = Static<typeof ConnectRequest>
+
 export const ConversationState = Type.Object({
-  id: Text, agentId: Text, running: Type.Boolean(), live: Nullable(LiveTurn), decisions: Type.Array(Decision),
+  id: Text, agentId: Text, running: Type.Boolean(), live: Nullable(LiveTurn), decisions: Type.Array(Decision), model: Nullable(ChatModel), connect: Nullable(ConnectRequest),
   queued: Type.Array(Type.Object({ requestId: Text, text: Text })),
   lost: Type.Array(Type.Object({ requestId: Text, text: Text }), { description: 'Messages Hermes was working on when it stopped. It does not know how far it came, so it repeats nothing, and the chat takes no more messages.' }),
   workforce: Type.Boolean({ description: 'Main Hermes can give work to the team here. It keeps all its own tools.' }),
@@ -256,6 +295,8 @@ export type ConversationEvent =
   | { kind: 'queue'; queued: ConversationState['queued']; lost: ConversationState['lost'] }
   | { kind: 'turn.finished'; outcome: 'completed' | 'interrupted' | 'failed'; text: string }
   | { kind: 'notice'; text: string }
+  | { kind: 'model'; model: ChatModel }
+  | { kind: 'connect'; connect: ConnectRequest | null }
 
 /** Server → browser, over the WebSocket. */
 export type ServerEvent =
@@ -271,6 +312,7 @@ export type ServerEvent =
   | { type: 'memory.changed' }
   | { type: 'browsers.changed' }
   | { type: 'routines.changed' }
+  | { type: 'apps.changed' }
   | { type: 'groups.changed'; groupIds: string[] }
   | { type: 'tasks.changed'; taskIds: string[] }
   | { type: 'activity'; item: Activity }

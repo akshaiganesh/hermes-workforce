@@ -1,23 +1,31 @@
-/** Settings lie over the chat, in six parts. What the app can really do is connected; the rest is drawn and says so when it is used. */
-import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react'
-import { useMe, useSecurity } from '../../api/queries.ts'
-import { useLive } from '../../live/LiveProvider.tsx'
-import { initials } from '../../parts/initials.ts'
-import { later, LaterPlace } from '../../parts/later.tsx'
+/** Settings lie over the chat. Everything here works; what the app cannot do is not shown. */
+import { use, useEffect, useRef, useState, type ReactNode } from 'react'
+import { useQueryClient } from '@tanstack/react-query'
+import { Link, useNavigate } from 'react-router'
+import { api } from '../../api/client.ts'
+import { keys, useAction, useModels, useSecurity, useSettings } from '../../api/queries.ts'
+import { LaterPlace, tell } from '../../parts/later.tsx'
+import { chatAt } from '../../parts/places.ts'
 import { setPrefs, usePrefs, type Prefs } from '../../parts/prefs.ts'
 import { describeSecurity, StopWorkforce } from '../../parts/Workforce.tsx'
-import { Button } from '../../ui/Button.tsx'
-import { ConfirmDialog } from '../../ui/ConfirmDialog.tsx'
+import { OverContext } from '../../shell/over.ts'
+import { Button, buttonLook } from '../../ui/Button.tsx'
+import { errorText, Failed } from '../../ui/Empty.tsx'
+import { TextArea } from '../../ui/Field.tsx'
+import { FormDialog } from '../../ui/FormDialog.tsx'
 import { Icon, type IconName } from '../../ui/Icon.tsx'
+import { Loading } from '../../ui/Loading.tsx'
 import { Notice } from '../../ui/Notice.tsx'
 import { Select, Switch } from '../../ui/Select.tsx'
-import { onTabKey } from '../../ui/tabs.ts'
 import { useModal } from '../../ui/useModal.ts'
 import css from './Settings.module.css'
 
-const PARTS = [['General', 'gear'], ['Account', 'person'], ['Usage', 'bars'], ['Bot', 'bot'], ['Permissions', 'hand'], ['Vault', 'vault']] as const satisfies readonly (readonly [string, IconName])[]
+/** The main Bot: what counts for it counts for new chats. */
+const MAIN = 'default'
+
+const PARTS = [['General', 'gear'], ['Models', 'gauge'], ['Bot', 'bot'], ['Permissions', 'hand']] as const satisfies readonly (readonly [string, IconName])[]
 type Part = typeof PARTS[number][0]
-const PAGES: Record<Part, () => ReactNode> = { General, Account, Usage, Bot, Permissions, Vault }
+const PAGES: Record<Part, () => ReactNode> = { General, Models, Bot, Permissions }
 
 export function Settings({ onClose }: { onClose: () => void }) {
   const dialog = useModal(), [part, show] = useState<Part>('General'), body = useRef<HTMLDivElement>(null), [moved, setMoved] = useState(false), Shown = PAGES[part]
@@ -39,104 +47,86 @@ export function Settings({ onClose }: { onClose: () => void }) {
 
 const Group = ({ title, children }: { title?: string; children: ReactNode }) => <section aria-label={title}>{title && <h3>{title}</h3>}<div className={css.card}>{children}</div></section>
 const Line = ({ as: Tag = 'div', name, about, keys, lead, children }: { as?: 'div' | 'li'; lead?: ReactNode; name: ReactNode; about?: ReactNode; keys?: string[]; children?: ReactNode }) => <Tag className={css.line}>{lead}<div className={css.what}><p>{name}{keys?.map((k, i) => <kbd key={i}>{k}</kbd>)}</p>{about && <p>{about}</p>}</div>{children}</Tag>
-const only = (name: string) => [{ value: name, name }] as const
-/** A choice with nothing behind it: it shows one value and never pretends to take another. */
-const Fixed = ({ label, value }: { label: string; value: string }) => <Select label={label} value={value} options={only(value)} onChange={later(label)} />
-
 const THEMES: { value: Prefs['theme']; name: string }[] = [{ value: 'system', name: 'Follow system' }, { value: 'light', name: 'Light' }, { value: 'dark', name: 'Dark' }]
 function General() {
-  const { theme, spelling, ctrlSends } = usePrefs(), me = useMe()
+  const { theme, spelling, ctrlSends } = usePrefs()
   return (
     <>
-      <Group title="Appearance">
-        <Line name="Theme"><Select label="Theme" value={theme} options={THEMES} onChange={value => setPrefs({ theme: value })} /></Line>
-        <Line name="Accent"><Fixed label="Accent" value="Blue" /></Line>
-        <Line name="Language"><Fixed label="Language" value="Follow system" /></Line>
-      </Group>
+      <Group title="Appearance"><Line name="Theme"><Select label="Theme" value={theme} options={THEMES} onChange={value => setPrefs({ theme: value })} /></Line></Group>
       <Group title="Input">
         <Line name="Check spelling while typing"><Switch label="Check spelling while typing" on={spelling} onChange={on => setPrefs({ spelling: on })} /></Line>
         <Line name="Send message with" keys={['Ctrl', 'Enter']}><Switch label="Send message with Ctrl Enter" on={ctrlSends} onChange={on => setPrefs({ ctrlSends: on })} /></Line>
-        <Line name="Render markdown in composer" about="Format inline code, emphasis, and code blocks as you type."><Switch label="Render markdown in composer" on={false} onChange={later('Markdown in the composer')} /></Line>
-        <Line name="Exit computer viewer" keys={['Alt', 'Alt']} about="Leaves the viewer while you control the computer."><Fixed label="Exit computer viewer" value="Double-tap Alt" /></Line>
-        <Line name="Microphone"><Fixed label="Microphone" value="System default" /></Line>
       </Group>
-      <Group title="Notifications"><Line name="Desktop notifications"><Button onClick={later('Desktop notifications')}>Turn on</Button></Line></Group>
-      <Group title="Updates">
-        <Line name="Hermes" about={me.data?.hermes !== 'connected' ? 'Hermes is offline, so its version is unknown.' : me.data.hermesTested ? 'This app was tested with your version.' : 'Hermes was updated after this app was last tested with it. Some things may not work.'}><Button onClick={later('Checking for updates')}>Check for updates</Button></Line>
-      </Group>
+      <Group title="Notifications"><Notifications /></Group>
     </>
   )
 }
 
-function Account() {
-  const { link, hermes } = useLive()
-  return <Group title="Connection"><Line name="Hermes" about={link !== 'open' ? 'This app is not connected, so the state is unknown' : hermes === 'connected' ? 'Connected' : 'Offline'} /></Group>
+/** The browser asks the user once. Afterwards only its own settings can change a no. */
+function Notifications() {
+  const { notify } = usePrefs(), able = 'Notification' in window && window.isSecureContext, [allowed, set] = useState(able ? Notification.permission : 'denied')
+  const turn = async (on: boolean) => { if (!on) return setPrefs({ notify: false }); const answer = allowed === 'default' ? await Notification.requestPermission() : allowed; set(answer); setPrefs({ notify: answer === 'granted' }) }
+  return <Line name="Desktop notifications" about={!able ? 'This browser does not offer them at this address' : allowed === 'denied' ? 'Blocked. Allow them for this page in your browser' : 'When a Bot is done or needs you while you look elsewhere'}><Switch label="Desktop notifications" on={notify && allowed === 'granted'} onChange={on => void turn(on)} /></Line>
 }
 
-function Usage() {
-  const [span, show] = useState('Day')
+/** What can be chosen in every chat. Nothing is set here: each chat keeps its own model. */
+function Models() {
+  const client = useQueryClient(), { data, error, refetch } = useModels(MAIN), again = useAction(async (_: null) => client.setQueryData([...keys.models, MAIN], await api.models(MAIN, true)))
+  if (!data) return error ? <Failed error={error} onRetry={() => void refetch()} /> : <Loading />
   return (
-  <>
-    <Group><Line name="Plan" about="Your own Hermes, with your own model"><Button onClick={later('Upgrading')}>Upgrade</Button></Line><Line name="Usage" about="Not measured yet"><meter className={css.meter} aria-label="Usage" value={0} /></Line></Group>
-    <Group title="Usage limits"><Line name="Spending limit" about="No limit is set here"><Button onClick={later('A spending limit')}>Set limit</Button></Line></Group>
-    <Group title="Extra usage"><Line name="Pay as you go" about="Nothing is billed here"><Button onClick={later('Extra usage')}>Manage</Button></Line></Group>
-    <Group title="Usage by Bot">
-      <div className={css.chartTop}><p>Usage is not shown here yet</p><div className={css.spans} role="group" aria-label="Period">{['Day', 'Week', 'Month'].map(s => <button key={s} type="button" aria-pressed={s === span} onClick={() => show(s)}>{s}</button>)}</div></div>
-      <div className={css.chart} aria-hidden="true"><i /><span /><span /><span /></div>
-    </Group>
-  </>
+    <>
+      <Group title="New chats"><Line name={data.usual?.name ?? 'No model is set up yet'} about="Answers unless you choose another model in the chat" /></Group>
+      <Group title="Available">{data.providers.map(p => { const open = p.models.filter(m => m.available).length; return <Line key={p.id} name={p.name} about={`${p.noCredit ? 'No credit left. ' : ''}${open} ${open === 1 ? 'model' : 'models'}${open < p.models.length ? `, ${p.models.length - open} more with a paid plan` : ''}`} /> })}</Group>
+      {again.error && <Notice kind="error">{errorText(again.error)}</Notice>}
+      <div><Button disabled={again.isPending} onClick={() => again.mutate(null)}>{again.isPending ? 'Looking…' : 'Look for new models'}</Button></div>
+    </>
   )
 }
 
 function Bot() {
+  const { data } = useSettings(), [importing, bring] = useState(false), show = use(OverContext)
   return (
     <>
       <Group title="Personalization">
-        <Line name="Time zone"><Fixed label="Time zone" value={`Auto-detect (${Intl.DateTimeFormat().resolvedOptions().timeZone})`} /></Line>
-        <Line name="Import memory from another AI assistant"><Button onClick={later('Importing memory')}>Import</Button></Line>
+        <Line name="What your Bots remember" about="Read, correct or delete it"><Link className={buttonLook()} to="/memory" onClick={() => show(undefined)}>Open</Link></Line>
+        <Line name="Import memory from another AI assistant"><Button onClick={() => bring(true)}>Import</Button></Line>
       </Group>
-      <Group title="Messaging"><Line lead={<span className={css.badge}><Icon name="chat" size={20} /></span>} name="Link your phone to text your Bot wherever you are"><Button kind="primary" onClick={later('Linking a phone')}>Link phone</Button></Line></Group>
-      <p className={css.note} data-under>Until then your Bots answer here.</p>
-      <Group title="Cloud computer">
-        <div className={css.computer}>
-          <Line name="Update computer" about="Brings a cloud computer to the newest version."><Button onClick={later('Updating a cloud computer')}>Update</Button></Line>
-          <p className={css.strip}><Icon name="info" size={18} />There is no cloud computer. Hermes works on your own.</p>
-        </div>
-        <Line name="Reset computer" about="Returns a stuck cloud computer to its last state. Apps and files that were added since then would be removed."><Button kind="alarm" onClick={later('Resetting a cloud computer')}>Reset</Button></Line>
-        <Line name="Delete computer" about="Removes a cloud computer with everything on it. A new one would start empty. Nothing on your own computer is touched."><Button kind="alarm" onClick={later('Deleting a cloud computer')}>Delete</Button></Line>
-      </Group>
+      <Group title="Apps"><Line name="Connect apps" about="Mail, calendar, documents and more"><Button onClick={() => show('apps')}>Open</Button></Line></Group>
+      <Group title="Messaging">{data?.messengers.length ? data.messengers.map(m => <Line key={m.name} lead={<span className={css.badge}><Icon name="chat" size={20} /></span>} name={m.name} about={m.works ? 'Connected. Text your Bot there wherever you are' : 'Not connected right now'} />) : <Line lead={<span className={css.badge}><Icon name="chat" size={20} /></span>} name="No messenger is linked" />}</Group>
+      {importing && <Import onClose={() => bring(false)} />}
     </>
   )
 }
 
-/** Nothing here changes what Hermes may do. The last line says what really applies. */
+const ASK = 'List everything you remember about me: facts, preferences, people, projects and how I like answers. Plain text, one line each.'
+/** The Bot itself reads the text and decides what is worth keeping, as it does in every chat. */
+function Import({ onClose }: { onClose: () => void }) {
+  const [text, set] = useState(''), go = useNavigate(), show = use(OverContext)
+  const begin = useAction(async (words: string, requestId) => {
+    const chat = await api.createChat(MAIN, { requestId: `new_${requestId}` }), asked = `This is what another AI assistant knows about me. Remember what will be useful later, then tell me in a few lines what you kept.\n\n${words}`
+    await api.send(MAIN, chat.id, { requestId, text: asked, attachmentIds: [] }); return { id: chat.id, asked }
+  }, keys.chats(MAIN))
+  return (
+    <FormDialog title="Import memory" action="Import" busy={begin.isPending} disabled={!text.trim()} error={begin.error} onClose={onClose} onSubmit={() => begin.mutate(text.trim(), { onSuccess: c => { show(undefined); void go(chatAt(MAIN, c.id), { state: { asked: c.asked } }) } })}>
+      <p>Ask your other assistant this, then paste its answer below. <Button onClick={() => void navigator.clipboard.writeText(ASK).then(() => tell('Copied'), () => tell('Copying is not allowed here'))}>Copy the question</Button></p>
+      <p className="quiet">“{ASK}”</p>
+      <TextArea label="Its answer" rows={8} maxLength={20_000} value={text} onChange={e => set(e.target.value)} />
+    </FormDialog>
+  )
+}
+
 function Permissions() {
-  const { data: security } = useSecurity(), team = security?.installed && describeSecurity(security)
+  const { data, error, refetch } = useSettings(), { data: security } = useSecurity(), team = security?.installed && describeSecurity(security), change = useAction((asks: 'smart' | 'always') => api.changeSettings({ asks }), keys.settings)
   return (
     <>
       <Group title="Approvals">
-        <Line name="Review mode" about="Checks each action and asks when one needs your OK"><Fixed label="Review mode" value="Set in Hermes" /></Line>
-        <Line name="Confirm purchases" about="There is no separate check for purchases yet"><Fixed label="Confirm purchases" value="Not available" /></Line>
-        <Line name="Auto-approve payment" about="Add a card so auto-approve can pay"><Button onClick={later('Adding a card')}>Add card</Button></Line>
+        <Line name="Ask before acting" about={!data ? error ? errorText(error) : 'One moment…' : data.asks === 'always' ? 'Before every command on your computer. Counts in your messengers too' : data.asks === 'smart' ? 'Only before something risky. Counts in your messengers too' : 'Switched off outside this app, so nothing asks first'}>
+          {data ? <Select label="Ask before acting" value={data.asks} options={[{ value: 'smart', name: 'When risky' }, { value: 'always', name: 'Always' }, ...data.asks === 'never' ? [{ value: 'never' as const, name: 'Never' }] : []]} onChange={v => { if (v !== 'never' && v !== data.asks) change.mutate(v) }} /> : error && <Button onClick={() => void refetch()}>Try again</Button>}
+        </Line>
       </Group>
-      <div className={css.pairOfCards}>
-        {[['Ask first', 'help'], ['Never ask', 'check']].map(([name, icon], i) => <Fragment key={name}><section aria-label={name}>{i === 0 && <h3>Exceptions</h3>}<div className={css.card}><div className={css.rule} data-good={i === 1 || undefined}><Icon name={icon as IconName} size={20} /><h4>{name}</h4></div><button type="button" className={css.add} onClick={later('Adding a rule')}><Icon name="plus" size={13} />Add rule</button></div></section></Fragment>)}
-      </div>
-      <Group>
-        <Line name={team ? team.name : 'What applies now'} about="Hermes decides what needs your OK. This page is not connected to it yet.">{team && <StopWorkforce />}</Line>
-      </Group>
+      {change.error && <Notice kind="error">{errorText(change.error)}</Notice>}
+      {team && <Group title="Your team"><Line name={team.name} about={team.why}><StopWorkforce /></Line></Group>}
+      <p className={css.note}>Your Bots are also told to ask you before they send, post, pay, sign in or delete.</p>
     </>
-  )
-}
-
-const KINDS = ['All', 'Logins', 'Payments', 'Environment', 'Identities']
-function Vault() {
-  const [kind, show] = useState('All')
-  return (
-    <div className={css.vault}>
-      <div className={css.bar}><div role="tablist" aria-label="Kind" onKeyDown={onTabKey}>{KINDS.map(k => <button key={k} type="button" role="tab" aria-selected={k === kind} tabIndex={k === kind ? 0 : -1} onClick={() => show(k)}>{k}<span>0</span></button>)}</div>
-        <button type="button" className={css.find} aria-label="Search the vault" onClick={later('Searching the vault')}><Icon name="search" /></button><Button kind="primary" onClick={later('The vault')}>Add item<Icon name="down" /></Button></div>
-      <div className={css.empty} role="tabpanel"><p>Nothing saved yet</p><p>Nothing can be saved here yet. Hermes keeps its own keys on your computer.</p></div>
-    </div>
   )
 }

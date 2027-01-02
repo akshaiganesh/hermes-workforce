@@ -40,7 +40,7 @@ export class HermesConnection extends EventEmitter<Events> {
     onHeartbeatFailure: () => this.socket?.terminate(),
   })
 
-  constructor(private readonly options: { bin: string }) { super() }
+  constructor(private readonly options: { bin: string }) { super(); this.setMaxListeners(20) } // one for each part of this server that follows Hermes
 
   start() {
     if (!this.stopped) return
@@ -76,7 +76,7 @@ export class HermesConnection extends EventEmitter<Events> {
       const code = (error as { code?: unknown }).code
       if ((error as Error).name !== 'GatewayTransportError') throw error
       // No reply is not a failure: Hermes may have acted. The caller retries with the same id.
-      if (code === 'no_reply') throw new AppError('hermes_timeout', 504, 'Hermes did not answer in time. Retry with the same request id.')
+      if (code === 'no_reply') throw new AppError('hermes_timeout', 504, 'This took too long. Try again.')
       throw hermesUnavailable()
     }
   }
@@ -95,15 +95,15 @@ export class HermesConnection extends EventEmitter<Events> {
         body: body === undefined ? undefined : JSON.stringify(body),
       })
     } catch (error) {
-      if ((error as Error).name === 'TimeoutError') throw new AppError('hermes_timeout', 504, 'Hermes did not answer in time. Retry with the same request id.')
+      if ((error as Error).name === 'TimeoutError') throw new AppError('hermes_timeout', 504, 'This took too long. Try again.')
       throw hermesUnavailable()
     }
     const text = await response.text()
     if (response.ok) return JSON.parse(text)
     let detail = ''
     try { const d = JSON.parse(text).detail; if (typeof d === 'string') detail = d } catch { /* not JSON */ }
-    if (response.status >= 500) throw new AppError('hermes_error', 502, detail || 'Hermes had an internal error.')
-    throw new AppError('hermes_refused', response.status, detail || 'Hermes refused this request.')
+    if (response.status >= 500) throw new AppError('hermes_error', 502, detail || 'Something went wrong. Try again.')
+    throw new AppError('hermes_refused', response.status, detail || 'This was not accepted.')
   }
 
   /** Open a plugin WebSocket (the task board's change feed). */

@@ -137,7 +137,8 @@ const useQuiet = () => useSyncExternalStore(onQuiet, () => quiet?.matches ?? fal
 interface FaceProps { id: string; size?: number; mood?: Mood }
 /** Only a picture: the name always stands next to it. `look` shows another one than its own, for a face that is not there yet. */
 export function Avatar({ look, ...face }: FaceProps & { look?: Look }) {
-  const own = useLook(face.id), shown = look ?? own
+  const own = useLook(face.id), photo = usePrefs().photos[face.id], shown = look ?? own, { size = 36 } = face
+  if (photo && !look) return <img className={css.photo} data-mood={face.mood} src={photo} width={size} height={size} alt="" />
   return <Face key={shown.shape} {...face} look={shown} /> // another shape has other eyes, so it starts anew
 }
 function Face({ id, look, size = 36, mood = 'idle' }: FaceProps & { look: Look }) {

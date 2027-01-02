@@ -2,3 +2,5 @@
 .asked { display: flex; flex-direction: column; align-items: flex-end; margin-top: var(--space-4); }
 .live { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; margin-top: var(--space-4); }
 .queued { align-self: flex-end; max-width: min(560px, 85%); margin: var(--space-3) 0 0; padding: 8px 12px; border: 1px dashed var(--line-strong); border-radius: 19px; font-size: 15px; line-height: 22px; overflow-wrap: anywhere; }
+.why { margin-top: 6px; font-size: var(--tiny); line-height: 16px; color: var(--text-quiet); overflow-wrap: anywhere; }
+.why summary { cursor: pointer; }

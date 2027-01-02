@@ -25,13 +25,13 @@ export function Asked({ decision: d }: { decision: Decision }) {
   const more = d.details && typeof d.details === 'object' && Object.keys(d.details).length > 0
   return (
     <>
-      {d.kind === 'question' ? <p><strong>{d.action}</strong></p> : <Exact>{d.action}</Exact>}
+      {d.kind === 'question' ? <p><strong>{d.action}</strong></p> : <p>{d.consequence}</p>}
+      {d.kind === 'approval' && <div className={css.asked}><span className="quiet">Exactly this:</span><Exact>{d.action}</Exact></div>}
       {d.args !== null && <Inputs value={d.args} />}
-      {d.kind === 'approval' && <p><strong>If you approve:</strong> {d.consequence}</p>}
-      {d.hidden && <Notice kind="warning">Hermes hid something here that looks like a secret. You do not see the whole text.</Notice>}
+      {d.hidden && <Notice kind="warning">Something here looks like a secret and is hidden. You do not see the whole text.</Notice>}
       {d.reason && d.reason !== d.action && <p className="quiet">Reason: {d.reason}</p>}
       {d.why && d.why !== d.reason && <p className="quiet">{d.why}</p>}
-      {more ? <details><summary>More from Hermes</summary><Inputs value={d.details} /></details> : null}
+      {more ? <details><summary>Technical details</summary><Inputs value={d.details} /></details> : null}
     </>
   )
 }
@@ -55,7 +55,7 @@ export function DecisionCard({ decision: d, here }: { decision: Decision; here?:
     </Card>
   )
 }
-const CHOICES: Record<string, string> = { once: 'Approve once', deny: 'Deny' }
+const CHOICES: Record<string, string> = { once: 'Allow once', deny: 'Don’t allow' }
 
 function Reply({ decision: d, disabled, onAnswer }: { decision: Decision; disabled: boolean; onAnswer: (answer: string) => void }) {
   const [chosen, choose] = useState<string[]>([]), [text, setText] = useState('')

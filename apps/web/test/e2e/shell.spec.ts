@@ -1,15 +1,15 @@
 import type { Page } from '@playwright/test'
 import { connected, expect, test } from './fixtures.ts'
 
-const bots = (app: Page) => app.getByRole('navigation', { name: 'Bots' }), lead = (app: Page) => bots(app).getByRole('link', { name: 'Main Hermes', exact: true })
-const title = (app: Page) => app.getByRole('heading', { level: 1 }), back = (app: Page) => app.getByRole('link', { name: 'Back to all Bots' }), message = (app: Page) => app.getByRole('textbox', { name: 'Message Main Hermes' })
+const bots = (app: Page) => app.getByRole('navigation', { name: 'Bots' }), lead = (app: Page) => bots(app).getByRole('link', { name: 'Clusters', exact: true })
+const title = (app: Page) => app.getByRole('heading', { level: 1 }), back = (app: Page) => app.getByRole('link', { name: 'Back to all Bots' }), message = (app: Page) => app.getByRole('textbox', { name: 'Message Clusters' })
 const settings = (app: Page) => app.getByRole('dialog', { name: 'Settings', exact: true }), part = async (app: Page, name: string) => { await settings(app).getByRole('navigation', { name: 'Settings' }).getByRole('button', { name }).click(); await expect(settings(app).getByRole('heading', { level: 2 })).toHaveText(name) }
 const phone = { width: 390, height: 844 }, CHAT = /\/chats\/default(\/[^/]+)?$/
 const fits = async (app: Page, what: string) => expect(await app.evaluate(() => document.documentElement.scrollWidth - innerWidth), `${what} overflows`).toBeLessThanOrEqual(0)
 
 const PAGES = [
-  ['/home', 'Home'], ['/chats', 'Chats'], ['/chats/default', 'Main Hermes'], ['/groups', 'Groups'], ['/agents', 'Agents'], ['/agents/default', 'Main Hermes'], ['/agents/default/edit', 'Main Hermes'], ['/tasks', 'Tasks'], ['/tasks/new', 'New task'], ['/goals', 'Goals'], ['/approvals', 'Approvals'],
-  ['/memory', 'Memory'], ['/memory/default', 'Main Hermes'], ['/activity', 'Activity'], ['/security', 'Security'], ['/more', 'More'], ['/nowhere', 'Page not found'],
+  ['/home', 'Home'], ['/chats', 'Chats'], ['/chats/default', 'Clusters'], ['/groups', 'Groups'], ['/agents', 'Agents'], ['/agents/default', 'Clusters'], ['/agents/default/edit', 'Clusters'], ['/tasks', 'Tasks'], ['/tasks/new', 'New task'], ['/goals', 'Goals'], ['/approvals', 'Approvals'],
+  ['/memory', 'Memory'], ['/memory/default', 'Clusters'], ['/activity', 'Activity'], ['/security', 'Security'], ['/more', 'More'], ['/nowhere', 'Page not found'],
 ] as const
 
 for (const [width, height] of [[1440, 900], [768, 1024], [390, 844]] as const) for (const colorScheme of ['light', 'dark'] as const)
@@ -24,12 +24,12 @@ for (const [width, height] of [[1440, 900], [768, 1024], [390, 844]] as const) f
       await fits(app, path)
       // A phone shows either the list or one page with a way back to the list.
       await expect(bots(app)).toBeVisible({ visible: width > 640 })
-      await expect(width > 640 ? app.getByRole('button', { name: 'Account' }) : back(app), `${path}: a way on is on screen`).toBeInViewport({ ratio: 1 })
+      await expect(width > 640 ? app.getByRole('button', { name: 'Menu' }) : back(app), `${path}: a way on is on screen`).toBeInViewport({ ratio: 1 })
     }
     await app.goto('/agents/new'); const made = app.getByRole('dialog', { name: 'Create new Bot' }); await expect(made.getByLabel('Name')).toBeFocused(); await fits(app, 'New Bot')
     for (const name of ['Close', 'Cancel', 'Create', 'Snowflake', 'Gray']) await expect(made.getByRole('button', { name, exact: true }), `${name} is on screen`).toBeInViewport({ ratio: 1 })
     await app.goto('/settings')
-    for (const name of ['General', 'Account', 'Usage', 'Bot', 'Permissions', 'Vault']) {
+    for (const name of ['General', 'Models', 'Bot', 'Permissions']) {
       await part(app, name)
       await fits(app, `Settings, ${name}`)
       await expect(settings(app).getByRole('button', { name: 'Close' })).toBeInViewport({ ratio: 1 })
@@ -39,13 +39,13 @@ for (const [width, height] of [[1440, 900], [768, 1024], [390, 844]] as const) f
 test('the app opens the chat with its leader, marks where you are and works with Back', async ({ app }) => {
   await app.goto('/')
   await expect(app).toHaveURL(CHAT)
-  await expect(title(app)).toHaveText('Main Hermes')
+  await expect(title(app)).toHaveText('Clusters')
   await expect(lead(app)).toHaveAttribute('aria-current', 'page')
   await app.goto('/agents')
   await expect(title(app)).toHaveText('Agents')
   await expect(lead(app)).not.toHaveAttribute('aria-current')
   await app.goBack()
-  await expect(title(app)).toHaveText('Main Hermes')
+  await expect(title(app)).toHaveText('Clusters')
   await app.goForward()
   await lead(app).click()
   await expect(message(app)).toBeVisible()
@@ -78,7 +78,7 @@ test('on a phone there is either the list of Bots or one chat', async ({ app }) 
   await expect(bots(app)).toBeHidden()
   await back(app).click()
   await expect(lead(app)).toBeVisible()
-  await app.getByRole('button', { name: 'Account' }).click()
+  await app.getByRole('button', { name: 'Menu' }).click()
   await app.getByRole('menuitem', { name: 'Settings' }).click()
   await expect(settings(app)).toBeVisible()
   await app.keyboard.press('Escape')
@@ -86,10 +86,10 @@ test('on a phone there is either the list of Bots or one chat', async ({ app }) 
 })
 
 test('a Hermes without a workforce: pages that need one say so, and the backend refuses', async ({ app }) => {
-  for (const path of ['/goals', '/groups', '/tasks/new']) { await app.goto(path); await expect(app.getByRole('main')).toContainText('No workforce here') }
+  for (const path of ['/goals', '/groups', '/tasks/new']) { await app.goto(path); await expect(app.getByRole('main')).toContainText('No team yet') }
   const made = app.getByRole('dialog', { name: 'Create new Bot' }); await app.getByRole('button', { name: 'New Bot' }).click(); await expect(made.getByRole('alert')).toContainText('No Bot can be created right now'); await made.getByLabel('Name').fill('Somebody'); await expect(made.getByRole('button', { name: 'Create' })).toBeDisabled(); await app.keyboard.press('Escape'); await expect(made).toHaveCount(0)
   await app.getByRole('button', { name: 'Search' }).click(); await app.getByRole('option', { name: 'New group chat' }).click()
-  const group = app.getByRole('dialog', { name: 'New group chat' }); await expect(group).toContainText('There are no specialists in this Hermes yet'); await expect(group.getByRole('button', { name: 'Create group chat' })).toBeDisabled()
+  const group = app.getByRole('dialog', { name: 'New group chat' }); await expect(group).toContainText('A group needs at least two Bots'); await expect(group.getByRole('button', { name: 'Create group chat' })).toBeDisabled()
   await app.goto('/security')
   await expect(app.getByRole('main')).toContainText('This Hermes has no guard')
   const refused = await app.request.post('/api/goals', { headers: { origin: new URL(app.url()).origin }, data: { requestId: crypto.randomUUID(), text: 'Try' } })
@@ -156,16 +156,15 @@ test('a keyboard user can skip the navigation, and focus is visible', async ({ a
 
 test('menus, search and shortcuts work from the keyboard, and the look survives a reload', async ({ app }) => {
   await connected(app)
-  const account = app.getByRole('button', { name: 'Account' }), menu = app.getByRole('menu'), width = async () => (await bots(app).boundingBox())!.width
+  const account = app.getByRole('button', { name: 'Menu' }), menu = app.getByRole('menu'), width = async () => (await bots(app).boundingBox())!.width
   await account.focus(); await app.keyboard.press('Enter')
   await expect(menu.getByRole('menuitem').first()).toBeFocused()
   await app.keyboard.press('ArrowDown'); await expect(menu.getByRole('menuitem').nth(1)).toBeFocused()
-  await app.keyboard.press('m'); await app.keyboard.press('ArrowRight'); await expect(app.getByRole('menuitem', { name: 'Changelog' })).toBeFocused()
-  await app.keyboard.press('ArrowLeft'); await expect(menu.getByRole('menuitem', { name: 'More' })).toBeFocused()
+  await app.keyboard.press('k'); await expect(menu.getByRole('menuitem', { name: 'Keyboard shortcuts' })).toBeFocused()
   await app.keyboard.press('Escape'); await expect(menu).toHaveCount(0); await expect(account).toBeFocused()
   await app.keyboard.press('Control+k'); await app.keyboard.type('new bot'); await app.keyboard.press('Enter')
   await expect(app.getByRole('dialog', { name: 'Create new Bot' }).getByLabel('Name')).toBeFocused(); await app.keyboard.press('Escape'); await expect(app.getByRole('dialog')).toHaveCount(0)
-  await app.keyboard.press('Alt+1'); await expect(title(app)).toHaveText('Main Hermes')
+  await app.keyboard.press('Alt+1'); await expect(title(app)).toHaveText('Clusters')
   await app.keyboard.press('Control+Alt+b'); await expect(app.getByRole('complementary', { name: 'Conversation details' })).toBeVisible(); await app.keyboard.press('Control+Alt+b'); await expect(app.getByRole('complementary')).toHaveCount(0)
   await account.focus(); await app.keyboard.press('Control+i'); await expect(message(app)).toBeFocused()
   await app.keyboard.press('Control+/'); await expect(app.getByRole('dialog', { name: 'Keyboard shortcuts' })).toBeVisible(); await app.keyboard.press('Escape'); await expect(app.getByRole('dialog')).toHaveCount(0)
@@ -194,8 +193,8 @@ test('a closed dialog gives the focus back', async ({ app }) => {
 })
 
 test('a dialog that a menu opened gives the focus back to its button', async ({ app }) => {
-  const account = app.getByRole('button', { name: 'Account' })
-  for (const [keys, name] of [[['s'], 'Settings'], [['m', 'ArrowRight', 'k'], 'Keyboard shortcuts']] as const) {
+  const account = app.getByRole('button', { name: 'Menu' })
+  for (const [keys, name] of [[['s'], 'Settings'], [['k'], 'Keyboard shortcuts']] as const) {
     await account.focus(); await app.keyboard.press('Enter'); await expect(app.getByRole('menuitem').first()).toBeFocused()
     for (const key of keys) await app.keyboard.press(key)
     await app.keyboard.press('Enter'); await expect(app.getByRole('dialog', { name })).toBeVisible()
@@ -208,7 +207,6 @@ test('a choice in the settings works with the keyboard, and Escape closes only i
   await app.keyboard.press('Control+,'); await theme.focus(); await app.keyboard.press('Enter'); await expect(app.getByRole('menuitemradio').first()).toBeFocused()
   await app.keyboard.press('Escape'); await expect(app.getByRole('menu')).toHaveCount(0); await expect(settings(app)).toBeVisible(); await expect(theme).toBeFocused()
   await app.keyboard.press('Enter'); await app.keyboard.press('ArrowUp'); await app.keyboard.press('Enter'); await expect(theme).toHaveAccessibleName('Theme, Dark')
-  await part(app, 'Vault'); await settings(app).getByRole('tab', { name: 'All' }).focus(); await app.keyboard.press('ArrowRight'); await expect(settings(app).getByRole('tab', { name: 'Logins' })).toBeFocused(); await expect(settings(app).getByRole('tab', { name: 'Logins' })).toHaveAttribute('aria-selected', 'true')
 })
 
 test('where the details cover the chat, they take the focus, give it back and close with the next page', async ({ app }) => {
@@ -221,7 +219,7 @@ test('where the details cover the chat, they take the focus, give it back and cl
 test('a face is chosen beside the chat or on the page of the Bot, stays after a reload, and can be taken back', async ({ app }) => {
   await app.getByRole('button', { name: 'View conversation details' }).click(); const face = app.getByRole('button', { name: 'Edit avatar' }), picker = app.getByRole('dialog', { name: 'Edit avatar' }), ink = () => lead(app).locator('svg').first().evaluate(s => (s as SVGElement).style.color)
   await face.click(); await picker.getByRole('button', { name: 'Red' }).click(); expect(await ink()).toContain('red'); await picker.getByRole('button', { name: 'Snowflake' }).click(); await expect(picker.getByRole('button', { name: 'Red' })).toBeDisabled(); await picker.getByRole('button', { name: 'Heart' }).click()
-  await picker.getByRole('tab', { name: 'Upload' }).click(); await picker.getByRole('button', { name: 'Browse files' }).click(); await expect(app.getByText('Uploading an image is not available yet')).toBeVisible()
+  await picker.getByRole('tab', { name: 'Upload' }).click(); await expect(picker.getByRole('button', { name: 'Browse files' })).toBeVisible()
   await app.keyboard.press('Escape'); await expect(picker).toHaveCount(0); await expect(face).toBeFocused(); await expect(app.getByRole('complementary')).toBeVisible()
   await app.goto('/agents/default/edit'); await face.click(); await expect(picker.getByRole('button', { name: 'Heart' })).toHaveAttribute('aria-pressed', 'true'); await picker.getByRole('button', { name: 'Reset' }).click(); await expect(picker.getByRole('button', { name: 'Blob' })).toHaveAttribute('aria-pressed', 'true'); expect(await ink()).toContain('lead')
   await title(app).click(); await expect(picker).toHaveCount(0)
@@ -247,10 +245,10 @@ test('what waits for the user is in the chat of the agent: a task that failed, a
   await app.route('**/api/tasks/t1/start', route => { started.push(route.request().postDataJSON()); return route.fulfill({ json: { ...task, state: 'ready' } }) })
   await app.route('**/api/decisions', route => route.fulfill({ json: { decisions: [decision] } }))
   await app.goto('/chats/default')
-  await expect(bots(app).getByRole('link', { name: 'Main Hermes, needs attention' })).toBeVisible()
+  await expect(bots(app).getByRole('link', { name: 'Clusters, needs attention' })).toBeVisible()
   const card = app.getByRole('article', { name: 'Task: Count the clinics' }); await expect(card).toContainText('The page did not load'); await card.getByText('What it says').or(card.getByText('What gone is told')).click(); await expect(card).toContainText('Count them all')
   await card.getByRole('button', { name: 'Try again' }).click(); await expect.poll(() => started).toEqual([{ digest: 'abc' }])
-  const asked = app.getByRole('article', { name: 'Approval for Main Hermes' }); await expect(asked.getByRole('link', { name: 'Group' })).toHaveAttribute('href', '/groups/g1'); await expect(asked.getByRole('button', { name: 'Approve once' })).toBeEnabled()
+  const asked = app.getByRole('article', { name: 'Approval for Clusters' }); await expect(asked.getByRole('link', { name: 'Group' })).toHaveAttribute('href', '/groups/g1'); await expect(asked.getByRole('button', { name: 'Allow once' })).toBeEnabled()
   await app.unrouteAll({ behavior: 'ignoreErrors' })
 })
 
@@ -263,43 +261,33 @@ test('a small sidebar can be opened with the mouse, and a phone never has one', 
 
 test('a Bot can be unpinned and hidden, and the search brings it back', async ({ app }) => {
   const choose = async (name: string) => { await lead(app).click({ button: 'right' }); await app.getByRole('menuitem', { name }).click() }
-  await expect(app.getByRole('list', { name: 'Pinned' }).getByRole('link', { name: 'Main Hermes' })).toBeVisible()
-  await choose('Unpin'); await expect(app.getByRole('list', { name: 'Others' }).getByRole('link', { name: 'Main Hermes' })).toBeVisible(); await expect(app.getByRole('list', { name: 'Pinned' })).toHaveCount(0)
+  await expect(app.getByRole('list', { name: 'Pinned' }).getByRole('link', { name: 'Clusters' })).toBeVisible()
+  await choose('Unpin'); await expect(app.getByRole('list', { name: 'Others' }).getByRole('link', { name: 'Clusters' })).toBeVisible(); await expect(app.getByRole('list', { name: 'Pinned' })).toHaveCount(0)
   await choose('Hide from sidebar'); await expect(lead(app)).toHaveCount(0)
-  await app.reload(); await expect(title(app)).toHaveText('Main Hermes'); await expect(lead(app)).toHaveCount(0)
-  await app.keyboard.press('Control+k'); await app.keyboard.type('main hermes'); await app.keyboard.press('Enter'); await expect(lead(app)).toBeVisible()
+  await app.reload(); await expect(title(app)).toHaveText('Clusters'); await expect(lead(app)).toHaveCount(0)
+  await app.keyboard.press('Control+k'); await app.keyboard.type('clusters'); await app.keyboard.press('Enter'); await expect(lead(app)).toBeVisible()
 })
 
-test('a button with nothing behind it says so, also inside the settings', async ({ app }) => {
-  const words = (what: string) => `${what} is not available yet`
-  await app.getByRole('button', { name: 'Connect apps' }).click(); await expect(app.getByText(words('Connecting apps'))).toBeInViewport({ ratio: 1 })
-  await expect(app.getByText(words('Connecting apps'))).toHaveCount(0)
-  await app.keyboard.press('Control+,'); await settings(app).getByRole('button', { name: 'Check for updates' }).click(); await expect(settings(app).getByRole('status').getByText(words('Checking for updates'))).toBeInViewport({ ratio: 1 })
+test('apps, routines and About open from the menu and close again', async ({ app }) => {
+  for (const [item, name] of [['Connect apps', 'Connect apps'], ['Routines', 'Routines'], ['About', 'About Clusters']] as const) {
+    await app.getByRole('button', { name: 'Menu' }).click(); await app.getByRole('menuitem', { name: item }).click(); await expect(app.getByRole('dialog', { name })).toBeVisible()
+    await app.keyboard.press('Escape'); await expect(app.getByRole('dialog')).toHaveCount(0)
+  }
 })
 
 test('the app opens at once: no code, no sign-in, and an old pairing address leads to it', async ({ page }) => {
   await page.goto('/pair')
   await expect(page).toHaveURL('/chats/default')
   await connected(page)
-  await expect(page.getByRole('button', { name: 'Account' })).toContainText('You')
+  await expect(page.getByRole('button', { name: 'Menu' })).toContainText('You')
   expect(await page.context().cookies()).toEqual([])
 })
 
-test('settings shows the connection as the backend reports it', async ({ app }) => {
-  await app.goto('/settings')
-  await part(app, 'Account')
-  await expect(settings(app).getByRole('region', { name: 'Connection' }).getByText('Hermes', { exact: true }).locator('..')).toContainText('Connected')
-})
-
-test('settings warns when Hermes is newer than the version this app was tested with', async ({ app }) => {
-  const warning = settings(app).getByText('Hermes was updated after this app was last tested')
-  await app.goto('/settings')
-  await connected(app)
-  await expect(settings(app).getByText('This app was tested with your version')).toBeVisible()
-  await expect(warning).toHaveCount(0)
+test('About warns when Hermes is newer than the version this app was tested with', async ({ app }) => {
+  const about = app.getByRole('dialog', { name: 'About Clusters' }), warning = about.getByText('Hermes was updated after this app was last tested'), open = async () => { await connected(app); await app.getByRole('button', { name: 'Menu' }).click(); await app.getByRole('menuitem', { name: 'About' }).click(); await expect(about).toBeVisible() }
+  await open(); await expect(warning).toHaveCount(0)
   await app.route('**/api/me', async route => route.fulfill({ json: { ...await (await route.fetch()).json(), hermesTested: false } }))
-  await app.goto('/settings')
-  await expect(warning).toBeVisible()
+  await app.reload(); await open(); await expect(warning).toBeVisible()
   await app.unrouteAll({ behavior: 'ignoreErrors' })
 })
 

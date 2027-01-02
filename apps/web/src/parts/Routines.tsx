@@ -34,6 +34,20 @@ export function AgentRoutines({ agentId }: { agentId: string }) {
   )
 }
 
+/** Those of every Bot, over whatever is open. */
+export function AllRoutines({ onClose }: { onClose: () => void }) {
+  const list = useRoutines(), name = useAgentName(), [open, show] = useState<string | null>(null), chosen = list.data?.find(r => r.id === open)
+  if (open === 'new') return <RoutineForm onClose={() => show(null)} />
+  if (chosen) return <RoutineDialog routine={chosen} onClose={() => show(null)} />
+  return (
+    <Dialog title="Routines" busy={false} onClose={onClose} wide>
+      <p className="quiet">What your Bots do on their own, on a schedule.</p>
+      {list.data ? list.data.length ? <ul className={css.card} aria-label="Routines">{list.data.map(r => <li key={r.id}><button type="button" onClick={() => show(r.id)}><Icon name="calendar" size={18} /><span className={css.words}><span>{r.name}</span><span>{name(r.agentId)} · {say(r.schedule)} · {stateOf(r)}</span></span></button></li>)}</ul> : <div className={css.card}><p className="quiet">Nothing on a schedule yet. You can also just ask a Bot, for example “Every morning at 8, tell me the weather”.</p></div> : list.error ? <Failed error={list.error} onRetry={() => void list.refetch()} /> : <Loading />}
+      <div className={ui.actions}><Button onClick={onClose}>Close</Button><Button kind="primary" onClick={() => show('new')}>New routine</Button></div>
+    </Dialog>
+  )
+}
+
 /** A new one, or a change to one that is there. Without an agent the user chooses one. */
 export function RoutineForm({ agentId, routine: r, onClose }: { agentId?: string; routine?: Routine; onClose: () => void }) {
   const agents = useAgents().data ?? [], [name, setName] = useState(r?.name ?? ''), [prompt, setPrompt] = useState(r?.prompt ?? ''), [who, setWho] = useState(agentId ?? r?.agentId ?? 'default'), [when, set] = useState(r ? fromSchedule(r.schedule) : START)

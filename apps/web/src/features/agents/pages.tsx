@@ -26,8 +26,8 @@ export function AgentsPage() {
   const agents = useAgents()
   return (
     <Page title="Agents">
-      {agents.data?.length && agents.data.every(a => a.status === 'offline') ? <Notice kind="warning">Hermes is not connected, so every agent is offline. They are parts of one program, not separate ones.</Notice> : null}
-      {agents.isPending ? <Loading /> : !agents.data ? <Failed error={agents.error} onRetry={() => void agents.refetch()} /> : agents.data.length === 0 ? <Empty title="No agents">Hermes does not report any.</Empty> : (
+      {agents.data?.length && agents.data.every(a => a.status === 'offline') ? <Notice kind="warning">Your Bots are offline right now.</Notice> : null}
+      {agents.isPending ? <Loading /> : !agents.data ? <Failed error={agents.error} onRetry={() => void agents.refetch()} /> : agents.data.length === 0 ? <Empty title="No agents">There are none yet.</Empty> : (
         <Rows label="Agents">
           {agents.data.map(a => (
             <li key={a.id} className={css.agent}><Avatar id={a.id} size={40} mood={moodOf(a.status)} /><div>
@@ -46,7 +46,7 @@ export function AgentPage() {
   const id = useParams().id!, agents = useAgents(), a = agents.data?.find(x => x.id === id)
   if (agents.isPending) return <Loading />
   if (!agents.data) return <Page title="Agent"><Failed error={agents.error} onRetry={() => void agents.refetch()} /></Page>
-  if (!a) return <Page title="Agent not found"><p>Hermes has no agent with this name. <Link to="/agents">All agents</Link></p></Page>
+  if (!a) return <Page title="Agent not found"><p>There is no Bot with this name. <Link to="/agents">All agents</Link></p></Page>
   return (
     <Page title={a.name} actions={a.enabled && <NewChat agentId={a.id} />}>
       <div className={css.face}><Avatar id={a.id} size={88} mood={moodOf(a.status)} /></div>
@@ -59,7 +59,7 @@ export function AgentPage() {
   )
 }
 
-const KIND: Record<Agent['kind'], string> = { main: 'Main Hermes, your own assistant', built_in: 'One of the first three specialists', custom: 'A specialist you made', outside: 'A Hermes agent outside the team' }
+const KIND: Record<Agent['kind'], string> = { main: 'Clusters, your own assistant', built_in: 'One of the first three specialists', custom: 'A specialist you made', outside: 'An agent outside the team' }
 const HANDS_IN: Record<NonNullable<AgentSetup['result']>, string> = { leads: 'Leads', decisions: 'Decisions', drafts: 'Drafts', findings: 'Findings' }
 
 /** What it may and may not do, its instructions, and changing them. The backend decides what can be changed. */
@@ -75,7 +75,7 @@ function Setup({ id }: { id: string }) {
       {s.why && <p className="quiet">{s.why}</p>}
       {s.problems.map(p => <Notice key={p} kind="error">{p}</Notice>)}
       {life.error && <Notice kind="error">{life.error}</Notice>}
-      <Facts facts={[['It may', s.allowed.length > 0 && <List of={s.allowed} />], ['It can never', s.never.length > 0 && <List of={s.never} />], ['Hands in', s.result && HANDS_IN[s.result]], ['Most steps', s.maxSteps], ['Name in Hermes', s.id]]} />
+      <Facts facts={[['It may', s.allowed.length > 0 && <List of={s.allowed} />], ['It can never', s.never.length > 0 && <List of={s.never} />], ['Hands in', s.result && HANDS_IN[s.result]], ['Most steps', s.maxSteps], ['Internal name', s.id]]} />
       {s.instructions !== null && <details><summary>Instructions</summary><Exact>{s.instructions}</Exact></details>}
       {life.dialogs(s.name)}
     </Section>

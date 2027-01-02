@@ -3,6 +3,8 @@ import { AppError } from './errors.ts'
 import type { HermesConnection } from './hermes/connection.ts'
 
 const FRESH_MS = 5_000
+/** What the user's own assistant is called as long as it has no name in Hermes. */
+export const MAIN = 'Clusters'
 
 /** What Hermes itself says about an agent. What it is doing now is worked out in agent-status.ts. */
 export type Profile = Pick<Agent, 'id' | 'name' | 'description' | 'model' | 'isDefault'>
@@ -17,7 +19,7 @@ export class Agents {
   async list(): Promise<Profile[]> {
     if (this.cached && Date.now() - this.cached.at < FRESH_MS) return this.cached.agents
     const { profiles } = await this.hermes.request<{ profiles: any[] }>('profiles.list', { include_sessions: false })
-    const agents = profiles.map(p => ({ id: p.name, name: p.display_name || (p.is_default ? 'Main Hermes' : p.name), description: p.description ?? '', model: p.model || null, isDefault: !!p.is_default }))
+    const agents = profiles.map(p => ({ id: p.name, name: p.display_name || (p.is_default ? MAIN : p.name), description: p.description ?? '', model: p.model || null, isDefault: !!p.is_default }))
     this.cached = { at: Date.now(), agents }
     return agents
   }

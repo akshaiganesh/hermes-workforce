@@ -49,21 +49,25 @@ Sidebar, from the top: round Search and New Bot buttons (36 px), the pinned bots
 | Approval card | waiting, sending, decided, run out | `parts/Decision.tsx` |
 | Composer | empty (voice), text (send), running (stop), files, offline | `parts/Composer.tsx` |
 | Details pane | chat, group; over the page on narrow windows | `parts/pane.tsx` |
-| Settings | General, Account, Usage, Bot, Permissions, Vault | `features/settings/Settings.tsx` |
+| Settings | General, Models, Bot, Permissions | `features/settings/Settings.tsx` |
 | New bot | empty, named, creating, refused, not possible now | `features/agents/NewBot.tsx` |
 | Manage a bot | Settings, Knowledge, Profile; switched off; what cannot be changed | `features/agents/Manage.tsx`, `features/agents/Knowledge.tsx` |
-| Avatar editor | Bot, Generate, Upload, Reset | `parts/FaceButton.tsx`, `parts/LookPicker.tsx` |
+| Avatar editor | Bot, Upload, Reset | `parts/FaceButton.tsx`, `parts/LookPicker.tsx` |
 | Name and description | words, pointer on them, being written, saving, refused | `ui/InlineText.tsx` |
 | Menu | second menu beside the first, pointer, arrow keys, Home, End, first letter, Escape | `ui/Menu.tsx` |
 | Search and shortcuts | results by kind, nothing found | `shell/Palette.tsx` |
-| Not available yet | a short word at the bottom after a press | `parts/later.tsx` |
+| Model menu | models by provider, newest first; not in the plan; no credit left; confirmation | `parts/ModelPicker.tsx` |
+| Connect apps | found, connecting, connected, sign-in run out | `features/apps/Apps.tsx`, `parts/Connect.tsx` |
+| Steps of an answer | running, done, failed; details behind a click | `parts/Steps.tsx`, `parts/activity.ts` |
+| Voice chat | listening, writing down, thinking, speaking, paused | `parts/VoiceChat.tsx` |
+| Short word at the bottom | what just happened, such as "Copied" | `parts/later.tsx` |
 | Loading, empty, error | a quiet line in the place of the content | `ui/`, each page |
 
 Messages of one speaker are 4 px apart and share flat corners (6 px). A change of speaker leaves 16 px. A time is shown at the start, after an hour of silence and on a new day.
 
 ## When bots talk to each other
 
-When Main Hermes gives work to a specialist, a quiet line stands in the chat where that happened: "Messaged Scout" (24 px high, 16 px above and below, 12 px text, a face of 16 px). Work given in one go is one line: one name, two names, or "3 Bots" with a list. When the work is done, "Message from Scout" takes the place of Hermes's note. The newest chat of the specialist shows "Message from Main Hermes", and so does its row in the sidebar until something newer is said there.
+When the leader (Clusters, inside Hermes called Main Hermes) gives work to a specialist, a quiet line stands in the chat where that happened: "Messaged Scout" (24 px high, 16 px above and below, 12 px text, a face of 16 px). Work given in one go is one line: one name, two names, or "3 Bots" with a list. When the work is done, "Message from Scout" takes the place of Hermes's note. The newest chat of the specialist shows "Message from Clusters", and so does its row in the sidebar until something newer is said there.
 
 A name opens the exchange: a sheet over the chat with the exact task text and the answer. It rises 20 px in 300 ms. "Close chat" and Escape close it.
 
@@ -117,11 +121,13 @@ Everything is changed afterwards, and each change is saved at once. The name and
 
 At 1100 px and below the details pane lies over the chat. At 640 px and below there is either the list of bots or one chat with a button back to the list, and settings and the details pane cover the page.
 
-## What is hidden
+## Ordinary words first
+
+The app is for people who do not know what a tool call is. So the chat says "Searching the web for …", and the steps open only with a click. Sources stand under an answer as links, a file is a card with a download, and a picture is shown. When an answer needs an app that is not connected, a card with **Sign in** and **Not now** stands in the chat.
 
 The pages this app had before (home, approvals, goals, tasks, memory, activity, security, all agents and chats) have no place in the reference, so nothing leads to them. They still work at their addresses, and `/more` lists them. What needs an answer from the user does not depend on them: requests, questions, notes to keep and tasks that stopped appear in the chat of the bot they come from, plans in the chat of the leader, and requests from a group in the group as well. An orange dot marks the bot or the group in the sidebar. All of this is in `parts/Waiting.tsx`.
 
-"Stop workforce" is in the settings under Permissions. While the workforce is stopped, a bar above every page offers to resume it. A single task is stopped with the stop button in the chat of the bot that works on it.
+"Stop team" is in the settings under Permissions. While the team is stopped, a bar above every page offers to resume it. A single task is stopped with the stop button in the chat of the bot that works on it.
 
 ## Shortcuts
 
@@ -132,14 +138,16 @@ The pages this app had before (home, approvals, goals, tasks, memory, activity, 
 | Grok Bot | Here | Reason |
 |---|---|---|
 | One endless chat per bot | Several chats per bot; "New chat" is in the right-click menu and the details pane | Hermes keeps separate chats |
-| Voice, sharing, connecting apps, a cloud computer, routines, the vault, usage, upgrading, accent, language | The controls are there and say that they are not available yet | No backend for them |
-| Permissions set in the app | Shown, with the remark that Hermes decides, and the button that stops the workforce | No backend for the rest; the stop has to be within reach |
-| An account with a plan | The name of this device and the state of Hermes | The app has no accounts |
+| The maker chooses the model | A menu in the chat with every model Hermes is set up for. It counts for that chat | Hermes works with many providers |
+| Price, usage, upgrading, account | Left out | The app sells nothing and has no accounts |
+| A cloud computer | The browser of each specialist, shown beside the chat. Main Hermes works on this computer | Hermes runs at home |
+| Sharing a chat by link | A copy of the chat, or its text | Nothing here is on the internet |
+| Meetings, the vault, references, a generated avatar, the choice of a voice | Left out, without a button that leads nowhere | Hermes offers nothing for them |
+| Linking a phone number | The messengers that Hermes is already linked to are shown | Linking a new one is done in Hermes |
+| Own rules for approvals | "When risky" or "Always", and the button that stops the workforce | These are the choices of Hermes |
 | The font of its maker | Inter, unless the computer has a font of its own | Their font is theirs, so it is not published here |
 | Buttons of the window | None | A browser window has its own |
 | Last message under every name | The chat's title or what the bot is for, when Hermes sends no preview | Hermes sends an empty preview for some chats |
-| Connectors, devices, meetings, references, a generated or uploaded avatar | The same places, which say that there is nothing yet | No backend for them |
-| The chosen face belongs to the bot | Kept in this browser; other devices show the face that follows from the name in Hermes | Hermes has no faces |
-| Pins, hidden agents and theme follow the account | Kept in this browser only | No backend for it |
-| The face turns into a ring of dots while it waits for something, a radar while it searches, and a ring that fills with progress | Only the three dots for thinking | Hermes does not say which of these it does |
+| Faces, pins, unread marks and theme follow the account | Kept in this browser only | Hermes has no place for them |
+| The face turns into a ring of dots, a radar or a ring of progress | Only the three dots for thinking; what it does is said in words | Hermes does not say how far it is |
 | The face is a lit, rounded body drawn on a canvas | A flat drawing in SVG | Our own faces stay as they are |

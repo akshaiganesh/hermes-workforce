@@ -1,20 +1,19 @@
-/** Who an agent is, beside its chat. What has nothing behind it yet is drawn and says so when it is used. */
+/** Who an agent is, beside its chat. */
 import { useState } from 'react'
 import { Link, useNavigate } from 'react-router'
-import { api } from '../api/client.ts'
-import { useAction, useAgents, useChangeAgent, useChats, useSetup } from '../api/queries.ts'
+import { api, fileAt } from '../api/client.ts'
+import { useAction, useAgents, useChangeAgent, useChats, useMessages, useSetup } from '../api/queries.ts'
 import { errorText, Failed } from '../ui/Empty.tsx'
 import { Icon } from '../ui/Icon.tsx'
 import { InlineText } from '../ui/InlineText.tsx'
 import { Loading } from '../ui/Loading.tsx'
-import { Select } from '../ui/Select.tsx'
 import { onTabKey } from '../ui/tabs.ts'
 import { formatShort } from '../ui/Time.tsx'
 import { aboutOf } from './about.ts'
 import { Avatar, moodOf } from './Avatar.tsx'
 import { Computer } from './Computer.tsx'
 import { FaceButton } from './FaceButton.tsx'
-import { later } from './later.tsx'
+import { madeIn } from './media.ts'
 import { Pane } from './pane.tsx'
 import { agentAt, chatAt, draftAt } from './places.ts'
 import { AgentRoutines } from './Routines.tsx'
@@ -46,14 +45,11 @@ function About({ agentId, about }: { agentId: string; about: string }) {
 }
 
 function Activity({ name, agentId, about }: { name: string; agentId: string; about: string }) {
-  const [hidden, hide] = useState(false)
   return (
     <>
       <About agentId={agentId} about={about} />
       <AgentRoutines agentId={agentId} />
-      {!hidden && <DetailSection title="Suggested" action={<button type="button" onClick={() => hide(true)}>Hide</button>}><ul className={css.card}><li><button type="button" onClick={later('Adding it to a meeting')}><Icon name="calendar" size={18} /><span className={css.words}><span>Add to meeting</span></span></button></li></ul></DetailSection>}
       <Computer agentId={agentId} name={name} />
-      <DetailSection title="Voice chat"><ul className={css.card}><li><div style={{ margin: '-3px -5px -3px 0', width: 'auto' }}><span className={css.words}><span>Voice</span></span><Select ghost label="Voice" value="none" options={[{ value: 'none', name: 'None' }]} onChange={later('Voice chat')} /></div></li></ul></DetailSection>
     </>
   )
 }
@@ -69,7 +65,15 @@ function Library({ agentId, id }: { agentId: string; id?: string }) {
       <DetailSection title="Team">
         <ul className={css.card}><li><button type="button" disabled={team.isPending} onClick={() => team.mutate(null, { onSuccess: c => void go(chatAt(agentId, c.id)) })}><Icon name="chat" size={18} /><span className={css.words}><span>Messages from other Bots</span>{team.error && <span>{errorText(team.error)}</span>}</span></button></li></ul>
       </DetailSection>
-      <DetailSection title="Files"><div className={css.card}><p className="quiet">Files are not listed here yet</p></div></DetailSection>
+      {id && <Files agentId={agentId} id={id} />}
     </>
   )
+}
+
+/** What the agent made or wrote in the open chat, newest first. */
+function Files({ agentId, id }: { agentId: string; id: string }) {
+  const messages = useMessages(agentId, id).data?.pages.toReversed().flatMap(p => p.messages) ?? []
+  const made = messages.flatMap(m => m.role === 'agent' ? madeIn(m.text).files.map(f => f.path) : m.tool?.name === 'write_file' && typeof (m.tool.args as { path?: unknown } | null)?.path === 'string' ? [(m.tool.args as { path: string }).path] : [])
+  const all = [...new Set(made.reverse())].filter(p => /^[~/]/.test(p))
+  return <DetailSection title="Files">{all.length ? <ul className={css.card} aria-label="Files from this chat">{all.map(p => <li key={p}><a href={fileAt(p)} target="_blank" rel="noopener noreferrer"><Icon name="file" size={18} /><span className={css.words}><span>{p.split('/').at(-1)}</span></span></a></li>)}</ul> : <div className={css.card}><p className="quiet">Files made in this chat appear here</p></div>}</DetailSection>
 }

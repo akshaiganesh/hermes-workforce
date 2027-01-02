@@ -20,7 +20,7 @@ const GUARD_LOOKS_MS = 5000
 export const STOPPED_BY_YOU = 'Stopped by you'
 const WORDS: Record<string, string> = {
   created: 'Task created', claimed: 'Task started', completed: 'Task finished', blocked: 'Task stopped', unblocked: 'Task ready again', assigned: 'Task assigned',
-  commented: 'New comment', crashed: 'Worker crashed', timed_out: 'Task ran out of time', gave_up: 'Hermes gave up on the task', archived: 'Task archived',
+  commented: 'New comment', crashed: 'Worker crashed', timed_out: 'Task ran out of time', gave_up: 'Gave up on the task', archived: 'Task archived',
 }
 
 const exact = (t: any): Exact => ({ id: t.id, title: t.title, body: t.body ?? '', assigneeId: t.assignee || null })

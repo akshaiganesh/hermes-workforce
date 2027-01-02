@@ -1,0 +1,21 @@
+.button { flex: none; display: inline-flex; align-items: center; gap: 2px; height: 28px; max-width: 190px; padding: 0 6px 0 9px; border: 0; border-radius: 999px; background: none; color: var(--text-faint); font-size: var(--small); line-height: 18px; white-space: nowrap; cursor: pointer; transition: background var(--fast) var(--ease), color var(--fast) var(--ease); }
+.button:hover, .button[aria-expanded='true'] { background: var(--quiet); color: var(--text); }
+.button:disabled { opacity: 0.5; cursor: default; }
+.button span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.button svg { flex: none; }
+.box { position: fixed; z-index: 20; display: flex; flex-direction: column; width: 300px; max-width: calc(100vw - 24px); max-height: min(420px, 60dvh); border-radius: 16px; background: var(--raised); box-shadow: var(--shadow-float); animation: pop var(--fast) cubic-bezier(0.165, 0.84, 0.44, 1); transform-origin: bottom right; }
+.search { flex: none; display: flex; align-items: center; gap: 8px; padding: 10px 14px; border-bottom: 1px solid var(--line); color: var(--icon); }
+.search input { flex: 1; min-width: 0; height: 20px; padding: 0; border: 0; outline: 0; background: none; color: var(--text); font-size: 14px; line-height: 20px; }
+.search input::placeholder { color: var(--text-hint); }
+.list { flex: 1; min-height: 60px; padding: 5px 6px 6px; overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--line-strong) transparent; }
+.list p { margin: 0; padding: 8px 8px 4px; font-size: var(--tiny); line-height: 16px; color: var(--text-faint); }
+.model { display: flex; align-items: center; gap: 8px; min-height: 34px; padding: 7px 8px; border-radius: 10px; font-size: 14px; line-height: 18px; cursor: default; }
+.model[data-here] { background: var(--hover); }
+.model[aria-disabled] { color: var(--text-faint); }
+.model span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.model small { flex: none; font-size: var(--tiny); color: var(--text-faint); }
+.model svg { flex: none; color: var(--text); }
+.more { width: 100%; padding: 7px 8px; border: 0; border-radius: 10px; background: none; color: var(--text-quiet); font-size: var(--small); line-height: 18px; text-align: left; cursor: pointer; }
+.more:hover { background: var(--hover); color: var(--text); }
+@keyframes pop { from { opacity: 0; transform: scale(0.97); } }
+@media (max-width: 640px) { .button { max-width: 104px; padding-left: 6px; } .search input { font-size: 16px; } .model { min-height: 40px; } }

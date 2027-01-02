@@ -9,9 +9,8 @@ import { aboutOf } from './about.ts'
 import { Avatar, GroupAvatar, moodOf } from './Avatar.tsx'
 import { chatOf } from './board.ts'
 import { lastGiven } from './handoffs.ts'
-import { later } from './later.tsx'
 import { chatAt, draftAt, groupAt } from './places.ts'
-import { setPrefs, usePrefs } from './prefs.ts'
+import { markRead, markUnread, setPrefs, usePrefs } from './prefs.ts'
 import ui from '../ui/ui.module.css'
 import css from './Roster.module.css'
 
@@ -34,16 +33,16 @@ export function useRoster() {
 type Entry = ReturnType<typeof useRoster>['lines'][number]
 
 export function Roster({ compact = false }: { compact?: boolean }) {
-  const { tiles, lines, pinned, hiddenKeys, calling, isPending, error, retry } = useRoster(), go = useNavigate(), [menu, open] = useState<{ entry: Entry; at: Anchor }>()
+  const { tiles, lines, pinned, hiddenKeys, calling, isPending, error, retry } = useRoster(), go = useNavigate(), { unread } = usePrefs(), [menu, open] = useState<{ entry: Entry; at: Anchor }>()
   const onMenu = (entry: Entry) => (e: MouseEvent<HTMLElement>) => { e.preventDefault(); const r = e.currentTarget.getBoundingClientRect(); open({ entry, at: e.clientX || e.clientY ? { x: e.clientX, y: e.clientY } : { x: r.left + 24, y: r.bottom } }) }
   const pin = (key: string) => setPrefs({ pinned: pinned.includes(key) ? pinned.filter(k => k !== key) : [...pinned, key] })
   const items = ({ key, agent }: Entry): MenuItem[] => [
     { name: pinned.includes(key) ? 'Unpin' : 'Pin', icon: 'pin', onChoose: () => pin(key) },
-    { name: 'Mark as unread', icon: 'chat', onChoose: later('Marking as unread') },
+    unread.includes(key) ? { name: 'Mark as read', icon: 'chat', onChoose: () => markRead(key) } : { name: 'Mark as unread', icon: 'chat', onChoose: () => markUnread(key) },
     ...agent ? [{ name: 'New chat', icon: 'plus' as const, disabled: !agent.enabled, onChoose: () => void go(draftAt(agent.id)) }] : [],
     { name: 'Hide from sidebar', icon: 'hide', apart: true, onChoose: () => setPrefs({ hidden: [...hiddenKeys, key] }) },
   ]
-  const draw = (e: Entry, tile: boolean) => <li key={e.key}>{e.agent ? <OfAgent agent={e.agent} calls={calling.has(e.key)} tile={tile} onMenu={onMenu(e)} /> : <OfGroup group={e.group} calls={calling.has(e.key)} tile={tile} onMenu={onMenu(e)} />}</li>
+  const draw = (e: Entry, tile: boolean) => <li key={e.key}>{e.agent ? <OfAgent agent={e.agent} unread={unread.includes(e.key)} calls={calling.has(e.key)} tile={tile} onMenu={onMenu(e)} /> : <OfGroup group={e.group} unread={unread.includes(e.key)} calls={calling.has(e.key)} tile={tile} onMenu={onMenu(e)} />}</li>
   return (
     <div className={css.roster} data-compact={compact}>
       {isPending && <div className={css.ghosts} role="status"><span className="unseen">Loading</span><i /><i /><i /></div>}
@@ -58,7 +57,7 @@ export function Roster({ compact = false }: { compact?: boolean }) {
 /** The words without the signs of Markdown, for one line. */
 const plain = (text: string) => text.replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/[*_`#>|~]+/g, '').replace(/\s+/g, ' ').trim()
 
-interface Shown { tile: boolean; /** Something waits for the user there. */ calls: boolean; onMenu: (e: MouseEvent<HTMLElement>) => void }
+interface Shown { tile: boolean; unread: boolean; /** Something waits for the user there. */ calls: boolean; onMenu: (e: MouseEvent<HTMLElement>) => void }
 function OfAgent({ agent: a, calls, ...rest }: { agent: Agent } & Shown) {
   const last = useChats(a.id, {}).data?.pages[0]?.conversations[0], path = useLocation().pathname, mood = calls ? 'waiting' : moodOf(a.status)
   const name = useAgentName(), told = lastGiven(useTasks().data ?? [], a.id), news = told && told.startedAt! > (last?.updatedAt ?? 0) ? `Message from ${name(told.createdBy)}: ${told.title}` : ''
@@ -74,9 +73,9 @@ function OfGroup({ group: g, calls, ...rest }: { group: Group } & Shown) {
 
 interface LineProps extends Omit<Shown, 'calls'> { to: string; name: string; words: string; here: boolean; busy?: boolean; attention?: boolean; /** It leads the others. */ lead?: boolean; face: ReactNode }
 /** The link is named after the agent alone. What it said comes after that as a description. */
-const Line = ({ tile, onMenu, to, name, words, here, busy, attention, lead, face }: LineProps) => (
-  <Link to={to} className={tile ? css.tile : css.line} aria-current={here ? 'page' : undefined} aria-label={attention ? `${name}, needs attention` : name} aria-description={words} onContextMenu={onMenu}>
-    <span className={css.face}>{face}{lead && tile && <i className={css.star}><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="m8 3.900 1.250 2.550 2.800.400-2.030 1.970.480 2.780L8 10.300l-2.500 1.300.480-2.780L3.950 6.850l2.800-.400Z" fill="#f5f5f5" /></svg></i>}{attention && <i className={css.attention} />}</span>
+const Line = ({ tile, unread, onMenu, to, name, words, here, busy, attention, lead, face }: LineProps) => (
+  <Link to={to} className={tile ? css.tile : css.line} aria-current={here ? 'page' : undefined} aria-label={attention ? `${name}, needs attention` : unread ? `${name}, unread` : name} data-unread={unread || undefined} aria-description={words} onContextMenu={onMenu}>
+    <span className={css.face}>{face}{lead && tile && <i className={css.star}><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="m8 3.900 1.250 2.550 2.800.400-2.030 1.970.480 2.780L8 10.300l-2.500 1.300.480-2.780L3.950 6.850l2.800-.400Z" fill="#f5f5f5" /></svg></i>}{attention ? <i className={css.attention} /> : unread && <i className={css.attention} data-unread />}</span>
     <span className={css.name}>{name}</span>
     {!tile && <span className={`${css.words} ${busy ? ui.shimmer : ''}`}>{words}</span>}
   </Link>

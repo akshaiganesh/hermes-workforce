@@ -3,11 +3,11 @@ import { use, useState, type ReactNode } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { Link, useNavigate, useParams } from 'react-router'
 import type { AgentChange, AgentSetup } from '@workforce/protocol'
-import { useAgentOptions, useAgents, useChangeAgent, useSetup } from '../../api/queries.ts'
+import { useAgentOptions, useAgents, useApps, useChangeAgent, useSetup } from '../../api/queries.ts'
 import { Avatar, inkOf, isPinned, moodOf, useLook } from '../../parts/Avatar.tsx'
+import { AppLogo } from '../../parts/Connect.tsx'
 import { useComputer } from '../../parts/Computer.tsx'
 import { FaceButton } from '../../parts/FaceButton.tsx'
-import { later } from '../../parts/later.tsx'
 import { OverContext } from '../../shell/over.ts'
 import { openAt } from '../../shell/Palette.tsx'
 import { useShortcuts } from '../../shell/useShortcuts.ts'
@@ -16,7 +16,6 @@ import { errorText, Failed } from '../../ui/Empty.tsx'
 import { Icon, type IconName } from '../../ui/Icon.tsx'
 import { InlineText } from '../../ui/InlineText.tsx'
 import { Loading } from '../../ui/Loading.tsx'
-import { MenuButton } from '../../ui/Menu.tsx'
 import { Notice } from '../../ui/Notice.tsx'
 import { Page } from '../../ui/Page.tsx'
 import { Select, Switch } from '../../ui/Select.tsx'
@@ -35,13 +34,12 @@ function Manage({ id }: { id: string }) {
   const life = useLife(id, () => void go('/')), setup = useSetup(id, !life.gone), s = setup.data, [tab, show] = useState<typeof TABS[number]>('Settings'), [more, open] = useState(false), leave = () => void go(openAt(client, id))
   useShortcuts(e => e.key === 'Escape' && !(e.target as Element).closest?.('input, textarea') ? leave : undefined)
   if (agents.isPending) return <Loading />
-  if (!a) return <Page title="Bot not found">{agents.error ? <Failed error={agents.error} onRetry={() => void agents.refetch()} /> : <p>Hermes has no agent with this name. <Link to="/">Back to all Bots</Link></p>}</Page>
+  if (!a) return <Page title="Bot not found">{agents.error ? <Failed error={agents.error} onRetry={() => void agents.refetch()} /> : <p>There is no Bot with this name. <Link to="/">Back to all Bots</Link></p>}</Page>
   return (
     <div className={css.screen}>
       <title>{a.name}</title>
       <div className={css.cover} style={{ color: inkOf(look) }}>{(look.colour !== 'lead' || isPinned(look.shape)) && <i />}</div>
       <div className={css.top}>
-        <MenuButton label="Share" end width={260} roomy className={shell.share} items={[{ name: 'Create a copy', icon: 'copies', onChoose: later('Creating a copy') }]}>Share</MenuButton>
         <button type="button" className={shell.tool} aria-label="Back to chat" title="Back to chat" onClick={leave}><Icon name="close" size={18} /></button>
       </div>
       <div className={css.column}>
@@ -68,16 +66,14 @@ export const Row = ({ title, about, icon, onOpen, open, tall, children }: RowPro
 }
 
 function Settings({ s, more, onMore, life }: { s: AgentSetup; more: boolean; onMore: () => void; life: ReturnType<typeof useLife> }) {
-  const computer = useComputer(s.id, s.name)
+  const computer = useComputer(s.id, s.name), show = use(OverContext), apps = useApps().data?.filter(a => a.accounts.length) ?? []
   return (
     <>
-      <Part title="Bot's connectors" action={<button type="button" onClick={later('Connecting apps')}>Connect apps</button>}><Row icon="plug" title="No apps are connected to this Bot yet" /></Part>
-      <Part title="Devices" action={<button type="button" onClick={later('Adding a device')}>Add</button>}>
+      <Part title="Connected apps" action={<button type="button" onClick={() => show('apps')}>Connect apps</button>}>{apps.length ? apps.map(a => <Row key={a.id} title={a.name} about={a.accounts.map(x => x.name).filter(Boolean).join(', ') || a.description}><AppLogo id={a.id} name={a.name} plain={!a.logo} /></Row>) : <Row icon="plug" title="No apps are connected yet" about="Connected apps work for all your Bots that may use them" />}</Part>
+      <Part title="Devices">
         <Row tall title="Bot's computer" about={computer.words} {...(computer.able && { onOpen: computer.open })}><span className={css.computer}><Avatar id={s.id} size={28} mood={computer.mood} /></span></Row>
         {computer.window}
       </Part>
-      <Part low title="Meetings"><Row title="Interactive by default" about="Anyone in a meeting can talk to your Bot"><Switch label="Interactive by default" on={false} onChange={later('Joining meetings')} /></Row></Part>
-      <Part low title="Voice chat"><Row title="Voice"><Select label="Voice" value="none" options={[{ value: 'none', name: 'None' }]} onChange={later('Voice chat')} /></Row></Part>
       {s.editable && <Part low title="Advanced"><Row title="Model, skills and limits" about={s.deletable ? 'Also to switch this Bot off or delete it' : 'Also to switch this Bot off'} onOpen={onMore} open={more}><Icon name="down" /></Row></Part>}
       {s.editable && more && <Advanced s={s} life={life} />}
     </>
@@ -97,14 +93,14 @@ function Advanced({ s, life }: { s: AgentSetup; life: ReturnType<typeof useLife>
   return (
     <div className={css.parts} aria-busy={isPending}>
       {error || life.error ? <Notice kind="error">{life.error ?? errorText(error)}</Notice> : null}
-      <Part low title="Model"><Row title="Model" about="From the login that Main Hermes already uses"><Select label="Model" value={now.model ?? ''} options={models.map(m => ({ value: m, name: m }))} onChange={model => change({ model })} /></Row></Part>
+      <Part low title="Model"><Row title="Model" about="Answers its chats and does its tasks"><Select label="Model" value={now.model ?? ''} options={models.map(m => ({ value: m, name: m }))} onChange={model => change({ model })} /></Row></Part>
       <Part low title="Skills">{s.permissionsFixed ? <Row title="Fixed for the first three specialists" about={s.allowed.join(', ')} /> : o.data.permissions.map(p => <Row key={p.key} title={p.label} about={p.detail}><Switch label={p.label} on={now[p.key]} onChange={on => change({ [p.key]: on })} /></Row>)}</Part>
       <Part low title="Tasks">
         {!s.permissionsFixed && <Row title="What it hands in" about={result?.detail}><Select label="What it hands in" value={now.result ?? 'findings'} options={o.data.results.map(r => ({ value: r.key, name: r.label }))} onChange={result => change({ result })} /></Row>}
         <Row title="Most steps in one task" about="More steps can use more of your model allowance"><Select label="Most steps in one task" value={String(now.maxSteps ?? 20)} options={steps.map(n => ({ value: String(n), name: String(n) }))} onChange={n => change({ maxSteps: Number(n) })} /></Row>
       </Part>
       <Part low title="This Bot">
-        <Row title="Switched on" about="It gets work from Main Hermes and answers you"><Switch label="Switched on" on={s.enabled} onChange={on => { if (!life.busy) life.turn(on) }} /></Row>
+        <Row title="Switched on" about="It gets work from the team and answers you"><Switch label="Switched on" on={s.enabled} onChange={on => { if (!life.busy) life.turn(on) }} /></Row>
         {s.deletable && <Row title="Delete this Bot" about="A copy stays on this computer"><Button kind="danger" onClick={life.askToDelete}>Delete</Button></Row>}
       </Part>
     </div>

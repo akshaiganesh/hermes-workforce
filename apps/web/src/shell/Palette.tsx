@@ -6,7 +6,6 @@ import type { Conversation } from '@workforce/protocol'
 import { latestChat, useAgentName } from '../api/queries.ts'
 import { aboutOf } from '../parts/about.ts'
 import { Avatar, GroupAvatar } from '../parts/Avatar.tsx'
-import { later } from '../parts/later.tsx'
 import { chatAt, draftAt, groupAt } from '../parts/places.ts'
 import { setPrefs, usePrefs } from '../parts/prefs.ts'
 import { useRoster } from '../parts/Roster.tsx'
@@ -37,9 +36,10 @@ export function Palette({ onClose, onOver }: { onClose: () => void; onOver: (wha
     ...wanted.length ? chats.map(c => ({ key: `${c.agentId} ${c.id}`, kind: 'Chats', name: c.title || c.preview || 'New chat', about: name(c.agentId), face: <Avatar id={c.agentId} size={32} />, act: () => void go(chatAt(c.agentId, c.id)) })) : [],
     { key: 'bot', kind: 'Actions', name: 'New Bot', face: sign('plus'), act: () => onOver('bot') },
     { key: 'group', kind: 'Actions', name: 'New group chat', face: sign('agents'), act: () => onOver('group') },
+    { key: 'routines', kind: 'Actions', name: 'Routines', face: sign('calendar'), act: () => onOver('routines') },
     { key: 'settings', kind: 'Actions', name: 'Settings', keys: 'Ctrl ,', face: sign('gear'), act: () => onOver('settings') },
     { key: 'keys', kind: 'Actions', name: 'Keyboard shortcuts', keys: 'Ctrl /', face: sign('keys'), act: () => onOver('keys') },
-    { key: 'apps', kind: 'Actions', name: 'Connect apps', face: sign('apps'), act: later('Connecting apps') },
+    { key: 'apps', kind: 'Actions', name: 'Connect apps', face: sign('apps'), act: () => onOver('apps') },
   ]
   const count: Record<string, number> = {}
   const found = all.filter(f => wanted.every(w => `${f.name} ${f.about ?? ''}`.toLowerCase().includes(w))).filter(f => (count[f.kind] = (count[f.kind] ?? 0) + 1) <= PER_KIND), here = Math.min(at, found.length - 1)

@@ -44,7 +44,7 @@ export function HomePage() {
         {agents.data ? <Rows label="Agents">{agents.data.map(a => <li key={a.id} className={css.agent}><Avatar id={a.id} size={28} mood={moodOf(a.status)} /><Row><Link className="named" to={agentAt(a.id)}>{a.name}</Link><AgentBadge status={a.status} /></Row></li>)}</Rows> : agents.error ? <Failed error={agents.error} onRetry={() => void agents.refetch()} /> : <Loading />}
       </Section>
       <Section title="Recent activity" actions={<Link to="/activity">All activity</Link>}>
-        {recent.data?.pages[0]?.items.length ? <Timeline items={recent.data.pages[0].items} /> : <p className="quiet">Nothing yet. <Link to="/chats">Start a chat</Link> or give Main Hermes a <Link to="/goals">goal</Link>.</p>}
+        {recent.data?.pages[0]?.items.length ? <Timeline items={recent.data.pages[0].items} /> : <p className="quiet">Nothing yet. <Link to="/chats">Start a chat</Link> or give Clusters a <Link to="/goals">goal</Link>.</p>}
       </Section>
     </Page>
     {main?.enabled && <div className={`${parts.dock} ${css.dock}`}><StartChat agentId={main.id} /></div>}

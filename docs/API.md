@@ -66,6 +66,19 @@ One per user action, reused on every retry. A repeat returns the first result. N
 | `GET /api/browsers` | What each specialist's browser shows. `POST` `take`, `give-back` and `close`, and `input` while it is yours. `DELETE` forgets its sign-ins |
 | `POST /api/voice/transcribe`, `POST /api/voice/speak` | Sound to words and words to sound, with Hermes's own services |
 
+## Models, apps, skills and files
+| | |
+|---|---|
+| `GET /api/models?agentId=…` | The providers and models Hermes is set up for. `available: false`: not in the plan. `noCredit`: the provider asked for payment within the last hour |
+| `POST …/conversations/:id/model` | Changes the model of one chat, never the usual one. An answer with `confirm` changed nothing yet: show the text and send the same again with `confirmed: true`. `later: true`: it counts from the next answer |
+| `POST …/conversations/:id/copy` | A new chat with the same history |
+| `GET /api/apps`, `POST /api/apps/:id/connect`, `GET /api/apps/connecting/:id`, `DELETE /api/apps/accounts/:id` | Apps such as a mailbox or a calendar. Connecting gives an address where the user signs in, at the app itself. Ask for its progress until it is no longer `waiting` |
+| `POST …/conversations/:id/connect` | Answers an agent that asked for an app in the middle of its work |
+| `GET`, `POST /api/tool-servers`, `PATCH`, `DELETE /api/tool-servers/:name` | Connections added by their address |
+| `GET /api/agents/:id/skills`, `PATCH …/skills/:name` | What an agent has learned to do, on or off |
+| `GET /api/files?path=…` | A file an agent made. Pictures, sound, video and PDF are shown, everything else is downloaded |
+| `GET`, `PATCH /api/settings` | When Hermes asks first, and which messengers it is linked to |
+
 Steps with consequences outside arrive as ordinary decisions and count as refused after four minutes.
 
 ## Live events

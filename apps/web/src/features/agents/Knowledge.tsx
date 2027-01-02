@@ -1,13 +1,15 @@
 /** What a Bot can do, what it is told and what it must not do. */
 import { useId, useRef, useState } from 'react'
 import type { AgentSetup } from '@workforce/protocol'
-import { useAgentOptions, useChangeAgent, useSetup } from '../../api/queries.ts'
-import { later } from '../../parts/later.tsx'
+import { api } from '../../api/client.ts'
+import { keys, useAction, useAgentOptions, useChangeAgent, useSetup, useSkills } from '../../api/queries.ts'
 import { Button } from '../../ui/Button.tsx'
-import { errorText } from '../../ui/Empty.tsx'
+import { errorText, Failed } from '../../ui/Empty.tsx'
 import { Icon } from '../../ui/Icon.tsx'
+import { Loading } from '../../ui/Loading.tsx'
 import { MenuButton } from '../../ui/Menu.tsx'
 import { Notice } from '../../ui/Notice.tsx'
+import { Switch } from '../../ui/Select.tsx'
 import { useModal } from '../../ui/useModal.ts'
 import { Part, Row } from './Manage.tsx'
 import css from './Manage.module.css'
@@ -22,15 +24,27 @@ export function Knowledge({ s, onManage }: { s: AgentSetup; onManage: () => void
   return (
     <>
       {error ? <Notice kind="error">{errorText(error)}</Notice> : null}
-      <Part title="Skills" action={missing.length ? <MenuButton label="Add a skill" end items={missing.map(p => ({ name: p.label, disabled: isPending, onChoose: () => void save({ [p.key]: true }).catch(() => {}) }))}>Add<Icon name="down" size={14} /></MenuButton> : open ? undefined : <button type="button" onClick={later(`Adding skills to ${s.name}`)}>Add</button>}
+      {s.kind === 'main' && <Learned id={s.id} />}
+      <Part title={s.kind === 'main' ? 'Tools' : 'Skills'} action={missing.length ? <MenuButton label="Add a skill" end items={missing.map(p => ({ name: p.label, disabled: isPending, onChoose: () => void save({ [p.key]: true }).catch(() => {}) }))}>Add<Icon name="down" size={14} /></MenuButton> : undefined}
         under={open ? <p className={css.under}>It can use only what is listed here. <button type="button" onClick={onManage}>Manage skills</button></p> : skills.length > SHOWN && !all ? <p className={css.under}>{skills.length - SHOWN} more. <button type="button" onClick={() => showAll(true)}>Show all</button></p> : undefined}>
         {skills.length ? <div className={css.plain}>{(all || open ? skills : skills.slice(0, SHOWN)).map(k => <Row key={k.title} icon="book" title={k.title} about={k.about} />)}</div> : <p className={css.none}>No skills yet</p>}
       </Part>
-      <Part title="References" action={<button type="button" onClick={later('Adding a reference')}>Add</button>}><p className={css.none}>No references yet</p></Part>
-      <Part title="Profile">{s.instructions !== null && s.editable ? <Row icon="page" title={s.instructions.replace(/\s+/g, ' ') || 'What this Bot is and how it works'} onOpen={() => write(true)} /> : <Row icon="page" title={s.why ?? 'It is kept in Hermes'} />}</Part>
+      <Part title="Profile">{s.instructions !== null && s.editable ? <Row icon="page" title={s.instructions.replace(/\s+/g, ' ') || 'What this Bot is and how it works'} onOpen={() => write(true)} /> : <Row icon="page" title={s.why ?? 'It cannot be changed here'} />}</Part>
       <Part title="Rules">{s.never.length ? <div className={css.plain}><Row icon="shield" title="It can never get" about={s.never.join(', ')} /></div> : <p className={css.none}>No rules yet</p>}</Part>
       {writing && <Profile start={s} onClose={() => write(false)} />}
     </>
+  )
+}
+
+/** What it knows how to do, each to be switched on or off. What it learned here comes first. */
+function Learned({ id }: { id: string }) {
+  const { data, error, refetch } = useSkills(id), [all, showAll] = useState(false), turn = useAction(({ name, on }: { name: string; on: boolean }) => api.switchSkill(id, name, on), keys.skills)
+  const skills = [...data ?? []].sort((a, b) => Number(b.own) - Number(a.own) || a.title.localeCompare(b.title)), coming = turn.isPending ? turn.variables : undefined
+  return (
+    <Part title="Skills" under={skills.length > SHOWN && !all ? <p className={css.under}>{skills.length - SHOWN} more. <button type="button" onClick={() => showAll(true)}>Show all</button></p> : <p className={css.under}>To teach a new one, ask in the chat: “Learn how to do this and remember it as a skill”.</p>}>
+      {turn.error ? <Notice kind="error">{errorText(turn.error)}</Notice> : null}
+      {!data ? error ? <Failed error={error} onRetry={() => void refetch()} /> : <Loading /> : skills.length ? <div className={css.plain}>{(all ? skills : skills.slice(0, SHOWN)).map(k => <Row key={k.name} icon="book" title={k.title} about={k.description}><Switch label={k.title} on={coming?.name === k.name ? coming.on : k.on} onChange={on => turn.mutate({ name: k.name, on })} /></Row>)}</div> : <p className={css.none}>No skills yet</p>}
+    </Part>
   )
 }
 

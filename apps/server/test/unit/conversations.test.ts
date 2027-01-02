@@ -64,8 +64,8 @@ test('the timeline has no empty lines: not for tools without a summary, not for 
   event('message.start', { user_text: 'Plan it' }); event('tool.start', { tool_id: 't', name: 'kanban_create' }); event('tool.start', { tool_id: 'u', name: 'terminal', context: 'ls' }); event('message.complete', { text: 'Done', outcome: 'completed' })
   expect(db.prepare('SELECT text FROM activity ORDER BY rowid').pluck().all()).toEqual(['Started on: Plan it', 'Used kanban_create', 'Used terminal: ls', 'Finished: Done'])
 })
-test('the main agent is called Main Hermes unless the user named it', async () => {
-  hermes.replies['profiles.list'] = () => ({ profiles: [{ name: 'default', is_default: true }, { name: 'scout' }] }); expect((await new Agents(hermes as any).list()).map(a => a.name)).toEqual(['Main Hermes', 'scout'])
+test('the main agent is called Clusters unless the user named it', async () => {
+  hermes.replies['profiles.list'] = () => ({ profiles: [{ name: 'default', is_default: true }, { name: 'scout' }] }); expect((await new Agents(hermes as any).list()).map(a => a.name)).toEqual(['Clusters', 'scout'])
   hermes.replies['profiles.list'] = () => ({ profiles: [{ name: 'default', display_name: 'Ada', is_default: true }] }); expect((await new Agents(hermes as any).list()).map(a => a.name)).toEqual(['Ada'])
 })
 test('a message waiting its turn appears at once for everyone watching, and only when the queue changed', async () => {

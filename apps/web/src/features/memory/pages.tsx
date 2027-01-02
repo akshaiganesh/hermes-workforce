@@ -44,7 +44,7 @@ export function MemoriesPage() {
     </Page>
   )
 }
-const ABOUT = (owner: string) => owner === SHARED ? 'What the whole team reads. Only Main Hermes and you add to it.' : owner === 'default' ? 'Your personal memory, the same in Telegram and in this app. Specialists and groups never get it.' : 'Its own notes and its history of checked work. Other agents do not see it.'
+const ABOUT = (owner: string) => owner === SHARED ? 'What the whole team reads. Only Clusters and you add to it.' : owner === 'default' ? 'Your personal memory, the same in Telegram and in this app. Specialists and groups never get it.' : 'Its own notes and its history of checked work. Other agents do not see it.'
 
 export function MemoryPage() {
   const owner = useParams().owner!, title = useOwner()(owner), [params, set] = useSearchParams(), kind = params.get('kind') ?? '', [search, setSearch] = useState('')
@@ -61,7 +61,7 @@ export function MemoryPage() {
       <Pages list={list} items={p => p.memories} empty={<Empty title={search || kind ? 'Nothing found' : 'Nothing remembered yet'}>{search && 'The search looks for these exact words.'}</Empty>} more="Show older">
         {all => <Rows label="Entries">{all.map(m => <Entry key={m.id} memory={m} />)}</Rows>}
       </Pages>
-      <p className="quiet">Deleting an entry here does not remove the same words from old chats or from Hermes's backups.</p>
+      <p className="quiet">Deleting an entry here does not remove the same words from old chats or backups.</p>
       {adding && <Add onClose={() => add(false)} />}
     </Page>
   )

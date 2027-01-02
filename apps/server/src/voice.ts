@@ -17,7 +17,7 @@ export class Voice {
   async speak(text: string): Promise<string> {
     const words = spoken(text); if (!words) throw new AppError('invalid_request', 400, 'There is nothing to read aloud in this message.')
     const sound = (await this.hermes.http<any>('POST', '/api/audio/speak', { text: words }, undefined, WAIT_MS)).data_url
-    if (typeof sound !== 'string' || !/^data:audio\//.test(sound)) throw new AppError('hermes_error', 502, 'Hermes gave no sound back.')
+    if (typeof sound !== 'string' || !/^data:audio\//.test(sound)) throw new AppError('hermes_error', 502, 'No sound came back.')
     return sound
   }
 }

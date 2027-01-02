@@ -7,14 +7,13 @@ import css from './Shell.module.css'
 
 function describe({ link, hermes }: LiveState): { label: string; good: boolean; problem?: string } {
   if (link === 'connecting') return { label: 'Connecting', good: false }
-  if (link !== 'open') return { label: 'Reconnecting', good: false, problem: 'Lost the connection to the backend. Trying again.' }
-  if (hermes === 'disconnected') return { label: 'Hermes offline', good: false, problem: 'Hermes is offline. The backend is reconnecting.' }
+  if (link !== 'open') return { label: 'Reconnecting', good: false, problem: 'Connection lost. Trying again…' }
+  if (hermes === 'disconnected') return { label: 'Offline', good: false, problem: 'Your Bots are offline right now. Reconnecting…' }
   return { label: 'Connected', good: true }
 }
 
-export const useConnectionWord = () => describe(useLive()).label
 /** Only read aloud and by tests: the banner shows every problem. */
-export const ConnectionLabel = () => <p className="unseen" data-testid="connection">{useConnectionWord()}</p>
+export const ConnectionLabel = () => <p className="unseen" data-testid="connection">{describe(useLive()).label}</p>
 
 /** Nothing while all is well. The empty region stays, so that screen readers announce what appears in it. */
 export function ConnectionBanner() {

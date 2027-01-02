@@ -7,7 +7,7 @@ import { join } from 'node:path'
 import Database from 'better-sqlite3'
 import { SHARED, type Memory, type MemoryPlace, type MemoryProposal } from '@workforce/protocol'
 import type { ActivityLog } from './activity.ts'
-import type { Agents } from './agents.ts'
+import { MAIN, type Agents } from './agents.ts'
 import type { Db } from './db.ts'
 import { AppError } from './errors.ts'
 import type { HermesConnection } from './hermes/connection.ts'
@@ -128,7 +128,7 @@ export class Memories extends EventEmitter<{ changed: [] }> {
         const [where, a, b] = id.split(':')
         if (where === 'h') {
           const r = await this.hermes.http<any>('POST', `/api/memory/pending/${b}/${accept ? 'approve' : 'discard'}?profile=${a}`, undefined, a)
-          if (!r.ok) throw new AppError('hermes_refused', 409, text(r.failed?.[0]?.error) || 'Hermes could not save this.')
+          if (!r.ok) throw new AppError('hermes_refused', 409, text(r.failed?.[0]?.error) || 'This could not be saved.')
         } else this.decideShared(Number(a), digest, accept)
         done++; this.noted(accept ? 'accepted' : 'refused', p.owner, p.agentId)
       } catch (error) {
@@ -206,7 +206,7 @@ export class Memories extends EventEmitter<{ changed: [] }> {
     if (this.shared?.inode !== inode) { this.shared?.db.close(); this.shared = { db: new Database(path, { fileMustExist: true, timeout: 3000 }), inode } }
     return this.shared.db
   }
-  private needFile(): Db { const db = this.file(); if (!db) throw new AppError('no_shared_knowledge', 409, 'There is no shared knowledge here: the workforce is not installed in this Hermes.'); return db }
+  private needFile(): Db { const db = this.file(); if (!db) throw new AppError('no_shared_knowledge', 409, 'There is no shared knowledge yet.'); return db }
   private entry(id: number): Entry | undefined { return this.file()?.prepare('SELECT * FROM entries WHERE id = ?').get(id) as Entry | undefined }
   private exact(owner: string, id: string): Entry {
     const number = /^k:(\d+)-/.exec(id)?.[1], e = number === undefined ? undefined : this.entry(Number(number))
@@ -227,7 +227,7 @@ export class Memories extends EventEmitter<{ changed: [] }> {
   /** Without the text: the timeline is not a second copy of the memory. */
   private noted(what: 'added' | 'changed' | 'removed' | 'accepted' | 'refused', owner: string, by?: string) {
     const words = { added: 'You added to', changed: 'You corrected', removed: 'You deleted from', accepted: 'You accepted a proposal for', refused: 'You refused a proposal for' }[what]
-    this.activity.add({ key: `memory:${what}:${crypto.randomUUID()}`, kind: `memory.${what}`, text: `${words} ${owner === SHARED ? 'the shared knowledge' : `the memory of ${owner === TEAM.main ? 'Main Hermes' : owner}`}`, agentId: by ?? (owner === SHARED ? null : owner) })
+    this.activity.add({ key: `memory:${what}:${crypto.randomUUID()}`, kind: `memory.${what}`, text: `${words} ${owner === SHARED ? 'the shared knowledge' : `the memory of ${owner === TEAM.main ? MAIN : owner}`}`, agentId: by ?? (owner === SHARED ? null : owner) })
     this.emit('changed')
   }
 }

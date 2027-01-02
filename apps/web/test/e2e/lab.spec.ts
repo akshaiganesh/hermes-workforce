@@ -31,8 +31,8 @@ test('npm run lab: the whole team with a verified guard, and nothing left after 
     expect((await get('/api/agents')).agents.map((a: { id: string }) => a.id).sort()).toEqual(['default', 'qualifier', 'scout', 'writer'])
 
     // The app opens in the leader's chat, beside everyone else.
-    await page.goto(`http://localhost:${PORT}/`); await expect(page).toHaveURL(/\/chats\/default$/); await expect(page.getByRole('textbox', { name: 'Message Main Hermes' })).toBeVisible()
-    for (const name of ['Main Hermes', 'scout', 'qualifier', 'writer']) await expect(page.getByRole('navigation', { name: 'Bots' }).getByRole('link', { name })).toBeVisible()
+    await page.goto(`http://localhost:${PORT}/`); await expect(page).toHaveURL(/\/chats\/default$/); await expect(page.getByRole('textbox', { name: 'Message Clusters' })).toBeVisible()
+    for (const name of ['Clusters', 'scout', 'qualifier', 'writer']) await expect(page.getByRole('navigation', { name: 'Bots' }).getByRole('link', { name })).toBeVisible()
 
     run.child.kill('SIGINT')
     expect(await run.ended).toBe(0)

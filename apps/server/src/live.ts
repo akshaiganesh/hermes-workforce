@@ -60,7 +60,7 @@ export class Live {
       this.send(browser, { type: 'conversation.state', state: this.conversations.describe(c) })
     } catch (error) {
       if (watch && !watch.open && browser.watching.get(id) === watch) { browser.watching.delete(id); this.count(id, -1) }
-      const known = error instanceof AppError ? error : new AppError('hermes_error', 502, 'Hermes could not open this conversation.')
+      const known = error instanceof AppError ? error : new AppError('hermes_error', 502, 'This chat could not be opened.')
       this.send(browser, { type: 'error', code: known.code, message: known.message, conversationId: id })
     }
   }
